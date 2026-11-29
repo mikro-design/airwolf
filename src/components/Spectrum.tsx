@@ -16,6 +16,7 @@ import {
   type MarkerReadout,
   type SpectrumMarker,
 } from '../lib/spectrum-markers';
+import { PersistenceGrid, persistenceHalfLives } from '../lib/persistence';
 
 // What the last draw showed, for pointer handlers and marker searches.
 interface DrawnView {
@@ -85,6 +86,10 @@ export default function Spectrum({
     [waterfallFloor, setWaterfallFloor] = useState(-100),
     [waterfallRange, setWaterfallRange] = useState(60),
     averaged = useRef<number[]>([]);
+  const [persistence, setPersistence] = useState(false),
+    [halfLife, setHalfLife] = useState<number>(3000),
+    grid = useRef<PersistenceGrid | null>(null),
+    gridCanvas = useRef<HTMLCanvasElement | null>(null);
   const [markers, setMarkers] = useState<SpectrumMarker[]>([]),
     [activeMarker, setActiveMarker] = useState(0),
     [readouts, setReadouts] = useState<MarkerReadout[]>([]),
@@ -110,6 +115,7 @@ export default function Spectrum({
     history.current = [];
     historyTimes.current = [];
     peaks.current = [];
+    grid.current = null;
     lastData.current = null;
     averaged.current = [];
   }, [frequency, hardwareFrequency, sampleRate, mode, detector]);
@@ -221,7 +227,9 @@ export default function Spectrum({
         history.current = Array.from({ length: 90 }, (_, i) => synthetic(t - i));
         historyTimes.current = history.current.map((_, i) => now - i * 90);
       }
-      if ((mode === 'demo' && running) || (mode === 'live' && data !== lastData.current)) {
+      const newFrame =
+        (mode === 'demo' && running) || (mode === 'live' && data !== lastData.current);
+      if (newFrame) {
         history.current.unshift(rawBins);
         history.current = history.current.slice(0, 90);
         historyTimes.current.unshift(now);
@@ -249,6 +257,33 @@ export default function Spectrum({
           else ctx.lineTo(x, y);
         }
       };
+      // Persistence: how often each level was seen at each frequency, drawn
+      // under the traces in the spectrum's level band.
+      const bandTop = 12,
+        bandHeight = plotH - 22;
+      if (persistence) {
+        const gridColumns = Math.max(1, Math.min(1024, Math.floor(right - left))),
+          gridRows = Math.max(1, Math.min(256, Math.floor(bandHeight))),
+          view = { cropStart, cropWidth, reference, range };
+        // A new grid (first frame, resize, zoom or level axis change) starts
+        // from the current spectrum.
+        let addFrame = newFrame;
+        if (!grid.current?.matches(gridColumns, gridRows, view)) {
+          grid.current = new PersistenceGrid(gridColumns, gridRows, view);
+          addFrame = true;
+        }
+        if (addFrame) grid.current.add(rawBins, now, halfLife);
+        const canvas = (gridCanvas.current ??= document.createElement('canvas'));
+        if (canvas.width !== gridColumns || canvas.height !== gridRows) {
+          canvas.width = gridColumns;
+          canvas.height = gridRows;
+        }
+        const image = new ImageData(gridColumns, gridRows);
+        grid.current.pixels(image.data);
+        canvas.getContext('2d')!.putImageData(image, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(canvas, left, bandTop, right - left, bandHeight);
+      } else grid.current = null;
       if (hold) {
         path(peaks.current);
         ctx.strokeStyle = '#667b80';
@@ -257,16 +292,19 @@ export default function Spectrum({
       }
       path(bins);
       ctx.strokeStyle = '#e9aa61';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = persistence ? 1 : 1.4;
       ctx.stroke();
-      ctx.lineTo(right, plotH);
-      ctx.lineTo(left, plotH);
-      ctx.closePath();
-      const grad = ctx.createLinearGradient(0, 0, 0, plotH);
-      grad.addColorStop(0, '#c888363b');
-      grad.addColorStop(1, '#c8883603');
-      ctx.fillStyle = grad;
-      ctx.fill();
+      // The fill under the trace would hide the persistence density.
+      if (!persistence) {
+        ctx.lineTo(right, plotH);
+        ctx.lineTo(left, plotH);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, 0, 0, plotH);
+        grad.addColorStop(0, '#c888363b');
+        grad.addColorStop(1, '#c8883603');
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
       const top = plotH + 7,
         bottom = h - 23;
       if (!waterfall.current) {
@@ -397,9 +435,18 @@ export default function Spectrum({
         ctx.lineTo(at.x, bottom);
         ctx.stroke();
         ctx.setLineDash([]);
-        if (at.y < top && i >= 0)
+        if (at.y < top && i >= 0) {
           text = `${f.toFixed(3)} MHz · ${bins[strongestAt(bins)].toFixed(1)} dBFS`;
-        else if (at.y >= top && i >= 0) {
+          // With persistence: how often the level under the pointer was seen.
+          const g = grid.current;
+          if (g && at.y >= bandTop && at.y < bandTop + bandHeight) {
+            const column = Math.floor(((at.x - left) / (right - left)) * g.columns),
+              row = Math.floor(((at.y - bandTop) / bandHeight) * g.rows),
+              level = reference - ((row + 0.5) / g.rows) * range,
+              percent = 100 * g.share(column, row);
+            text += ` · ${level.toFixed(0)} dBFS seen ${percent < 1 && percent > 0 ? '<1' : percent.toFixed(0)}%`;
+          }
+        } else if (at.y >= top && i >= 0) {
           const row = Math.min(rows - 1, Math.floor(((at.y - top) / (bottom - top)) * rows)),
             values = history.current[row],
             when = historyTimes.current[row];
@@ -444,6 +491,8 @@ export default function Spectrum({
     waterfallRange,
     traceVersion,
     detector,
+    persistence,
+    halfLife,
     markers,
     activeMarker,
     hardwareFrequency,
@@ -545,6 +594,14 @@ export default function Spectrum({
             Max hold
           </button>
           <button
+            className={`text-button ${persistence ? 'active' : ''}`}
+            onClick={() => setPersistence(!persistence)}
+            aria-pressed={persistence}
+            title="Show how often each level occurs at each frequency, under the live trace"
+          >
+            Persistence
+          </button>
+          <button
             className="icon-button"
             title={expanded ? 'Restore spectrum size' : 'Expand spectrum'}
             aria-label={expanded ? 'Restore spectrum size' : 'Expand spectrum'}
@@ -604,18 +661,16 @@ export default function Spectrum({
           <span className="divider-text">|</span> Power dBFS/bin
         </span>
         <span className="spectrum-hint">
-          {cursor ? (
-            <span className="spectrum-cursor" aria-label="Cursor readout">
-              {cursor}
-            </span>
-          ) : (
-            <>
-              <Crosshair size={12} /> Click to tune · right-click for a marker
-            </>
-          )}
+          <Crosshair size={12} /> Click to tune · right-click for a marker
         </span>
       </div>
       <div className="spectrum-plot">
+        {/* Over the plot, so hovering never changes the layout. */}
+        {cursor && (
+          <span className="spectrum-cursor" aria-label="Cursor readout">
+            {cursor}
+          </span>
+        )}
         <canvas
           ref={ref}
           aria-label="FFT spectrum and waterfall plot. Click to change center frequency; right-click to place a marker."
@@ -767,6 +822,20 @@ export default function Spectrum({
             <option value="capture">{sampleRate} MHz · Full capture</option>
           </select>
         </label>
+        <label title="How quickly persistence forgets: older spectra fade with this half-life.">
+          Persistence{' '}
+          <select
+            aria-label="Persistence decay"
+            value={String(halfLife)}
+            onChange={(e) => setHalfLife(Number(e.target.value))}
+          >
+            {persistenceHalfLives.map((h) => (
+              <option key={h.label} value={String(h.ms)}>
+                {h.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label title="Smooths the selected detector across display updates. Smoothing Peak does not produce mean power.">
           Smooth{' '}
           <select
@@ -816,6 +885,7 @@ export default function Spectrum({
             peaks.current = [];
             history.current = [];
             averaged.current = [];
+            grid.current?.clear();
             setTraceVersion((version) => version + 1);
           }}
         >
