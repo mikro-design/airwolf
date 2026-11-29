@@ -112,3 +112,22 @@ test('the cursor reads the strongest bin under its pixel', () => {
   expect(strongestBin(v, 2438.987, 2439.003, 2440 - 3, 20)).toBe(1229);
   expect(strongestBin(v, 2420, 2420.01, 2437, 20)).toBe(-1);
 });
+
+test('readouts include min-hold and average levels when those traces are on', () => {
+  const v = Array.from({ length: 2048 }, () => -90),
+    min = v.map(() => -95),
+    avg = v.map(() => -92);
+  const [row] = markerReadouts([{ id: 1, frequency: 2440 }], v, null, 2440, 20, {
+    min,
+    average: avg,
+  });
+  expect(row).toMatchObject({ level: -90, min: -95, average: -92 });
+  // A trace of another length (just enabled, not yet updated) reads nothing.
+  expect(
+    markerReadouts([{ id: 1, frequency: 2440 }], v, null, 2440, 20, { min: [-1] })[0].min,
+  ).toBeNull();
+  expect(markerReadouts([{ id: 1, frequency: 2440 }], v, null, 2440, 20)[0]).toMatchObject({
+    min: null,
+    average: null,
+  });
+});

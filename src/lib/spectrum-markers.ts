@@ -15,6 +15,9 @@ export interface MarkerReadout {
   level: number | null;
   /** Max-hold level at the same bin, when max hold is on. */
   held: number | null;
+  /** Min-hold and average-trace levels at the same bin, when those traces are on. */
+  min: number | null;
+  average: number | null;
   /** Relative to M1 (the first marker); null for M1 itself or when either is off-band. */
   deltaKHz: number | null;
   deltaDb: number | null;
@@ -103,15 +106,20 @@ export function markerReadouts(
   held: readonly number[] | null,
   lo: number,
   rate: number,
+  traces: { min?: readonly number[] | null; average?: readonly number[] | null } = {},
 ): MarkerReadout[] {
   const n = values.length;
+  const at = (trace: readonly number[] | null | undefined, i: number) =>
+    i < 0 || trace?.length !== n ? null : trace[i];
   const rows = markers.map((m) => {
     const i = n ? frequencyBin(m.frequency, n, lo, rate) : -1;
     return {
       id: m.id,
       frequency: m.frequency,
       level: i < 0 ? null : values[i],
-      held: i < 0 || !held?.length ? null : held[i],
+      held: at(held, i),
+      min: at(traces.min, i),
+      average: at(traces.average, i),
     };
   });
   const reference = rows[0];

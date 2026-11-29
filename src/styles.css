@@ -639,11 +639,26 @@ input[type='range'] {
   font: 9px var(--mono);
   color: #71808a;
 }
-.spectrum-cursor {
+.spectrum-readouts {
   position: absolute;
   top: 2px;
   left: 50px;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+}
+.spectrum-power {
+  padding: 1px 5px;
+  font: 9px var(--mono);
+  color: #b9e6c2;
+  white-space: nowrap;
+  background: #10151ad9;
+  border: 1px solid #26313a;
+}
+.spectrum-cursor {
   padding: 1px 5px;
   font: 9px var(--mono);
   color: #d4dee5;
