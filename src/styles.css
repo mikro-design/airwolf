@@ -640,8 +640,17 @@ input[type='range'] {
   color: #71808a;
 }
 .spectrum-cursor {
-  color: #b9c6cf;
+  position: absolute;
+  top: 2px;
+  left: 50px;
+  z-index: 1;
+  padding: 1px 5px;
+  font: 9px var(--mono);
+  color: #d4dee5;
   white-space: nowrap;
+  background: #10151ad9;
+  border: 1px solid #26313a;
+  pointer-events: none;
 }
 /* The plot wrapper takes the canvas's place in every layout: it grows to
    fill the panel, and the canvas sizes itself inside it as before. */
