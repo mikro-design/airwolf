@@ -639,6 +639,70 @@ input[type='range'] {
   font: 9px var(--mono);
   color: #71808a;
 }
+.spectrum-cursor {
+  color: #b9c6cf;
+  white-space: nowrap;
+}
+/* The plot wrapper takes the canvas's place in every layout: it grows to
+   fill the panel, and the canvas sizes itself inside it as before. */
+.spectrum-plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.spectrum-marker-table {
+  position: absolute;
+  top: 4px;
+  right: 18px;
+  width: auto;
+  border-collapse: collapse;
+  color: #b9c6cf;
+  font: 9px var(--mono);
+  background: #10151ad9;
+  border: 1px solid #26313a;
+  max-height: calc(100% - 8px);
+  overflow: hidden;
+}
+.spectrum-marker-table thead {
+  position: static;
+  background: none;
+}
+.spectrum-marker-table th {
+  height: auto;
+  text-align: left;
+  font-weight: normal;
+  color: #71808a;
+  padding: 2px 6px 1px;
+  border-bottom: 1px solid #26313a;
+}
+.spectrum-marker-table tbody tr:nth-child(even) {
+  background: none;
+}
+.spectrum-marker-table td {
+  height: auto;
+  border-bottom: none;
+  padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.spectrum-marker-table tr td:first-child {
+  color: #8fd3ff;
+}
+.spectrum-marker-table tr.active td:first-child {
+  color: #d6f1ff;
+  font-weight: 600;
+}
+.spectrum-marker-table .icon-button {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 3px;
+  font-size: 11px;
+  line-height: 1;
+}
 .spectrum-panel canvas {
   display: block;
   width: 100%;
@@ -2185,7 +2249,8 @@ td.packet-number {
   flex: 0 0 32px;
   min-height: 32px;
 }
-.spectrum-panel.collapsed :is(.spectrum-meta, .spectrum-controls, canvas, .spectrum-footer) {
+.spectrum-panel.collapsed
+  :is(.spectrum-meta, .spectrum-controls, .spectrum-plot, .spectrum-footer) {
   display: none;
 }
 .frame-block.checksum-invalid,
