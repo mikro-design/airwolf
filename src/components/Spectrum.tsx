@@ -3,6 +3,42 @@ import { Crosshair, Maximize2, Waves } from 'lucide-react';
 import type { BlePhy, Frame, SpectrumData } from '../lib/types';
 import type { ChannelGuide } from '../lib/wideband';
 import { spectrumChannelGuide, spectrumPixels, spectrumViewport } from '../lib/spectrum';
+import {
+  binFrequency,
+  findPeaks,
+  frequencyBin,
+  freeMarkerId,
+  markerReadouts,
+  maxMarkers,
+  nextPeak,
+  snapToPeak,
+  strongestBin,
+  type MarkerReadout,
+  type SpectrumMarker,
+} from '../lib/spectrum-markers';
+
+// What the last draw showed, for pointer handlers and marker searches.
+interface DrawnView {
+  bins: number[];
+  held: number[] | null;
+  lo: number;
+  rate: number;
+  center: number;
+  span: number;
+  left: number;
+  right: number;
+  plotH: number;
+  top: number;
+  bottom: number;
+  rows: number;
+  first: number;
+  last: number;
+}
+const markerColor = '#8fd3ff',
+  activeMarkerColor = '#d6f1ff';
+const formatDb = (value: number | null) => (value === null ? '—' : value.toFixed(1));
+const formatDelta = (value: number | null, digits: number) =>
+  value === null ? '—' : `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(digits)}`;
 interface Props {
   frequency: number;
   sampleRate: number;
@@ -49,6 +85,14 @@ export default function Spectrum({
     [waterfallFloor, setWaterfallFloor] = useState(-100),
     [waterfallRange, setWaterfallRange] = useState(60),
     averaged = useRef<number[]>([]);
+  const [markers, setMarkers] = useState<SpectrumMarker[]>([]),
+    [activeMarker, setActiveMarker] = useState(0),
+    [readouts, setReadouts] = useState<MarkerReadout[]>([]),
+    [cursor, setCursor] = useState(''),
+    hover = useRef<{ x: number; y: number } | null>(null),
+    historyTimes = useRef<number[]>([]),
+    drawn = useRef<DrawnView | null>(null),
+    redraw = useRef<() => void>(() => {});
   const hardwareFrequency =
     mode === 'live' && data?.centerFrequencyHz ? data.centerFrequencyHz / 1e6 : frequency;
   const { span, maxSpan, center, cropStart, cropWidth } = spectrumViewport(
@@ -64,6 +108,7 @@ export default function Spectrum({
   );
   useEffect(() => {
     history.current = [];
+    historyTimes.current = [];
     peaks.current = [];
     lastData.current = null;
     averaged.current = [];
@@ -172,14 +217,21 @@ export default function Spectrum({
                 );
               });
       const bins = averaged.current;
-      if (!history.current.length && mode === 'demo')
+      if (!history.current.length && mode === 'demo') {
         history.current = Array.from({ length: 90 }, (_, i) => synthetic(t - i));
+        historyTimes.current = history.current.map((_, i) => now - i * 90);
+      }
       if ((mode === 'demo' && running) || (mode === 'live' && data !== lastData.current)) {
         history.current.unshift(rawBins);
         history.current = history.current.slice(0, 90);
+        historyTimes.current.unshift(now);
+        historyTimes.current = historyTimes.current.slice(0, 90);
         lastData.current = data;
       }
-      if (!history.current.length) history.current = [bins];
+      if (!history.current.length) {
+        history.current = [bins];
+        historyTimes.current = [now];
+      }
       if (hold) {
         peaks.current = bins.map((v, i) => Math.max(v, peaks.current[i] ?? -120));
       } else peaks.current = [];
@@ -281,6 +333,86 @@ export default function Spectrum({
         }
       }
       marker(0, '#f3c38799', [3, 4], bottom);
+      // Bins are FFT-shifted around the hardware LO; the plot maps a frequency
+      // to x through the displayed center and span.
+      const n = bins.length,
+        lo = hardwareFrequency,
+        xOf = (f: number) => left + (right - left) * (0.5 + (f - center) / span),
+        yOf = (db: number) =>
+          12 + Math.max(0, Math.min(1, (reference - db) / range)) * (plotH - 22);
+      drawn.current = {
+        bins,
+        held: hold ? peaks.current : null,
+        lo,
+        rate: sampleRate,
+        center,
+        span,
+        left,
+        right,
+        plotH,
+        top,
+        bottom,
+        rows,
+        first: Math.max(0, Math.ceil(n * cropStart - 1e-9)),
+        last: Math.min(n - 1, Math.floor(n * (cropStart + cropWidth))),
+      };
+      for (const m of markers) {
+        const i = frequencyBin(m.frequency, n, lo, sampleRate);
+        if (i < 0 || Math.abs(m.frequency - center) > span / 2) continue;
+        const x = xOf(m.frequency),
+          y = yOf(bins[i]),
+          color = m.id === activeMarker ? activeMarkerColor : markerColor;
+        ctx.strokeStyle = color + '88';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 6);
+        ctx.lineTo(x + 5, y);
+        ctx.lineTo(x, y + 6);
+        ctx.lineTo(x - 5, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillText(`M${m.id}`, Math.min(x + 4, right - 18), Math.max(10, y - 8));
+      }
+      const rowsOut = markerReadouts(markers, bins, hold ? peaks.current : null, lo, sampleRate);
+      setReadouts((old) => (JSON.stringify(old) === JSON.stringify(rowsOut) ? old : rowsOut));
+      // Hover readout: frequency and level on the spectrum; on the waterfall
+      // also how long ago that row was received.
+      let text = '';
+      const at = hover.current;
+      if (at && at.x >= left && at.x <= right && at.y <= bottom) {
+        const perPixel = span / (right - left),
+          f = center + ((at.x - left) / (right - left) - 0.5) * span,
+          strongestAt = (values: readonly number[]) =>
+            strongestBin(values, f - perPixel / 2, f + perPixel / 2, lo, sampleRate),
+          i = frequencyBin(f, n, lo, sampleRate);
+        ctx.strokeStyle = '#ffffff40';
+        ctx.setLineDash([1, 3]);
+        ctx.beginPath();
+        ctx.moveTo(at.x, 0);
+        ctx.lineTo(at.x, bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (at.y < top && i >= 0)
+          text = `${f.toFixed(3)} MHz · ${bins[strongestAt(bins)].toFixed(1)} dBFS`;
+        else if (at.y >= top && i >= 0) {
+          const row = Math.min(rows - 1, Math.floor(((at.y - top) / (bottom - top)) * rows)),
+            values = history.current[row],
+            when = historyTimes.current[row];
+          // Rows not yet received show only the frequency.
+          text = `${f.toFixed(3)} MHz`;
+          if (values?.length === n)
+            text = `${f.toFixed(3)} MHz · ${values[strongestAt(values)].toFixed(1)} dBFS${when === undefined ? '' : ` · ${((now - when) / 1000).toFixed(1)} s ago`}`;
+        }
+      }
+      setCursor((old) => (old === text ? old : text));
+    };
+    redraw.current = () => {
+      if (!raf) raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     const observer = new ResizeObserver(() => {
@@ -312,7 +444,44 @@ export default function Spectrum({
     waterfallRange,
     traceVersion,
     detector,
+    markers,
+    activeMarker,
+    hardwareFrequency,
   ]);
+  // Place a marker (or move the active one) on bin i of the drawn trace.
+  const placeMarker = (i: number, move: boolean) => {
+    const view = drawn.current;
+    if (!view || i < 0) return;
+    const frequency = Math.round(binFrequency(i, view.bins.length, view.lo, view.rate) * 1e6) / 1e6;
+    const active = markers.find((m) => m.id === activeMarker),
+      id = freeMarkerId(markers);
+    // Move the active marker when asked, or when all four are in use.
+    const target = (move || id < 0) && (active ?? markers[markers.length - 1]);
+    if (target) {
+      setMarkers(markers.map((m) => (m.id === target.id ? { ...m, frequency } : m)));
+      return;
+    }
+    setMarkers([...markers, { id, frequency }].sort((x, y) => x.id - y.id));
+    setActiveMarker(id);
+  };
+  const addMarker = () => {
+    const view = drawn.current;
+    if (!view) return;
+    const n = view.bins.length,
+      taken = new Set(markers.map((m) => frequencyBin(m.frequency, n, view.lo, view.rate)));
+    const free = findPeaks(view.bins, view.first, view.last).find((i) => !taken.has(i));
+    placeMarker(free ?? frequencyBin(view.center, n, view.lo, view.rate), false);
+  };
+  const peakSearch = (next: boolean) => {
+    const view = drawn.current;
+    if (!view) return;
+    const found = findPeaks(view.bins, view.first, view.last);
+    const active = markers.find((m) => m.id === activeMarker);
+    const current = active
+      ? frequencyBin(active.frequency, view.bins.length, view.lo, view.rate)
+      : -1;
+    placeMarker(next ? nextPeak(found, view.bins, current) : (found[0] ?? -1), markers.length > 0);
+  };
   return (
     <section
       id="spectrum-pane"
@@ -332,6 +501,33 @@ export default function Spectrum({
                 ? `HANN · 2,048 FFT · ${detector === 'mean' ? 'MEAN' : 'PEAK'}`
                 : 'NO IQ'}
           </span>
+          {mode !== 'import' && (
+            <>
+              <button
+                className="text-button"
+                onClick={() => peakSearch(false)}
+                title="Put the active marker (or a new one) on the strongest peak in view"
+              >
+                Peak
+              </button>
+              <button
+                className="text-button"
+                onClick={() => peakSearch(true)}
+                disabled={!markers.length}
+                title="Move the active marker to the next lower peak in view"
+              >
+                Next peak
+              </button>
+              <button
+                className="text-button"
+                onClick={addMarker}
+                disabled={markers.length >= maxMarkers}
+                title="Add a marker on the strongest peak in view that has none (or at the plot center)"
+              >
+                Add marker
+              </button>
+            </>
+          )}
           <button
             className="text-button"
             onClick={() => {
@@ -408,8 +604,111 @@ export default function Spectrum({
           <span className="divider-text">|</span> Power dBFS/bin
         </span>
         <span className="spectrum-hint">
-          <Crosshair size={12} /> Click to tune
+          {cursor ? (
+            <span className="spectrum-cursor" aria-label="Cursor readout">
+              {cursor}
+            </span>
+          ) : (
+            <>
+              <Crosshair size={12} /> Click to tune · right-click for a marker
+            </>
+          )}
         </span>
+      </div>
+      <div className="spectrum-plot">
+        <canvas
+          ref={ref}
+          aria-label="FFT spectrum and waterfall plot. Click to change center frequency; right-click to place a marker."
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            hover.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+            redraw.current();
+          }}
+          onMouseLeave={() => {
+            hover.current = null;
+            redraw.current();
+          }}
+          onContextMenu={(e) => {
+            const view = drawn.current;
+            if (!view || mode === 'import') return;
+            e.preventDefault();
+            const rect = e.currentTarget.getBoundingClientRect(),
+              x = e.clientX - rect.left;
+            if (x < view.left || x > view.right) return;
+            const f = view.center + ((x - view.left) / (view.right - view.left) - 0.5) * view.span,
+              n = view.bins.length,
+              i = frequencyBin(f, n, view.lo, view.rate),
+              // Snap within about 4 px to the peak the click meant.
+              radius = Math.max(
+                1,
+                Math.round((4 / (view.right - view.left)) * (view.span / view.rate) * n),
+              );
+            placeMarker(i < 0 ? -1 : snapToPeak(view.bins, i, radius), false);
+          }}
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(
+              0,
+              Math.min(1, (e.clientX - rect.left - 45) / (rect.width - 60)),
+            );
+            onTune(Math.round((center + (ratio - 0.5) * span) * 1000) / 1000);
+          }}
+        />
+        {readouts.length > 0 && (
+          <table className="spectrum-marker-table" aria-label="Spectrum markers">
+            <thead>
+              <tr>
+                <th>Marker</th>
+                <th>MHz</th>
+                <th>dBFS</th>
+                {hold && <th>Max hold</th>}
+                <th>Δ to M1</th>
+                <th>
+                  <button
+                    className="icon-button"
+                    aria-label="Clear markers"
+                    title="Clear markers"
+                    onClick={() => setMarkers([])}
+                  >
+                    ×
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {readouts.map((r) => (
+                <tr
+                  key={r.id}
+                  className={r.id === activeMarker ? 'active' : ''}
+                  onClick={() => setActiveMarker(r.id)}
+                  aria-selected={r.id === activeMarker}
+                >
+                  <td>M{r.id}</td>
+                  <td>{r.frequency.toFixed(4)}</td>
+                  <td>{r.level === null ? 'off band' : formatDb(r.level)}</td>
+                  {hold && <td>{formatDb(r.held)}</td>}
+                  <td>
+                    {r.deltaKHz === null
+                      ? '—'
+                      : `${formatDelta(r.deltaKHz, 1)} kHz · ${formatDelta(r.deltaDb, 1)} dB`}
+                  </td>
+                  <td>
+                    <button
+                      className="icon-button"
+                      aria-label={`Remove M${r.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMarkers((list) => list.filter((m) => m.id !== r.id));
+                      }}
+                    >
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       <div className="spectrum-controls" hidden={!controls}>
         <label title="Peak preserves bursts. Mean power measures average FFT power; peak noise readings are biased high.">
@@ -523,15 +822,6 @@ export default function Spectrum({
           Clear traces
         </button>
       </div>
-      <canvas
-        ref={ref}
-        aria-label="FFT spectrum and waterfall plot. Click to change center frequency."
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 45) / (rect.width - 60)));
-          onTune(Math.round((center + (ratio - 0.5) * span) * 1000) / 1000);
-        }}
-      />
       <div className="spectrum-footer">
         <span>
           {selected && mode === 'demo'
