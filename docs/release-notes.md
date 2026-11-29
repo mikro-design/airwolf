@@ -15,6 +15,7 @@ This update expands native reception and preserves the context needed to inspect
 - **Show non-conformant frames** (BLE, 802.15.4 and Zigbee; off by default) also shows frames whose checksum is correct but whose header breaks the standard, marked as such.
 - Spectrum markers: right-click or **Peak**/**Next peak** places up to four markers with a live table of frequency, level, max hold and delta to M1, and hovering reads out frequency and level (and waterfall row age).
 - Spectrum persistence: a density of how often each level occurs at each frequency under the live trace, with an adjustable fade and the share of time in the cursor readout.
+- Spectrum min-hold and average traces (with marker columns), and channel power with 99% occupied bandwidth over the channel guide's band.
 
 The IQ timeline retains original samples, groups observed frames into lanes, and links selections to fresh native replay, fields and bytes. Repeated LTE broadcasts match the physical occurrence as well as payload bytes. If a selection does not recover its chosen frame, the inspector does not silently substitute another result. SigMF exports preserve original samples, hashes and bounded receiver context.
 

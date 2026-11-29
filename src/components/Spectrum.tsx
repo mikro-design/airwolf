@@ -17,6 +17,7 @@ import {
   type SpectrumMarker,
 } from '../lib/spectrum-markers';
 import { PersistenceGrid, persistenceHalfLives } from '../lib/persistence';
+import { averageTrace, channelPower } from '../lib/channel-power';
 
 // What the last draw showed, for pointer handlers and marker searches.
 interface DrawnView {
@@ -86,6 +87,12 @@ export default function Spectrum({
     [waterfallFloor, setWaterfallFloor] = useState(-100),
     [waterfallRange, setWaterfallRange] = useState(60),
     averaged = useRef<number[]>([]);
+  const [minHold, setMinHold] = useState(false),
+    [averageOn, setAverageOn] = useState(false),
+    [powerOn, setPowerOn] = useState(false),
+    [power, setPower] = useState(''),
+    mins = useRef<number[]>([]),
+    average = useRef<number[]>([]);
   const [persistence, setPersistence] = useState(false),
     [halfLife, setHalfLife] = useState<number>(3000),
     grid = useRef<PersistenceGrid | null>(null),
@@ -116,6 +123,8 @@ export default function Spectrum({
     historyTimes.current = [];
     peaks.current = [];
     grid.current = null;
+    mins.current = [];
+    average.current = [];
     lastData.current = null;
     averaged.current = [];
   }, [frequency, hardwareFrequency, sampleRate, mode, detector]);
@@ -243,6 +252,16 @@ export default function Spectrum({
       if (hold) {
         peaks.current = bins.map((v, i) => Math.max(v, peaks.current[i] ?? -120));
       } else peaks.current = [];
+      // Min hold and the average trace follow the displayed trace, updated
+      // once per received spectrum.
+      if (minHold) {
+        if (newFrame || mins.current.length !== bins.length)
+          mins.current = bins.map((v, i) => Math.min(v, mins.current[i] ?? Infinity));
+      } else mins.current = [];
+      if (averageOn) {
+        if (newFrame || average.current.length !== bins.length)
+          average.current = averageTrace(average.current, bins);
+      } else average.current = [];
       const path = (values: number[]) => {
         ctx.beginPath();
         const first = Math.max(0, Math.ceil(values.length * cropStart - 1e-9));
@@ -288,6 +307,18 @@ export default function Spectrum({
         path(peaks.current);
         ctx.strokeStyle = '#667b80';
         ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      if (minHold && mins.current.length) {
+        path(mins.current);
+        ctx.strokeStyle = '#5f86b0';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      if (averageOn && average.current.length) {
+        path(average.current);
+        ctx.strokeStyle = '#8fcf9b';
+        ctx.lineWidth = 1.2;
         ctx.stroke();
       }
       path(bins);
@@ -394,6 +425,29 @@ export default function Spectrum({
         first: Math.max(0, Math.ceil(n * cropStart - 1e-9)),
         last: Math.min(n - 1, Math.floor(n * (cropStart + cropWidth))),
       };
+      // Channel power over the channel guide's band (the displayed span when
+      // there is no guide), from the displayed trace.
+      let powerText = '';
+      if (powerOn) {
+        const half = guide ? guide.spacingMHz / 2 : span / 2,
+          mid = guide ? frequency : center,
+          result = channelPower(bins, lo, sampleRate, mid - half, mid + half);
+        if (result) {
+          ctx.fillStyle = '#8fd3ff12';
+          ctx.fillRect(xOf(result.low), 12, xOf(result.high) - xOf(result.low), plotH - 22);
+          ctx.strokeStyle = '#8fcf9b99';
+          ctx.lineWidth = 1;
+          for (const edge of [result.obwLow, result.obwHigh]) {
+            ctx.beginPath();
+            ctx.moveTo(xOf(edge), 12);
+            ctx.lineTo(xOf(edge), plotH - 10);
+            ctx.stroke();
+          }
+          const bandMHz = result.high - result.low;
+          powerText = `Channel power ${result.powerDb.toFixed(1)} dBFS in ${bandMHz.toFixed(bandMHz < 1 ? 3 : 2)} MHz · 99% OBW ${result.obwMHz.toFixed(result.obwMHz < 1 ? 3 : 2)} MHz${detector === 'peak' ? ' · peak detector' : ''}`;
+        }
+      }
+      setPower((old) => (old === powerText ? old : powerText));
       for (const m of markers) {
         const i = frequencyBin(m.frequency, n, lo, sampleRate);
         if (i < 0 || Math.abs(m.frequency - center) > span / 2) continue;
@@ -416,7 +470,10 @@ export default function Spectrum({
         ctx.fill();
         ctx.fillText(`M${m.id}`, Math.min(x + 4, right - 18), Math.max(10, y - 8));
       }
-      const rowsOut = markerReadouts(markers, bins, hold ? peaks.current : null, lo, sampleRate);
+      const rowsOut = markerReadouts(markers, bins, hold ? peaks.current : null, lo, sampleRate, {
+        min: minHold ? mins.current : null,
+        average: averageOn ? average.current : null,
+      });
       setReadouts((old) => (JSON.stringify(old) === JSON.stringify(rowsOut) ? old : rowsOut));
       // Hover readout: frequency and level on the spectrum; on the waterfall
       // also how long ago that row was received.
@@ -493,6 +550,9 @@ export default function Spectrum({
     detector,
     persistence,
     halfLife,
+    minHold,
+    averageOn,
+    powerOn,
     markers,
     activeMarker,
     hardwareFrequency,
@@ -665,12 +725,19 @@ export default function Spectrum({
         </span>
       </div>
       <div className="spectrum-plot">
-        {/* Over the plot, so hovering never changes the layout. */}
-        {cursor && (
-          <span className="spectrum-cursor" aria-label="Cursor readout">
-            {cursor}
-          </span>
-        )}
+        {/* Over the plot, so readouts never change the layout. */}
+        <div className="spectrum-readouts">
+          {power && (
+            <span className="spectrum-power" aria-label="Channel power readout">
+              {power}
+            </span>
+          )}
+          {cursor && (
+            <span className="spectrum-cursor" aria-label="Cursor readout">
+              {cursor}
+            </span>
+          )}
+        </div>
         <canvas
           ref={ref}
           aria-label="FFT spectrum and waterfall plot. Click to change center frequency; right-click to place a marker."
@@ -717,6 +784,8 @@ export default function Spectrum({
                 <th>MHz</th>
                 <th>dBFS</th>
                 {hold && <th>Max hold</th>}
+                {minHold && <th>Min hold</th>}
+                {averageOn && <th>Average</th>}
                 <th>Δ to M1</th>
                 <th>
                   <button
@@ -742,6 +811,8 @@ export default function Spectrum({
                   <td>{r.frequency.toFixed(4)}</td>
                   <td>{r.level === null ? 'off band' : formatDb(r.level)}</td>
                   {hold && <td>{formatDb(r.held)}</td>}
+                  {minHold && <td>{formatDb(r.min)}</td>}
+                  {averageOn && <td>{formatDb(r.average)}</td>}
                   <td>
                     {r.deltaKHz === null
                       ? '—'
@@ -822,6 +893,22 @@ export default function Spectrum({
             <option value="capture">{sampleRate} MHz · Full capture</option>
           </select>
         </label>
+        <label title="Lowest level seen in each bin since enabled or cleared.">
+          <input type="checkbox" checked={minHold} onChange={(e) => setMinHold(e.target.checked)} />{' '}
+          Min hold
+        </label>
+        <label title="Average of the displayed trace in linear power; each update moves it 1/16 of the way (about one second at 15 updates/s).">
+          <input
+            type="checkbox"
+            checked={averageOn}
+            onChange={(e) => setAverageOn(e.target.checked)}
+          />{' '}
+          Average trace
+        </label>
+        <label title="Integrated power and 99% occupied bandwidth in the channel guide's band (the displayed span without a guide), corrected for the Hann window's 1.5-bin noise bandwidth. Use the Mean detector for average power; Peak reads high on noise.">
+          <input type="checkbox" checked={powerOn} onChange={(e) => setPowerOn(e.target.checked)} />{' '}
+          Channel power
+        </label>
         <label title="How quickly persistence forgets: older spectra fade with this half-life.">
           Persistence{' '}
           <select
@@ -886,6 +973,8 @@ export default function Spectrum({
             history.current = [];
             averaged.current = [];
             grid.current?.clear();
+            mins.current = [];
+            average.current = [];
             setTraceVersion((version) => version + 1);
           }}
         >
