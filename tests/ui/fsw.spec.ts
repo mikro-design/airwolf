@@ -137,6 +137,10 @@ test('UWB is offered with the FSW and starts with a trigger level and short capt
   await expect(page.getByRole('status').filter({ hasText: 'FSW-43' })).toBeVisible();
   await page.getByRole('button', { name: 'UWB', exact: true }).click();
   await expect(page.getByLabel('Sample rate', { exact: true })).toHaveValue('998.4');
+  // Choosing UWB tunes to its default channel 5 (above the 6 GHz limit of
+  // the other protocols) without a complaint.
+  await expect(page.getByLabel('Center frequency MHz')).toHaveValue('6489.600');
+  await expect(page.getByText(/Choose a frequency from/)).toHaveCount(0);
   await page.getByLabel('Decode channel', { exact: true }).selectOption('9');
   await page.getByLabel('FSW trigger level').fill('-45');
   await page.getByLabel('FSW capture length').selectOption('0.25');

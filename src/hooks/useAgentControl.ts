@@ -92,7 +92,7 @@ async function handleAgentRequest(
     throw new Error('A Discovery or Forensics scan is running in Airwolf; wait or ask the person');
   const say = (text: string) => s.say(`An agent ${text} (Data tee → agent control).`);
   if (action === 'set_receiver') {
-    const change = receiverChange(args, s.backend);
+    const change = receiverChange(args, s.backend, s.profile.id);
     if (change.protocol && change.protocol !== s.profile.id) {
       const p = profiles.find((x) => x.id === change.protocol)!;
       await s.chooseProfile(p);
