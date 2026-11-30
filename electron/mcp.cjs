@@ -217,6 +217,68 @@ const TOOLS = [
       required: ['take', 'first', 'end'],
     },
   },
+  {
+    name: 'receiver_settings',
+    description:
+      'Current receiver settings (protocol, frequency, sample rate, gains, running, recording, mask) and whether radio control is allowed. Works without control.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'set_receiver',
+    description:
+      'Needs radio control (opt-in by the person). Choose the protocol, frequency, sample rate or HackRF gains, as the Airwolf controls do; a running receiver restarts with them. See help topic "control".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        protocol: {
+          type: 'string',
+          description:
+            'Profile id, e.g. ble, zigbee, 15p4, wifi, lte, lora, esb (receiver_settings.protocols)',
+        },
+        frequency_mhz: { type: 'number', minimum: 1, maximum: 10000 },
+        sample_rate_msps: { type: 'number', enum: [8, 10, 16, 20] },
+        lna_db: { type: 'number', description: 'HackRF: 0-40 in steps of 8' },
+        vga_db: { type: 'number', description: 'HackRF: 0-62 in steps of 2' },
+        amp: { type: 'boolean', description: 'HackRF RF amplifier' },
+      },
+    },
+  },
+  {
+    name: 'start_receiver',
+    description: 'Needs radio control. Start live reception with the current settings.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'stop_receiver',
+    description: 'Needs radio control. Stop live reception.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'record_iq',
+    description:
+      'Needs radio control. Record raw IQ for a number of seconds into a take (see iq_takes when it ends).',
+    inputSchema: {
+      type: 'object',
+      properties: { seconds: { type: 'number', exclusiveMinimum: 0, maximum: 60 } },
+      required: ['seconds'],
+    },
+  },
+  {
+    name: 'set_mask',
+    description:
+      'Needs radio control. Arm a flat frequency-mask trigger: every spectrum window above level_dbfs records IQ around it into a take. {off: true} disarms.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        level_dbfs: { type: 'number', minimum: -200, maximum: 50 },
+        low_mhz: { type: 'number', description: 'Default: bottom of the sampled band' },
+        high_mhz: { type: 'number', description: 'Default: top of the sampled band' },
+        pre_ms: { type: 'number', minimum: 0, maximum: 250, default: 20 },
+        post_ms: { type: 'number', minimum: 0, maximum: 250, default: 80 },
+        off: { type: 'boolean' },
+      },
+    },
+  },
 ];
 
 function createServer({ socketPath, write, connect = net.connect, retryMs = 2000 }) {
@@ -334,8 +396,15 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         const topic = args.topic;
         if (topic !== undefined && topic !== 'all' && !help.TOPICS[topic])
           throw new Error(`Unknown help topic. Topics: ${help.ORDER.join(', ')}, all`);
+        // Whether the person allowed radio control (unknown for an older app).
+        const control = state.connected
+          ? await request('control', { action: 'state' }).then(
+              (r) => r?.controlAllowed,
+              () => undefined,
+            )
+          : undefined;
         return {
-          next: help.diagnose(state),
+          next: help.diagnose(state, control),
           ...(topic === 'all'
             ? { guide: help.GUIDE }
             : topic
@@ -420,6 +489,14 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         return { takes: await request('iq_takes') };
       case 'export_iq':
         return await request('iq_export', { take: args.take, first: args.first, end: args.end });
+      case 'receiver_settings':
+        return await request('control', { action: 'state' });
+      case 'set_receiver':
+      case 'start_receiver':
+      case 'stop_receiver':
+      case 'record_iq':
+      case 'set_mask':
+        return await request('control', { action: name, args });
       default:
         throw new Error(`Unknown tool ${name}`);
     }

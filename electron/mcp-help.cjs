@@ -4,13 +4,14 @@
 // and as the resource airwolf://help.
 'use strict';
 
-const INSTRUCTIONS = `Airwolf is a desktop software-defined-radio (SDR) app. A person runs it with a radio (HackRF One, Pluto+ or an R&S FSW analyzer) and it decodes wireless traffic: BLE, Zigbee/IEEE 802.15.4, Wi-Fi, LTE/5G NR cell broadcasts, LoRa, GPS, EnOcean, Nordic ESB, DSRC tolling, UWB and custom formats. This server gives you READ-ONLY access to what the running app receives.
+const INSTRUCTIONS = `Airwolf is a desktop software-defined-radio (SDR) app. A person runs it with a radio (HackRF One, Pluto+ or an R&S FSW analyzer) and it decodes wireless traffic: BLE, Zigbee/IEEE 802.15.4, Wi-Fi, LTE/5G NR cell broadcasts, LoRa, GPS, EnOcean, Nordic ESB, DSRC tolling, UWB and custom formats. This server gives you READ-ONLY access to what the running app receives, by default.
 
-You cannot tune, start or stop the radio, choose protocols or record. The person does that in the Airwolf window. When you need a different channel or protocol, tell the person exactly what to set.
+Radio control is opt-in. Only if the person turned on "Allow agents to control the radio" (Data tee panel) can you choose the protocol, frequency, sample rate and HackRF gains, start or stop the receiver, record IQ and arm a mask trigger: set_receiver, start_receiver, stop_receiver, record_iq, set_mask. receiver_settings always shows the current settings and whether control is allowed. If it is not allowed, tell the person exactly what to set instead. Never use control to fight the person: if a setting changes under you, they changed it, so stop and ask. Nothing here transmits.
 
 Start with the help tool. With no topic it reports what is happening now and what to do next. Then:
 - See what is on the air: spectrum_peaks (live spectrum), or findings (after the person runs Discovery).
 - Get decoded traffic: recent_packets (what already arrived), or wait_for_packets (block until something matching arrives). Filter by protocol, address or valid_only.
+- Change what is received (if allowed): see help topic "control".
 - Raw radio samples: iq_takes lists recordings, including "mask trigger" takes recorded automatically when a signal crossed a limit line. export_iq writes a slice as SigMF.
 
 Rules of thumb:
@@ -66,6 +67,19 @@ A take is a stored recording of raw radio samples (interleaved I/Q). Fields: id,
 - reason "mask": recorded automatically by the frequency-mask trigger. trigger = {firstSample, endSample (the FFT window that crossed the mask, in samples within this take), frequencyHz, levelDb, maskDb}. The burst that caused it starts near trigger.firstSample.
 export_iq(take, first, end) writes samples [first, end) (end exclusive, in samples within the take) as a SigMF pair (.sigmf-data + .sigmf-meta, with SHA-512) into Airwolf's tee-exports folder. It returns the paths. To export around a mask trigger: first = max(0, trigger.firstSample − margin), end = min(samples, trigger.endSample + margin).`,
 
+  control: `Radio control (opt-in)
+The person must turn on "Allow agents to control the radio" in Airwolf's Data tee panel. Without it, every control tool fails with a message saying so; receiver_settings still works. Each change is applied exactly as if the person clicked it, shows in the Airwolf window, and is announced in its notice bar. The person's own changes always win.
+
+- receiver_settings: mode, backend (hackrf | pluto | fsw), protocol, frequencyMHz, sampleRateMsps, HackRF lnaDb/vgaDb/amp, receiver status, running, recording (IQ take in progress), scanning (Discovery/Forensics running), radioSelected, mask, maskTakes, protocols you may choose, controlAllowed.
+- set_receiver {protocol?, frequency_mhz?, sample_rate_msps?, lna_db?, vga_db?, amp?}: protocol is a profile id from receiver_settings.protocols, for example ble, zigbee, 15p4, wifi, lte, nr, lora, gps, enocean, esb, dsrc, uwb or custom. Choosing a protocol also sets its default frequency and sample rate; give frequency_mhz to tune elsewhere (1 to 6000 MHz; UWB to 10000 on an FSW). sample_rate_msps is 8, 10, 16 or 20 (some protocols allow only some). lna_db (0 to 40, steps of 8), vga_db (0 to 62, steps of 2) and amp are HackRF only. A running receiver restarts with the new settings within about a second.
+- start_receiver / stop_receiver: live reception on the radio the person selected. If none is selected, ask them to choose one.
+- record_iq {seconds}: records up to 60 s of raw IQ as a take, as the IQ Capture panel does. Live reception pauses meanwhile. The take then appears in iq_takes.
+- set_mask {level_dbfs, low_mhz?, high_mhz?, pre_ms?, post_ms?} or {off: true}: a flat frequency-mask trigger. Every spectrum window above level_dbfs in [low_mhz, high_mhz] (default: the whole sampled band) records IQ from pre_ms before (default 20) to post_ms after (default 80) into a take with reason "mask". Pick the level from spectrum_peaks: a few dB above the floor catches everything new; just below a peak catches that signal's strongest bursts.
+
+Refusals tell you why: an IQ take is recording, a scan is running, no radio is selected, or an argument is out of range.
+
+Typical loop: receiver_settings, then set_receiver(protocol, frequency), then start_receiver, then wait_for_packets, then stop_receiver when done.`,
+
   troubleshooting: `When things come back empty
 - "Airwolf is not running, or its data tee is off": ask the person to open Airwolf and turn on Data tee (left sidebar).
 - connected but receiver.state is "idle": ask them to press Start receiver.
@@ -79,11 +93,22 @@ export_iq(take, first, end) writes samples [first, end) (end exclusive, in sampl
 Report what you checked and observed. Absence of packets is not proof that nothing is transmitting.`,
 };
 
-const ORDER = ['overview', 'setup', 'packets', 'spectrum', 'discovery', 'iq', 'troubleshooting'];
+const ORDER = [
+  'overview',
+  'setup',
+  'packets',
+  'spectrum',
+  'discovery',
+  'iq',
+  'control',
+  'troubleshooting',
+];
 const GUIDE = ORDER.map((t) => `## ${t}\n\n${TOPICS[t]}`).join('\n\n');
 
 // What to do next, from what the server can see now.
-function diagnose(state) {
+// control: whether radio control is allowed (true/false), or undefined when
+// unknown.
+function diagnose(state, control) {
   if (!state.connected)
     return [
       `Not connected: ${state.error ?? 'still connecting to Airwolf'}. This server reconnects by itself every 2 s; call help or status again once the person has turned on Data tee.`,
@@ -92,7 +117,9 @@ function diagnose(state) {
   const next = [];
   if (!r || r.state === 'idle')
     next.push(
-      'Connected, but the receiver is not running. Ask the person to choose a protocol and channel in Airwolf and press "Start receiver". Until then, only iq_takes, export_iq and findings (if Discovery ran) have anything.',
+      control === true
+        ? 'Connected, but the receiver is not running. Radio control is allowed: set_receiver, then start_receiver (help topic "control").'
+        : 'Connected, but the receiver is not running. Ask the person to choose a protocol and channel in Airwolf and press "Start receiver". Until then, only iq_takes, export_iq and findings (if Discovery ran) have anything.',
     );
   else if (r.state === 'starting')
     next.push('The receiver is starting; try again in a few seconds.');
@@ -113,6 +140,12 @@ function diagnose(state) {
       );
   }
   if (state.finding) next.push('A Discovery report is available: call findings.');
+  if (control !== undefined)
+    next.push(
+      control
+        ? 'Radio control is allowed: you may change the receiver (help topic "control").'
+        : 'Radio control is off: the person sets the receiver. They can allow it in the Data tee panel.',
+    );
   if (state.dropped)
     next.push(
       `${state.dropped} packets were dropped before reaching this server (it could not keep up).`,

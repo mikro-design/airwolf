@@ -1,12 +1,13 @@
 // Data tee: a local socket that streams what the receiver produces to other
-// programs (scripts, the Airwolf MCP server) while the app runs. Read-only:
-// clients subscribe to events and may list or export IQ takes, nothing else.
+// programs (scripts, the Airwolf MCP server) while the app runs. Clients
+// subscribe to events and may list or export IQ takes; radio control
+// requests are refused unless the person allowed them (tee-control.cjs).
 //
 // Wire format: one JSON object per line, both ways.
 //   server → client  {v, seq, time, kind, ...}   kinds: hello, status, packet,
 //                    spectrum, sweep, finding, iq, dropped, response
 //   client → server  {subscribe: [kinds], protocols: [..] | null, spectrumHz}
-//                    {id, request: 'iq_takes' | 'iq_export', ...}
+//                    {id, request: 'iq_takes' | 'iq_export' | 'control', ...}
 // A client that cannot keep up loses packets (reported by a `dropped` event)
 // and receives only the latest spectrum or sweep; it never slows the receiver.
 const fs = require('node:fs');
