@@ -590,7 +590,22 @@ declare global {
     zigbeeKeys?: ZigbeeKeyBridge;
     lorawanKeys?: LoRaWanKeyBridge;
     livePcap?: LivePcapBridge;
+    tee?: TeeBridge;
   }
+}
+export interface TeeState {
+  enabled: boolean;
+  path: string;
+  clients: number;
+  error: string | null;
+  mcp?: { command: string; args: string[]; env: Record<string, string> };
+}
+export interface TeeBridge {
+  state(): Promise<TeeState>;
+  enable(): Promise<TeeState>;
+  disable(): Promise<TeeState>;
+  finding(report: object): Promise<void>;
+  onState(fn: (state: TeeState) => void): () => void;
 }
 
 export interface LivePcapBatch {

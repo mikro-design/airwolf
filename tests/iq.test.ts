@@ -485,6 +485,15 @@ describe('native IQ capture contract', () => {
         expect(meta.annotations[0]['core:sample_start']).toBe(10);
         expect(meta.annotations[0]['core:sample_count']).toBe(20);
         await expect(service.save(take.id, 10, 50, 'overwrite')).rejects.toThrow(/exists/);
+        // Data tee exports: the app's folder, never a dialog; repeats are new files.
+        const exportsDir = join(dir, 'tee-exports');
+        const first = await service.exportTo(take.id, 10, 50, 'tee', exportsDir);
+        const again = await service.exportTo(take.id, 10, 50, 'tee', exportsDir);
+        expect(first.path.startsWith(exportsDir + '/')).toBe(true);
+        expect(again.path).not.toBe(first.path);
+        expect(await readFile(first.path.replace(/meta$/, 'data'))).toEqual(expected);
+        expect((await stat(exportsDir)).mode & 0o777).toBe(0o700);
+        await expect(service.exportTo(take.id, 10, 5000, 'tee', exportsDir)).rejects.toThrow();
         const imported = await service.open();
         await service.remove(imported);
         expect((await stat(dataFile)).size).toBe(80);

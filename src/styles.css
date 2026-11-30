@@ -4050,3 +4050,33 @@ td.packet-number {
   font-size: 10px;
   white-space: nowrap;
 }
+.tee-modal {
+  width: min(680px, 100%);
+}
+.tee-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 26px 26px;
+}
+.tee-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.tee-code {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid #3d4852;
+  border-radius: 6px;
+  background: #0f1419;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.tee-error {
+  color: #ff8a80;
+}
+.nav-count.tee-on {
+  color: #7ee2a8;
+}

@@ -1,0 +1,120 @@
+import { X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { TeeState } from '../lib/types';
+
+const quote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+
+/** The command that registers the Airwolf MCP server with Claude Code. */
+export function claudeMcpCommand(mcp: NonNullable<TeeState['mcp']>) {
+  const env = Object.entries(mcp.env).map(([k, v]) => `-e ${k}=${quote(v)}`);
+  return ['claude mcp add airwolf', ...env, '--', quote(mcp.command), ...mcp.args.map(quote)].join(
+    ' ',
+  );
+}
+
+// Data tee: stream decoded packets, spectrum, sweeps, Discovery findings and
+// IQ take state to local programs, and to agents through the MCP server.
+export default function DataTee({ onClose }: { onClose: () => void }) {
+  const [state, setState] = useState<TeeState | null>(null),
+    [busy, setBusy] = useState(false),
+    [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    const bridge = window.tee;
+    if (!bridge) return;
+    const off = bridge.onState(setState);
+    bridge.state().then(setState, (e: Error) => setFailure(e.message));
+    return off;
+  }, []);
+  async function toggle() {
+    const bridge = window.tee;
+    if (!bridge || !state) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      setState(await (state.enabled ? bridge.disable() : bridge.enable()));
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const error = failure ?? state?.error;
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <section
+        className="modal tee-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tee-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-heading">
+          <div>
+            <span className="eyebrow">LOCAL OUTPUT</span>
+            <h2 id="tee-title">Data tee</h2>
+            <p>
+              Stream what Airwolf receives to scripts and agents on this computer while it runs.
+            </p>
+          </div>
+          <button className="icon-button" aria-label="Close data tee" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+        {!window.tee ? (
+          <p className="tuning-note">The data tee is available in the desktop app.</p>
+        ) : (
+          <div className="tee-body">
+            <label className="tee-switch">
+              <input
+                type="checkbox"
+                aria-label="Data tee"
+                checked={!!state?.enabled}
+                disabled={!state || busy}
+                onChange={() => void toggle()}
+              />
+              <span>
+                {state?.enabled
+                  ? `On · ${state.clients} client${state.clients === 1 ? '' : 's'} connected`
+                  : 'Off'}
+              </span>
+            </label>
+            {error && (
+              <p className="tuning-note tee-error" role="alert">
+                {error}
+              </p>
+            )}
+            {state && (
+              <>
+                <p className="tuning-note">
+                  Every decoded packet (live from any radio, or replayed from IQ), receiver status,
+                  IQ take changes and Discovery reports go to each connected program; spectrum and
+                  sweep frames on request. One JSON object per line on the socket below, readable
+                  only by your user account. Read-only: clients cannot tune or start the radio.
+                  Decrypted payloads and keys are never sent. A program that cannot keep up loses
+                  packets (it is told how many), never slowing the receiver.
+                </p>
+                <div className="control-label">Socket</div>
+                <code className="tee-code" aria-label="Tee socket">
+                  {state.path}
+                </code>
+                {state.mcp && (
+                  <>
+                    <div className="control-label">MCP server for Claude Code</div>
+                    <code className="tee-code" aria-label="MCP command">
+                      {claudeMcpCommand(state.mcp)}
+                    </code>
+                    <p className="tuning-note">
+                      Run this once in a terminal. The agent can then list recent packets, wait for
+                      new ones, read spectrum peaks and Discovery findings, and export IQ from takes
+                      to Airwolf&apos;s tee-exports folder.
+                    </p>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

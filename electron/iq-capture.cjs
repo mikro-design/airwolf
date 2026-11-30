@@ -834,8 +834,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     }
   }
   const savesPending = new Set();
-  function save(...args) {
-    const pending = saveSelection(...args);
+  function track(pending) {
     savesPending.add(pending);
     pending.then(
       () => savesPending.delete(pending),
@@ -843,13 +842,25 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     );
     return pending;
   }
-  async function saveSelection(id, first, end, description) {
+  // The renderer chooses where to save in a dialog; nothing it sends names a path.
+  const save = (id, first, end, description) =>
+    track(saveSelection(id, first, end, description, chooseSave));
+  // Data tee exports go to a folder of the app's own choosing.
+  const exportTo = (id, first, end, description, folder) =>
+    track(
+      saveSelection(id, first, end, description, async (name) => {
+        await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+        // Repeated exports of one range are separate files.
+        return path.join(folder, `${Date.now()}-${name}`);
+      }),
+    );
+  async function saveSelection(id, first, end, description, choose) {
     await ready;
     const item = get(id);
     range(item, first, end);
     if (typeof description !== 'string' || description.length > 4096)
       throw new Error('Description is too long');
-    const destination = await chooseSave(
+    const destination = await choose(
       `${item.name.replace(/[^a-z0-9-]/gi, '-')}-${first}-${end}.sigmf-meta`,
     );
     if (!destination) return null;
@@ -1130,6 +1141,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     },
     frame,
     save,
+    exportTo,
     open,
     remove,
     onPacket,

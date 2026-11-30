@@ -21,6 +21,12 @@ const { createDissector } = require('./dissector.cjs');
 const { crashRecovery } = require('./crash-recovery.cjs');
 const { confineFileProtocol } = require('./file-scope.cjs');
 const { createLivePcap } = require('./live-pcap.cjs');
+const { createTee, teeSocketPath } = require('./tee.cjs');
+const { withIntegrity } = require('./tee-integrity.cjs');
+const fs = require('node:fs');
+let tee;
+// Until the tee exists (before app ready) there is nothing to tee to.
+const teePublish = (...args) => tee?.publish(...args);
 const dissector = createDissector();
 let win;
 let rendererReady = false;
@@ -66,19 +72,23 @@ const packets = packetRelay(
 );
 const radio = createRadio(
   (data) => {
+    teePublish('spectrum', data);
     if (rendererReady) spectrumRelay.offer(data);
   },
   (data) => {
     iq?.onStatus(data);
+    teePublish('status', data);
     send('radio:status', data);
   },
   undefined,
   (packet) => {
     iq?.onPacket(packet);
+    teePublish('packet', withIntegrity(packet), { source: 'live' });
     if (rendererReady) packets.offer(packet);
   },
   (event) => iq?.onRecording(event),
   (frame) => {
+    teePublish('sweep', frame);
     if (rendererReady) sweepRelay.offer(frame);
   },
 );
@@ -115,7 +125,10 @@ app.whenReady().then(() => {
   iq = createIqCapture({
     directory: path.join(app.getPath('userData'), 'iq-captures'),
     radio,
-    emit: (state) => send('iq:state', state),
+    emit: (state) => {
+      teePublish('iq', state);
+      send('iq:state', state);
+    },
     chooseOpen: async () => {
       const result = await dialog.showOpenDialog(win, {
         title: 'Open IQ recording',
@@ -133,6 +146,37 @@ app.whenReady().then(() => {
       return result.canceled ? null : result.filePath;
     },
   });
+  const teeSettings = path.join(app.getPath('userData'), 'tee-settings.json');
+  const teeExports = path.join(app.getPath('userData'), 'tee-exports');
+  tee = createTee({
+    socketPath: teeSocketPath(app.getPath('userData')),
+    emit: (state) => send('tee:state', state),
+    info: () => ({ app: 'Airwolf', version: app.getVersion(), exports: teeExports }),
+    // How an MCP client starts the Airwolf MCP server with this app's runtime.
+    details: {
+      mcp: {
+        command: process.execPath,
+        args: [path.join(app.getAppPath(), 'electron', 'mcp.cjs')],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+      },
+    },
+    requests: {
+      iq_takes: async () => (await iq.list()).captures,
+      iq_export: ({ take, first, end }) => {
+        if (typeof take !== 'string' || !Number.isSafeInteger(first) || !Number.isSafeInteger(end))
+          throw new Error('iq_export takes a take id and integer first and end samples');
+        return iq.exportTo(take, first, end, 'Exported through the Airwolf data tee', teeExports);
+      },
+    },
+  });
+  // The tee is off until turned on, and then stays on across restarts.
+  const rememberTee = (enabled) =>
+    fs.promises.writeFile(teeSettings, JSON.stringify({ enabled })).catch(() => {});
+  try {
+    if (JSON.parse(fs.readFileSync(teeSettings, 'utf8')).enabled === true) void tee.enable();
+  } catch {
+    /* Not turned on yet. */
+  }
   confineFileProtocol(protocol, net, path.join(__dirname, '../dist'));
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false),
@@ -192,7 +236,15 @@ app.whenReady().then(() => {
     ],
     ['iq:stop', () => iq.stop()],
     ['iq:overview', (...args) => iq.overview(...args)],
-    ['iq:decode', (...args) => iq.decode(...args)],
+    [
+      'iq:decode',
+      async (id, ...args) => {
+        const result = await iq.decode(id, ...args);
+        for (const packet of result.packets ?? [])
+          teePublish('packet', withIntegrity(packet), { source: 'replay', take: id });
+        return result;
+      },
+    ],
     ['iq:cancel-decode', () => iq.cancelDecode()],
     ['iq:cancel-analysis', () => iq.cancelAnalysis()],
     ['iq:save', (...args) => iq.save(...args)],
@@ -242,6 +294,32 @@ app.whenReady().then(() => {
       },
     ],
     ['dissector:stop', () => dissector.stop()],
+    ['tee:state', () => tee.state()],
+    [
+      'tee:enable',
+      async () => {
+        const state = await tee.enable();
+        if (state.enabled) await rememberTee(true);
+        return state;
+      },
+    ],
+    [
+      'tee:disable',
+      async () => {
+        await rememberTee(false);
+        return tee.disable();
+      },
+    ],
+    [
+      // Findings computed by the display (Discovery), as their report object.
+      'tee:finding',
+      (report) => {
+        if (!report || typeof report !== 'object' || Array.isArray(report))
+          throw new Error('A finding is a report object');
+        if (JSON.stringify(report).length > 4 << 20) throw new Error('Finding is too large');
+        tee.publish('finding', report);
+      },
+    ],
   ]) {
     ipcMain.handle(channel, (event, ...args) => {
       if (
@@ -339,6 +417,7 @@ app.on('before-quit', (event) => {
   if (quitting) return;
   event.preventDefault();
   livePcap.stop();
+  void tee?.disable();
   dissector.close();
   iq?.close();
   Promise.allSettled([iq?.abortExports(), iq ? iq.stop() : radio.stop()]).finally(() => {
