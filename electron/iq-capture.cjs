@@ -1,216 +1,34 @@
-const gps = require('./gps-context.cjs');
-const { loraArguments } = require('./lora-context.cjs');
-const { esbReplayArguments } = require('./esb-context.cjs');
-const { customReplayArguments } = require('./custom-context.cjs');
-const { ALL_CHANNELS_HZ, dsrcAllChannels, receiverCenterHz } = require('./dsrc-context.cjs');
+// The IQ take library: recording takes, mask trigger takes and frame
+// snapshots, selection overview/decode, SigMF export and import.
 // Only metadata and bounded plot summaries cross this bridge. IQ stays in native files.
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
-const { existsSync, constants: fsConstants } = require('node:fs');
-const { validate, validatePacket } = require('./radio.cjs');
-const MAX_SAMPLES = 134217728;
-// Working folders (a take being recorded, an export being assembled) carry
-// their owner. After a crash they are removed once that owner has exited.
-// Without a live local owner (older versions, another host on a shared home)
-// a folder is removed only when it is a day old: no take or export lasts that
-// long (134217728 samples is under 7 s at 20 MS/s).
-const OWNER = 'owner.json';
-const claim = (dir) =>
-  fs.writeFile(
-    path.join(dir, OWNER),
-    JSON.stringify({ pid: process.pid, host: os.hostname(), started: Date.now() }),
-  );
-async function abandoned(dir, now = Date.now()) {
-  let owner = null;
-  try {
-    owner = JSON.parse(await fs.readFile(path.join(dir, OWNER), 'utf8'));
-  } catch {
-    /* no owner record */
-  }
-  if (owner?.host === os.hostname() && Number.isSafeInteger(owner.pid) && owner.pid > 0) {
-    if (owner.pid === process.pid) return false;
-    try {
-      process.kill(owner.pid, 0);
-      return false;
-    } catch (error) {
-      if (error.code === 'ESRCH') return true;
-      return false; // EPERM: alive, another user's
-    }
-  }
-  return now - (await fs.lstat(dir)).mtimeMs > 24 * 3600 * 1000;
-}
-function executable(decoder = '') {
-  const name =
-    (decoder === 'gps'
-      ? 'airwolf-gps-radio'
-      : decoder === 'lte' || decoder === 'nr'
-        ? 'airwolf-lte-radio'
-        : decoder === 'lora'
-          ? 'airwolf-lora-radio'
-          : 'airwolf-iq') + (process.platform === 'win32' ? '.exe' : '');
-  return (
-    (decoder === 'gps'
-      ? process.env.AIRWOLF_GPS_RADIO_PATH
-      : decoder === 'lte' || decoder === 'nr'
-        ? process.env.AIRWOLF_LTE_RADIO_PATH
-        : decoder === 'lora'
-          ? process.env.AIRWOLF_LORA_RADIO_PATH
-          : process.env.AIRWOLF_IQ_PATH) ||
-    [
-      process.resourcesPath && path.join(process.resourcesPath, 'native', name),
-      path.join(__dirname, '../native/build/bin', name),
-    ]
-      .filter(Boolean)
-      .find(existsSync)
-  );
-}
-function range(capture, first, end) {
-  if (
-    !Number.isSafeInteger(first) ||
-    !Number.isSafeInteger(end) ||
-    first < 0 ||
-    end <= first ||
-    end > capture.samples
-  )
-    throw new Error('Select a non-empty range within this take');
-}
-function observedPackets(packets, capture) {
-  return (Array.isArray(packets) ? packets : []).slice(0, 8192).flatMap((packet) => {
-    try {
-      validatePacket(packet);
-      range(capture, packet.firstSample, packet.endSample);
-      if (
-        packet.sampleRateHz !== capture.sampleRateHz ||
-        Math.abs(packet.frequencyHz - capture.centerFrequencyHz) >= capture.sampleRateHz / 2 ||
-        (packet.loraReplayEndSample !== undefined &&
-          packet.loraReplayEndSample > capture.samples) ||
-        (packet.integrity !== undefined &&
-          !['valid', 'invalid', 'unchecked'].includes(packet.integrity))
-      )
-        return [];
-      return [packet];
-    } catch {
-      // An annotation is an observation, never evidence that these IQ samples
-      // decode. Reject malformed context before presenting it as a selectable lane.
-      return [];
-    }
-  });
-}
-function shiftPacketRange(packet, origin, end) {
-  return {
-    ...packet,
-    firstSample: packet.firstSample - origin,
-    endSample: packet.endSample - origin,
-    ...(packet.protocol === 'gps'
-      ? {
-          gpsNavFirstSample: packet.gpsNavFirstSample - origin,
-          gpsNavEndSample: packet.gpsNavEndSample - origin,
-        }
-      : {}),
-    ...(packet.loraReplayEndSample !== undefined
-      ? { loraReplayEndSample: Math.min(packet.loraReplayEndSample, end) - origin }
-      : {}),
-    ...(packet.lteTransportFirstSample !== undefined && packet.lteTransportEndSample !== undefined
-      ? {
-          lteTransportFirstSample: packet.lteTransportFirstSample - origin,
-          lteTransportEndSample: packet.lteTransportEndSample - origin,
-        }
-      : {}),
-  };
-}
-function observationDistance(packet, reference) {
-  if (
-    reference.protocol !== packet.protocol ||
-    reference.frequencyHz !== packet.frequencyHz ||
-    reference.sampleRateHz !== packet.sampleRateHz ||
-    reference.firstSample >= packet.endSample ||
-    reference.endSample <= packet.firstSample ||
-    reference.bytes.length !== packet.bytes.length ||
-    !reference.bytes.every((byte, index) => byte === packet.bytes[index])
-  )
-    return Infinity;
-  if (
-    packet.protocol === 'ble' &&
-    (packet.bleRole !== reference.bleRole ||
-      packet.phy !== reference.phy ||
-      packet.crcInit !== reference.crcInit)
-  )
-    return Infinity;
-  // Identical MPDUs within an A-MPDU share the whole PPDU's IQ span. Their
-  // delimiter offsets distinguish occurrences without inventing per-byte timing.
-  if (
-    packet.protocol === 'wifi' &&
-    reference.wifiHt?.aggregateOffset !== packet.wifiHt?.aggregateOffset
-  )
-    return Infinity;
-  // LTE's selectable interval includes acquisition/combining context. Repeated
-  // broadcasts can therefore have identical bytes and overlapping intervals;
-  // use the freshly decoded physical occurrence, never bytes alone.
-  if (
-    packet.protocol === 'lte' &&
-    (reference.ltePci !== packet.ltePci ||
-      reference.lteSfn !== packet.lteSfn ||
-      reference.lteTdd !== packet.lteTdd ||
-      (reference.lteChannel ?? 'bcch-bch') !== (packet.lteChannel ?? 'bcch-bch') ||
-      (reference.lteSubframe ?? 0) !== (packet.lteSubframe ?? 0))
-  )
-    return Infinity;
-  // One cell's MIB repeats every 20 ms within an 80 ms SFN period: tell the
-  // occurrences apart by cell, frame and block.
-  if (
-    packet.protocol === 'nr' &&
-    (reference.nrPci !== packet.nrPci ||
-      reference.nrSfn !== packet.nrSfn ||
-      reference.nrHalfFrame !== packet.nrHalfFrame ||
-      reference.nrSsbIndex !== packet.nrSsbIndex ||
-      reference.nrSsbFrequencyHz !== packet.nrSsbFrequencyHz)
-  )
-    return Infinity;
-  // Downlink and uplink frames can carry identical bytes; keep the link apart.
-  if (
-    packet.protocol === 'dsrc' &&
-    (reference.phy !== packet.phy || reference.dsrcSubcarrierHz !== packet.dsrcSubcarrierHz)
-  )
-    return Infinity;
-  if (
-    packet.protocol === 'esb' &&
-    (reference.phy !== packet.phy || reference.esbCrcBytes !== packet.esbCrcBytes)
-  )
-    return Infinity;
-  if (
-    packet.protocol === 'gps' &&
-    (reference.gpsPrn !== packet.gpsPrn ||
-      reference.gpsTow !== packet.gpsTow ||
-      reference.gpsSubframe !== packet.gpsSubframe)
-  )
-    return Infinity;
-  return Math.abs(
-    (reference.gpsNavFirstSample ?? reference.lteTransportFirstSample ?? reference.firstSample) -
-      (packet.gpsNavFirstSample ?? packet.lteTransportFirstSample ?? packet.firstSample),
-  );
-}
-function sampleFormat(item) {
-  const datatype =
-    item.datatype ??
-    (item.config?.backend === 'pluto' || item.config?.backend === 'fsw' ? 'ci16_le' : 'ci8');
-  const bits = item.adcBits ?? item.config?.iio?.adcBits ?? (datatype === 'ci8' ? 8 : 16);
-  if (
-    !['ci8', 'ci16_le'].includes(datatype) ||
-    !Number.isInteger(bits) ||
-    (datatype === 'ci8' ? bits !== 8 : bits < 2 || bits > 16)
-  )
-    throw new Error('Unsupported IQ sample format or ADC bit depth');
-  return { datatype, bits, bytes: datatype === 'ci8' ? 2 : 4 };
-}
-function formatArguments(item) {
-  const f = sampleFormat(item);
-  return f.datatype === 'ci8' ? [] : ['--iq-format', f.datatype, f.bits];
-}
+const { existsSync } = require('node:fs');
+const { ALL_CHANNELS_HZ, dsrcAllChannels, receiverCenterHz } = require('./dsrc-context.cjs');
+const { validate } = require('./radio-config.cjs');
+const { validatePacket } = require('./radio-packet.cjs');
+const { claim, abandoned, publishNew, sweepExportFolders } = require('./iq-files.cjs');
+const {
+  MAX_SAMPLES,
+  executable,
+  range,
+  observedPackets,
+  shiftPacketRange,
+  observationDistance,
+  sampleFormat,
+  formatArguments,
+} = require('./iq-observations.cjs');
+const { replayConfig, replayArguments, matchObservation } = require('./iq-replay.cjs');
+const { readMetadata, exportMetadata } = require('./iq-sigmf.cjs');
 function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
   const takes = new Map();
+  // Bytes recorded into the library (imported recordings stay where they are).
+  const libraryBytes = () =>
+    [...takes.values()]
+      .filter((t) => !t.imported)
+      .reduce((n, t) => n + t.samples * sampleFormat(t).bytes, 0);
   let active = null,
     finalizing = Promise.resolve(),
     generation = 0,
@@ -344,9 +162,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
       Math.round(seconds * config.sampleRate * 1e6) > MAX_SAMPLES
     )
       throw new Error('IQ takes are limited to 134217728 samples; choose a shorter duration');
-    const bytes = [...takes.values()]
-      .filter((t) => !t.imported)
-      .reduce((n, t) => n + t.samples * sampleFormat(t).bytes, 0);
+    const bytes = libraryBytes();
     if (bytes + seconds * config.sampleRate * 1e6 * sampleFormat({ config }).bytes > 2 * 1024 ** 3)
       throw new Error('The take library has reached 2 GiB. Export and remove older takes first.');
     // Reserve before the first await so two IPC requests cannot start two takes.
@@ -483,9 +299,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         if (event.error) throw new Error(event.error);
         const samples = event.endSample - event.firstSample;
         const bytes = sampleFormat({ config }).bytes;
-        const library = [...takes.values()]
-          .filter((t) => !t.imported)
-          .reduce((n, t) => n + t.samples * sampleFormat(t).bytes, 0);
+        const library = libraryBytes();
         if (library + samples * bytes > 2 * 1024 ** 3) {
           await fs.rm(event.path, { force: true });
           throw new Error('the take library has reached 2 GiB; export and remove older takes');
@@ -567,13 +381,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     if (active?.packets.some((p) => p.iqRef === reference))
       throw new Error('Stop the IQ take to view this frame’s recorded samples.');
     if (retrieving) throw new Error('Frame IQ is already being retrieved');
-    if (
-      [...takes.values()]
-        .filter((t) => !t.imported)
-        .reduce((n, t) => n + t.samples * sampleFormat(t).bytes, 0) +
-        320 * 1024 ** 2 >
-      2 * 1024 ** 3
-    )
+    if (libraryBytes() + 320 * 1024 ** 2 > 2 * 1024 ** 3)
       throw new Error('The take library has reached 2 GiB. Export and remove older takes first.');
     retrieving = true;
     const id = randomUUID(),
@@ -658,198 +466,12 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     )
       throw new Error('Invalid selected IQ packet');
     if (end - first > MAX_SAMPLES) throw new Error('Select at most 256 MiB for decoding');
-    // Receiver settings choose the decoder; the hardware is the take's own.
-    // Replaying a recording must not depend on the radio selected now (a
-    // Pluto with no URI chosen yet, say).
-    const config = settings
-      ? {
-          ...settings,
-          backend: item.config?.backend,
-          iio: item.config?.iio,
-          fsw: item.config?.fsw,
-          serial: item.config?.serial,
-          amp: undefined,
-          antennaPower: undefined,
-        }
-      : item.config
-        ? { ...item.config }
-        : undefined;
-    // Older frame snapshots stored the advertising AA as connection settings.
-    if (
-      config?.decoder === 'ble' &&
-      config.bleAccessAddress === 0x8e89bed6 &&
-      config.bleCrcInit === 0x555555
-    ) {
-      delete config.bleAccessAddress;
-      delete config.bleCrcInit;
-      config.bleAdvertising = true;
-    }
-    if (!config || !config.decoder || config.decoder === 'none')
-      throw new Error(
-        'No decoder settings stored. Select a matching protocol in receiver settings and use those settings for this take.',
-      );
-    // Prefer the selected observation's measured physical setup. Overlapping
-    // acquisition windows may carry different CFO estimates for the same cell.
-    const selected = item.packets[selectedPacket];
-    if (
-      !settings &&
-      config.decoder === 'gps' &&
-      selected?.protocol === 'gps' &&
-      selected.firstSample < end &&
-      selected.endSample > first
-    )
-      config.gpsContext = { prn: selected.gpsPrn, dopplerHz: selected.gpsDopplerHz };
-    // A promiscuous receiver reports an address only after a second frame
-    // confirms it, so replaying one recorded frame would find nothing. The
-    // selected frame's address was confirmed on receipt: replay for it.
-    if (
-      !settings &&
-      config.decoder === 'esb' &&
-      config.esb?.address === undefined &&
-      selected?.protocol === 'esb' &&
-      selected.firstSample < end &&
-      selected.endSample > first
-    )
-      config.esb = {
-        rate: selected.phy,
-        address: Buffer.from(selected.bytes.slice(0, selected.esbAddressWidth)).toString('hex'),
-        crc: selected.esbCrcBytes,
-      };
-    if (
-      !settings &&
-      config.decoder === 'lte' &&
-      selected?.lteContext &&
-      selected.firstSample < end &&
-      selected.endSample > first
-    )
-      config.lteContext = { ...selected.lteContext };
-    // A snapshot carries the verified receiver setup. For a longer take, use
-    // recorded context only when the selection has one unambiguous cell setup.
-    // These are synchronization hints; native still checks DCI and the TB CRC.
-    if (!settings && config.decoder === 'lte' && !config.lteContext) {
-      const contexts = item.packets
-        .filter(
-          (p) => p.lteContext && p.protocol === 'lte' && p.firstSample < end && p.endSample > first,
-        )
-        .sort(
-          (a, b) =>
-            Math.abs(a.firstSample - first) +
-            Math.abs(a.endSample - end) -
-            Math.abs(b.firstSample - first) -
-            Math.abs(b.endSample - end),
-        )
-        .map((p) => p.lteContext);
-      if (
-        contexts.length &&
-        contexts.every((c) =>
-          ['pci', 'prb', 'ports', 'tdd', 'extendedCp', 'phichExtended', 'phichResources'].every(
-            (k) => c[k] === contexts[0][k],
-          ),
-        )
-      )
-        config.lteContext = { ...contexts[0] };
-    }
-    // An NR cell is reported only once a second block confirms its frame
-    // timing; a short selection may hold one block. Search it with the cell's
-    // recorded context: the selected MIB's, else one unambiguous in range.
-    if (!settings && config.decoder === 'nr' && !config.nrContext) {
-      const contexts = [
-        ...(selected?.protocol === 'nr' &&
-        selected.nrContext &&
-        selected.firstSample < end &&
-        selected.endSample > first
-          ? [selected]
-          : item.packets.filter(
-              (p) =>
-                p.protocol === 'nr' && p.nrContext && p.firstSample < end && p.endSample > first,
-            )),
-      ].map((p) => p.nrContext);
-      if (
-        contexts.length &&
-        contexts.every((c) =>
-          ['pci', 'scsKhz', 'ssbFrequencyHz'].every((k) => c[k] === contexts[0][k]),
-        )
-      )
-        config.nrContext = { ...contexts[0] };
-    }
-    if (config.bleRole !== undefined) {
-      if (config.decoder !== 'ble' || config.bleRole !== 'periodic-advertising')
-        throw new Error('Invalid periodic IQ receiver role');
-      // A role is recorded receive context, never inferred from an arbitrary AA
-      // or user-entered settings. Require a validated observation in this take.
-      const evidence = item.packets.filter(
-        (p) =>
-          p.bleRole === 'periodic-advertising' &&
-          p.firstSample < end &&
-          p.endSample > first &&
-          p.frequencyHz === Math.round(config.frequency * 1e6) &&
-          p.crcInit === config.bleCrcInit &&
-          (p.bytes[0] | (p.bytes[1] << 8) | (p.bytes[2] << 16) | (p.bytes[3] << 24)) >>> 0 ===
-            config.bleAccessAddress &&
-          (p.phy?.startsWith('coded') ? 'coded' : p.phy) === (config.blePhy ?? '1m'),
-      );
-      if (!evidence.length || (settings && item.config?.bleRole !== 'periodic-advertising'))
-        throw new Error('Periodic IQ decoding requires matching recorded receive context');
-    } else if (
-      config.decoder === 'ble' &&
-      item.packets.some(
-        (p) => p.bleRole === 'periodic-advertising' && p.firstSample < end && p.endSample > first,
-      )
-    ) {
-      throw new Error('Use the stored periodic advertising settings for this IQ selection');
-    }
+    const config = replayConfig(item, settings, selectedPacket, first, end);
     validate(config);
     if (config.sampleRate * 1e6 !== item.sampleRateHz)
       throw new Error('Decoder sample rate must match the recorded IQ');
     const frequency = Math.round(config.frequency * 1e6);
-    const result = await native(
-      [
-        'decode',
-        item.file,
-        first,
-        end - first,
-        config.decoder,
-        item.sampleRateHz,
-        frequency,
-        item.centerFrequencyHz,
-        ...(config.decoder === 'esb'
-          ? esbReplayArguments(config.esb)
-          : config.decoder === 'custom'
-            ? customReplayArguments(config.custom)
-            : config.decoder === 'dsrc'
-              ? ['1m', 0, 0]
-              : [
-                  config.blePhy ?? '1m',
-                  config.bleAccessAddress ?? 0x8e89bed6,
-                  config.bleCrcInit ?? 0x555555,
-                ]),
-        ...(config.bleRole === 'periodic-advertising' ? ['periodic-advertising'] : []),
-        ...(config.decoder === 'lora' ? loraArguments(config.lora) : []),
-        ...(config.gpsContext ? gps.acquisition(config.gpsContext) : []),
-        ...(config.lteContext
-          ? [
-              config.lteContext.pci,
-              config.lteContext.prb,
-              config.lteContext.ports,
-              Number(config.lteContext.tdd),
-              Number(config.lteContext.extendedCp),
-              Number(config.lteContext.phichExtended),
-              config.lteContext.phichResources,
-              config.lteContext.cfoHz,
-            ]
-          : []),
-        ...(config.nrContext
-          ? [
-              config.nrContext.pci,
-              config.nrContext.scsKhz,
-              config.nrContext.ssbFrequencyHz,
-              config.nrContext.cfoHz,
-            ]
-          : []),
-        ...formatArguments(item),
-      ],
-      'decode',
-    );
+    const result = await native(replayArguments(item, first, end, config, frequency), 'decode');
     if (request !== decodeSequence) throw new Error('IQ decode cancelled');
     if (
       result.firstSample !== first ||
@@ -876,69 +498,11 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         !['valid', 'invalid', 'unchecked'].includes(p.integrity)
       )
         throw new Error('Decoded packet is outside the requested IQ selection');
-      p.time =
-        (item.epochMs ?? 0) +
-        ((item.firstSample + (p.gpsNavFirstSample ?? p.firstSample)) * 1000) / item.sampleRateHz;
-      // Match both bytes and overlapping time. Repeated identical ACKs must not
-      // be associated with an unrelated packet elsewhere in the take.
-      let distance = Infinity,
-        ambiguous = false;
-      item.packets.forEach((reference, index) => {
-        const candidate = observationDistance(p, reference);
-        if (candidate < distance) {
-          p.referenceIndex = index;
-          distance = candidate;
-          ambiguous = false;
-        } else if (Number.isFinite(candidate) && candidate === distance) {
-          ambiguous = true;
-        }
-      });
-      if (ambiguous) delete p.referenceIndex;
-      if (p.referenceIndex !== undefined) {
-        const reference = item.packets[p.referenceIndex];
-        const restored = { ...p };
-        const keys = [
-          'bleAuxType',
-          ...(p.bleRole === 'periodic-advertising' ? ['periodicEvent'] : []),
-          'captureEpoch',
-          'timeUncertaintyUs',
-          'connectionEvent',
-          'bleDirection',
-          'deviceSerial',
-        ];
-        for (const key of keys) if (reference[key] !== undefined) restored[key] = reference[key];
-        try {
-          // Imported annotations are untrusted. Validate only these contextual
-          // additions against the freshly recovered bytes, channel and PHY.
-          validatePacket(restored);
-          if (keys.some((key) => reference[key] !== undefined)) {
-            for (const key of keys) if (reference[key] !== undefined) p[key] = restored[key];
-            p.captureContext = 'matched-observation';
-          }
-        } catch {
-          /* Keep the independent replay result when context is invalid. */
-        }
-      }
+      matchObservation(p, item);
     }
     result.config = config;
     lastDecodes.set(id, { first, end, result });
     return result;
-  }
-  // Publish without replacing an existing file. Hard links are atomic, but FAT,
-  // exFAT and some network or synced folders do not support them.
-  async function publishNew(from, to) {
-    try {
-      await fs.link(from, to);
-    } catch (error) {
-      if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EOPNOTSUPP', 'EXDEV', 'EINVAL'].includes(error.code))
-        throw error;
-      try {
-        await fs.copyFile(from, to, fsConstants.COPYFILE_EXCL);
-      } catch (copyError) {
-        if (copyError.code !== 'EEXIST') await fs.rm(to, { force: true });
-        throw copyError;
-      }
-    }
   }
   const savesPending = new Set();
   function track(pending) {
@@ -988,80 +552,15 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         null,
         exports,
       );
-      const observed = item.packets
-        .filter((p) => p.firstSample >= first && p.endSample <= end)
-        .map((p) => shiftPacketRange(p, first, end));
-      const source = {
-        captureId: item.id,
-        epochMs: item.epochMs,
-        firstSample: item.firstSample + first,
-        endSample: item.firstSample + end,
-        config:
-          lastDecodes.get(id)?.first === first && lastDecodes.get(id)?.end === end
-            ? lastDecodes.get(id).result.config
-            : item.config,
-        reason: item.reason,
-        synthetic: item.synthetic,
-        queueDroppedSamples: item.queueDroppedSamples,
-        ...(item.deviceShortfalls ? { deviceShortfalls: item.deviceShortfalls } : {}),
-        packetOverflow: item.packetOverflow,
-      };
-      const metadata = {
-        global: {
-          'core:datatype': sampleFormat(item).datatype,
-          'airwolf:adc_bits': sampleFormat(item).bits,
-          'airwolf:full_scale': 2 ** (sampleFormat(item).bits - 1),
-          'core:sample_rate': item.sampleRateHz,
-          'core:version': '1.2.6',
-          'core:sha512': result.sha512,
-          'core:hw': item.imported
-            ? 'Imported IQ'
-            : item.config?.backend === 'pluto'
-              ? 'Pluto/AD936x'
-              : item.config?.backend === 'fsw'
-                ? 'R&S FSW'
-                : 'HackRF One',
-          'core:recorder': 'Airwolf',
-          'core:description': description,
-          'core:extensions': [{ name: 'airwolf', version: '1.0.0', optional: true }],
-          'airwolf:source': source,
-          ...(lastDecodes.get(id)?.first === first && lastDecodes.get(id)?.end === end
-            ? {
-                'airwolf:selection_decode': {
-                  ...lastDecodes.get(id).result,
-                  independentOracle: false,
-                  packets: lastDecodes.get(id).result.packets.map(({ referenceIndex, ...p }) => ({
-                    // References are local to the original take. Reopening
-                    // recomputes matches against the exported annotations.
-                    ...shiftPacketRange(p, first, end),
-                  })),
-                  firstSample: 0,
-                  endSample: end - first,
-                },
-              }
-            : {}),
-        },
-        captures: [
-          {
-            'core:sample_start': 0,
-            'core:frequency': item.centerFrequencyHz,
-            ...(item.epochMs === undefined
-              ? {}
-              : {
-                  'core:datetime': new Date(
-                    item.epochMs + ((item.firstSample + first) * 1000) / item.sampleRateHz,
-                  ).toISOString(),
-                }),
-            'core:global_index': item.firstSample + first,
-          },
-        ],
-        annotations: observed.map((p) => ({
-          'core:sample_start': p.firstSample,
-          'core:sample_count': p.endSample - p.firstSample,
-          'core:label': `${p.protocol.toUpperCase()} · ${p.bytes.length} bytes`,
-          'airwolf:observed_packet': p,
-        })),
-      };
+      const decoded = lastDecodes.get(id);
+      const metadata = exportMetadata(
+        item,
+        first,
+        end,
+        description,
+        result.sha512,
+        decoded?.first === first && decoded?.end === end ? decoded.result : undefined,
+      );
       // Compact: indentation put every packet byte on its own line, so a take
       // at its 2 MiB packet budget exceeded the 8 MiB limit open() enforces.
       await fs.writeFile(path.join(temporary, 'metadata.json'), JSON.stringify(metadata) + '\n');
@@ -1075,57 +574,6 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
       return { path: metaFile, samples: result.samples, sha512: result.sha512 };
     } finally {
       await fs.rm(temporary, { recursive: true, force: true });
-    }
-  }
-  // An export interrupted by a crash leaves its hidden working folder beside
-  // the user's files. Only folders of exactly that shape are touched.
-  async function sweepExportFolders(parent) {
-    let names = [];
-    try {
-      names = await fs.readdir(parent);
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      if (!/^\.airwolf-iq-[A-Za-z0-9]{6}$/.test(name)) continue;
-      const dir = path.join(parent, name);
-      try {
-        if (!(await fs.lstat(dir)).isDirectory()) continue;
-        const entries = await fs.readdir(dir);
-        if (!entries.every((n) => ['samples.iq', 'metadata.json', OWNER].includes(n))) continue;
-        if (await abandoned(dir)) await fs.rm(dir, { recursive: true, force: true });
-      } catch {
-        /* left alone */
-      }
-    }
-  }
-  // Check and read through one handle: a FIFO or device would block or never
-  // end, and a file that grows after a separate stat() would bypass the cap.
-  async function readMetadata(metaFile) {
-    const limit = 8 * 1024 * 1024;
-    // O_NONBLOCK keeps open() itself from waiting for a FIFO writer.
-    const handle = await fs
-      .open(metaFile, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0))
-      .catch((error) => {
-        // Some platforms refuse to open a directory at all.
-        if (error.code === 'EISDIR') throw new Error('SigMF metadata must be a regular file');
-        throw error;
-      });
-    try {
-      const info = await handle.stat();
-      if (!info.isFile()) throw new Error('SigMF metadata must be a regular file');
-      if (info.size > limit) throw new Error('SigMF metadata exceeds 8 MiB');
-      const buffer = Buffer.alloc(limit + 1);
-      let length = 0;
-      for (;;) {
-        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
-        if (!bytesRead) break;
-        length += bytesRead;
-        if (length > limit) throw new Error('SigMF metadata exceeds 8 MiB');
-      }
-      return buffer.toString('utf8', 0, length);
-    } finally {
-      await handle.close();
     }
   }
   async function open() {
