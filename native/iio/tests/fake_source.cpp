@@ -21,6 +21,8 @@ Source::Source(const std::string& uri):state_(std::make_unique<State>()){
   }
 }
 Source::~Source()=default;
+const char* Source::name(){return "Pluto";}
+std::uint64_t Source::max_sample_rate(){return 61440000;}
 std::vector<std::pair<std::string,std::string>> Source::discover(){return {{"usb:1.2.3","Pluto test source"}};}
 DeviceInfo Source::info()const{DeviceInfo info;info.uri=state_->config.uri;info.description="Pluto test source";info.receive_channels=2;info.format={16,12,0,true,false};return info;}
 // Reads back the LO as an AD9361 synthesizes it: VCO in 6-12 GHz, a

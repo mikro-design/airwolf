@@ -475,8 +475,12 @@ export default memo(function IqCapture({
         </label>
         <span>
           {config.sampleRate} MS/s ·{' '}
-          {(seconds * config.sampleRate * (config.backend === 'pluto' ? 4 : 2)).toFixed(1)} MB ·{' '}
-          {config.frequency.toFixed(3)} MHz
+          {(
+            seconds *
+            config.sampleRate *
+            (config.backend === 'pluto' || config.backend === 'fsw' ? 4 : 2)
+          ).toFixed(1)}{' '}
+          MB · {config.frequency.toFixed(3)} MHz
         </span>
         {state.active && (
           <span role="status" className="iq-recording">

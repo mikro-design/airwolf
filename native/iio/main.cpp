@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Native Pluto/AD936x receive diagnostic. IQ never crosses the JSON event pipe.
+// Native Pluto/AD936x (airwolf-iio) or R&S FSW (airwolf-fsw) receiver; the
+// source is chosen at link time. IQ never crosses the JSON event pipe.
 #include "source.hpp"
 #include "live.hpp"
 #include "dsp.hpp"
 #include "sweep.hpp"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -193,11 +195,13 @@ int main(int argc,char** argv){try{
     if(arg=="--uri")config.uri=value;
     else if(arg=="--sweep")sweep_plan=sweep_ranges(value);
     else if(arg=="--frequency")config.frequency=integer(value);
-    else if(arg=="--sample-rate"){const auto rate=integer(value);if(rate>61440000)throw std::runtime_error("Sample rate exceeds device range");config.sample_rate=std::uint32_t(rate);}
+    else if(arg=="--sample-rate"){const auto rate=integer(value);if(rate>iio::Source::max_sample_rate())throw std::runtime_error("Sample rate exceeds device range");config.sample_rate=std::uint32_t(rate);}
     else if(arg=="--bandwidth"){const auto bandwidth=integer(value);if(bandwidth>56000000)throw std::runtime_error("Bandwidth exceeds device range");config.bandwidth=std::uint32_t(bandwidth);}
     else if(arg=="--channel"){const auto channel=integer(value);if(channel>1)throw std::runtime_error("RX channel must be 0 or 1");config.channel=unsigned(channel);}
     else if(arg=="--gain"){std::size_t end=0;config.gain_db=std::stod(value,&end);if(end!=std::string(value).size())throw std::runtime_error("Invalid gain");}
     else if(arg=="--gain-mode")config.gain_mode=value;
+    else if(arg=="--reference-level"){std::size_t end=0;config.reference_level_dbm=std::stod(value,&end);if(end!=std::string(value).size()||config.reference_level_dbm<-130||config.reference_level_dbm>30)throw std::runtime_error("Reference level must be -130..30 dBm");}
+    else if(arg=="--capture-samples")config.capture_samples=integer(value);
     else if(arg=="--decoder")live_options.decode.protocol=value;
     else if(arg=="--ble-phy")live_options.decode.phy=value;
     else if(arg=="--esb-rate"){const std::string rate=value;if(rate!="250k"&&rate!="1m"&&rate!="2m")throw std::runtime_error("ESB data rate must be 250k, 1m or 2m");live_options.decode.phy=rate;}
@@ -222,6 +226,8 @@ int main(int argc,char** argv){try{
     if(streaming||probe||!output.empty())throw std::runtime_error("A sweep measures power only");
     iio::Source source(config.uri);return sweep(source,config,sweep_plan,live_options.stop_on_eof);
   }
+  // A burst source captures a recording in one piece, never across a gap.
+  if(!live_options.recording.empty()&&live_options.record_samples)config.capture_samples=std::max(config.capture_samples,live_options.record_samples);
   if(streaming)return iio::live(live_options);
   iio::Source source(config.uri);if(probe){info(source.info());return 0;}return capture(source,config,output,samples);
-}catch(const std::exception& e){std::cerr<<"Pluto receiver: "<<e.what()<<'\n';return 1;}}
+}catch(const std::exception& e){std::cerr<<iio::Source::name()<<" receiver: "<<e.what()<<'\n';return 1;}}

@@ -61,6 +61,8 @@ Source::Source(const std::string& uri):state_(std::make_unique<State>()){
   s.config.uri=uri;
 }
 Source::~Source()=default;
+const char* Source::name(){return "Pluto";}
+std::uint64_t Source::max_sample_rate(){return 61440000;}
 std::vector<std::pair<std::string,std::string>> Source::discover(){
   iio_context_params params{};params.timeout_ms=1000;params.log_level=LEVEL_WARNING;params.stderr_level=LEVEL_ERROR;
   auto* scan=checked(iio_scan(&params,"usb"),"Discover IIO receivers");

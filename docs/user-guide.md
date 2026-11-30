@@ -643,3 +643,7 @@ This is L1 C/A navigation reception; it does not yet calculate a position.
 Select **Pluto+ · USB / Ethernet** as the input source, discover a USB receiver or enter its Ethernet `ip:` URI, and click **Connect**. RX1/RX2 selection, manual gain or AGC, and the RX filter replace the HackRF controls. Spectrum, Discovery and the IQ editor use the same native receiver. Signed sample precision is preserved in `ci16_le` IQ exports.
 
 This integration is experimental: physical Pluto+ reception and sustained transport rates have not yet been verified. One RX input runs at a time; timed BLE following remains HackRF-only. See the [Pluto+ setup and limitations](pluto.md) for driver setup, supported rates, sample-format details and tests.
+
+## R&S FSW signal analyzer
+
+Select **R&S FSW · LAN** as the input source, enter the analyzer's IP address and click **Connect**. **Reference level** (0 dBFS on the plot) and **Capture length** replace the HackRF controls. The FSW captures in bursts: each capture is continuous, and the spectrum footer shows how much of the air time the captures cover. GPS, BLE channel following and Explore sweeps need continuous reception and stay with the HackRF and Pluto. While receiving, the FSW is in remote mode in a channel of its own; stopping returns it to the channel it was on and to local control. See [FSW setup, levels and limits](fsw.md).

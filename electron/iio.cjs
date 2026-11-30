@@ -32,7 +32,7 @@ function uri(value) {
 }
 function validate(config) {
   if (config.backend !== 'pluto') {
-    if (config.backend !== undefined && config.backend !== 'hackrf')
+    if (config.backend !== undefined && config.backend !== 'hackrf' && config.backend !== 'fsw')
       throw new Error('Unknown radio backend');
     if (config.iio !== undefined) throw new Error('Pluto settings require the Pluto backend');
     return;

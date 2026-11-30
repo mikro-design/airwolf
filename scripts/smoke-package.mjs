@@ -94,6 +94,18 @@ const iioNative = JSON.parse(
   ),
 );
 if (iioNative.type !== 'iio-devices') throw new Error('Packaged Pluto worker did not load');
+const fswNative = JSON.parse(
+  execFileSync(
+    path.join(
+      target.resources,
+      'native',
+      process.platform === 'win32' ? 'airwolf-fsw.exe' : 'airwolf-fsw',
+    ),
+    ['--list'],
+    { encoding: 'utf8', env, timeout: 10000 },
+  ),
+);
+if (fswNative.type !== 'iio-devices') throw new Error('Packaged FSW worker did not load');
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'airwolf-package-smoke-'));
 const iqTool = path.join(

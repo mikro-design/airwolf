@@ -141,6 +141,9 @@ int live(const LiveOptions& o){
   source->start();
   struct Queue{std::mutex mutex;std::condition_variable ready;std::deque<Block> blocks;std::vector<Block> spare;bool done=false;std::exception_ptr error;} queue;
   std::atomic<bool> stop{false};std::atomic<std::uint64_t> received{0},queue_dropped{0};
+  // Source gaps (a burst source's time between captures) count when the
+  // block after them is processed, so they never run ahead of the samples.
+  std::uint64_t source_gaps=0;
   // Host headroom for scheduler stalls, in time rather than blocks so every
   // sample rate gets the same: 250 ms, about what the HackRF path holds in
   // its ring and USB transfers. GPS keeps its longer acquisition headroom.
@@ -150,11 +153,11 @@ int live(const LiveOptions& o){
   // app starting beside the receiver) no longer ends the capture.
   const std::size_t queue_blocks=o.decode.protocol=="gps"?128:std::max<std::size_t>(32,std::size_t(std::ceil(.25*actual.sample_rate/65536)));
   // Consumed blocks come back through queue.spare and are refilled in place.
-  std::thread input([&]{try{Block block;bool anchored=false;while(!stop.load()){
-    source->read(block);received.store(block.first_sample+block.iq.size()/2);
+  std::thread input([&]{try{Block block;bool anchored=false;std::uint64_t dropped_gap=0;while(!stop.load()){
+    source->read(block);block.gap_before+=dropped_gap;dropped_gap=0;received.store(block.first_sample+block.iq.size()/2);
     if(!anchored){anchored=true;epoch.store(wall_ms()-1000.0*static_cast<double>(block.first_sample+block.iq.size()/2)/o.radio.sample_rate);}
     std::lock_guard<std::mutex> lock(queue.mutex);
-    if(queue.blocks.size()>=queue_blocks){queue_dropped.fetch_add(block.iq.size()/2);continue;}
+    if(queue.blocks.size()>=queue_blocks){queue_dropped.fetch_add(block.iq.size()/2);dropped_gap=block.gap_before;continue;}
     queue.blocks.push_back(std::move(block));queue.ready.notify_one();
     block=Block{};if(!queue.spare.empty()){block=std::move(queue.spare.back());queue.spare.pop_back();}
   }}catch(...){std::lock_guard<std::mutex> lock(queue.mutex);if(!stop.load())queue.error=std::current_exception();}
@@ -174,8 +177,8 @@ int live(const LiveOptions& o){
           catch(const std::exception& e){throw std::runtime_error(e.what()+load.describe(o.radio.sample_rate));}
         }if(queue.blocks.empty()){if(queue.done)break;continue;}block=std::move(queue.blocks.front());queue.blocks.pop_front();
       }
-      if(block.first_sample<processed||block.valid_bits!=bits)throw std::runtime_error("Pluto IQ sequence or format changed");
-      processed=block.first_sample;
+      if(block.first_sample<processed||block.valid_bits!=bits)throw std::runtime_error(std::string(Source::name())+" IQ sequence or format changed");
+      processed=block.first_sample;source_gaps+=block.gap_before;
       const auto t0=Clock::now();
       pipeline.before_input(block.first_sample);
       if(history)history->append(block.iq.data(),block.iq.size(),block.first_sample);
@@ -197,7 +200,7 @@ int live(const LiveOptions& o){
           <<",\"firstSample\":"<<first<<",\"endSample\":"<<end<<",\"spectrumWindows\":"<<windows<<",\"spectrumHopSamples\":"<<fft_hop
           <<",\"queueDroppedSamples\":"<<pipeline.dropped()+queue_dropped.load()<<",\"displaySkipped\":"<<events.skipped.load()<<",\"packetQueueDrops\":"<<dropped_packets<<",\"decoder\":"<<quote(o.decode.protocol)
           <<",\"decodedFrames\":"<<pipeline.frames()<<",\"syncCandidates\":"<<pipeline.candidates()<<",\"crcFailures\":"<<pipeline.failures()
-          <<",\"adcBits\":"<<bits<<",\"transportContinuity\":\"unverified\"";
+          <<",\"adcBits\":"<<bits<<",\"sourceGapSamples\":"<<source_gaps<<",\"transportContinuity\":\"unverified\"";
         if(o.decode.protocol=="ble")out<<",\"blePhy\":"<<quote(o.decode.phy);pipeline.metadata(out);
         out<<",\"bins\":[";for(unsigned n=0;n<fft_size;++n){if(n)out<<',';out<<peak[n];}out<<"],\"meanBins\":[";for(unsigned n=0;n<fft_size;++n){if(n)out<<',';out<<mean[n];}out<<"]}\n";
         events.spectrum(out.str());flush_packets();

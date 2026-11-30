@@ -1,4 +1,5 @@
 const iio = require('./iio.cjs');
+const fsw = require('./fsw.cjs');
 const gps = require('./gps-context.cjs');
 const { validateWifi } = require('./wifi-context.cjs');
 const { periodicAddress, periodicCte } = require('./ble-periodic.cjs');
@@ -129,11 +130,12 @@ function validateSweep(config) {
 }
 function validate(config) {
   if (!config || typeof config !== 'object') throw new Error('Invalid radio settings');
+  fsw.validate(config);
   if (config.sweep !== undefined) validateSweep(config);
   for (const key of ['amp', 'antennaPower'])
     if (config[key] !== undefined) {
       if (typeof config[key] !== 'boolean') throw new Error(`Invalid ${key} setting`);
-      if (config[key] && config.backend === 'pluto')
+      if (config[key] && (config.backend ?? 'hackrf') !== 'hackrf')
         throw new Error('RF amplifier and antenna power are HackRF settings');
     }
   iio.validate(config);
@@ -375,7 +377,11 @@ function validateSpectrum(event) {
     event.endSample > event.samples ||
     event.queueDroppedSamples > event.samples ||
     (event.deviceShortfalls !== undefined &&
-      (!Number.isSafeInteger(event.deviceShortfalls) || event.deviceShortfalls < 0))
+      (!Number.isSafeInteger(event.deviceShortfalls) || event.deviceShortfalls < 0)) ||
+    (event.sourceGapSamples !== undefined &&
+      (!Number.isSafeInteger(event.sourceGapSamples) ||
+        event.sourceGapSamples < 0 ||
+        event.sourceGapSamples > event.samples))
   )
     throw new Error('Invalid native sample range');
   if (
@@ -1106,24 +1112,26 @@ function receiverArguments(config, recording) {
     String(Math.round(config.frequency * 1e6)),
     '--sample-rate',
     String(config.sampleRate * 1e6),
-    ...(config.backend === 'pluto'
-      ? [
-          '--live',
-          '--uri',
-          config.iio.uri,
-          '--channel',
-          String(config.iio.channel),
-          '--gain',
-          String(config.iio.gain),
-          '--gain-mode',
-          config.iio.gainMode,
-          '--bandwidth',
-          String(
-            config.iio.bandwidth ||
-              Math.min(20000000, config.sampleRate * 1e6 * (config.sampleRate <= 10 ? 0.875 : 1)),
-          ),
-        ]
-      : ['--lna', String(config.lna), '--vga', String(config.vga), ...frontEnd(config)]),
+    ...(config.backend === 'fsw'
+      ? fsw.arguments(config)
+      : config.backend === 'pluto'
+        ? [
+            '--live',
+            '--uri',
+            config.iio.uri,
+            '--channel',
+            String(config.iio.channel),
+            '--gain',
+            String(config.iio.gain),
+            '--gain-mode',
+            config.iio.gainMode,
+            '--bandwidth',
+            String(
+              config.iio.bandwidth ||
+                Math.min(20000000, config.sampleRate * 1e6 * (config.sampleRate <= 10 ? 0.875 : 1)),
+            ),
+          ]
+        : ['--lna', String(config.lna), '--vga', String(config.vga), ...frontEnd(config)]),
     '--decoder',
     config.decoder ?? 'none',
     '--stop-on-stdin-eof',
@@ -1185,6 +1193,7 @@ function createRadio(
   let processHandle = null,
     stopping = null;
   function info(request) {
+    if (request?.backend === 'fsw') return fsw.info(dependencies.execFile, request);
     if (request !== undefined) return iio.info(dependencies.execFile, request);
     return new Promise((resolve) =>
       dependencies.execFile(
@@ -1258,14 +1267,20 @@ function createRadio(
     sendStatus({
       state: 'starting',
       message:
-        config.backend === 'pluto'
-          ? 'Opening Pluto receiver…'
-          : 'Opening native libhackrf receiver…',
+        config.backend === 'fsw'
+          ? 'Connecting to the FSW…'
+          : config.backend === 'pluto'
+            ? 'Opening Pluto receiver…'
+            : 'Opening native libhackrf receiver…',
     });
     if (config.sweep && recording) throw new Error('A sweep cannot record IQ');
     const args = config.sweep ? sweepArguments(config) : receiverArguments(config, recording);
     const child = dependencies.spawn(
-      config.backend === 'pluto' ? iio.executable() : executable(config.decoder),
+      config.backend === 'fsw'
+        ? fsw.executable()
+        : config.backend === 'pluto'
+          ? iio.executable()
+          : executable(config.decoder),
       args,
       {
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -1318,6 +1333,8 @@ function createRadio(
             (!Number.isInteger(event.adcBits) || event.adcBits < 2 || event.adcBits > 16)
           )
             throw new Error('Invalid Pluto recording format');
+          if (config.backend === 'fsw' && event.adcBits !== 16)
+            throw new Error('Invalid FSW recording format');
           if (!recording) throw new Error('Unexpected IQ recording');
           sendRecording(event);
           return;
