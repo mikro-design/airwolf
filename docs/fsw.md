@@ -28,7 +28,22 @@ Because reception is not continuous:
 
 - GPS is not available (it needs six seconds of continuous signal).
 - BLE channel following is not available; fixed-channel BLE works.
-- **Explore** sweeps need a HackRF or Pluto. Use Capture to tune the FSW to a channel.
+- Discovery does not listen for GPS on an FSW.
+
+## Explore and Discovery sweeps
+
+Explore and Discovery sweeps run as real FSW sweeps, not as captures. Airwolf opens a **Spectrum** channel of its own (named Airwolf), sweeps each selected band in pieces of at most 1,000 MHz, and removes the channel when the sweep stops. Each sweep uses:
+
+- a resolution bandwidth of 10 kHz, close to the 9.77 kHz FFT bin the HackRF and Pluto levels refer to;
+- two trace points per 39 kHz output bin;
+- a positive-peak detector (trace 1) for bursts and an RMS detector (trace 2) for average power and the noise floor;
+- automatic attenuation and sweep time.
+
+Levels are dB relative to the reference level, as for captures, so 0 dBFS is the reference level. They are not calibrated dBm in Airwolf's display. The output uses the same bins and frames as a HackRF sweep, so the occupancy map, emission detection and baselines work unchanged. The HackRF's own spur and RF-path corrections are not applied. Discovery then confirms each emission with FSW captures and the decoders. GPS is skipped, because it needs continuous reception.
+
+A sweep frame goes out after each piece, so how often the map refreshes depends on the FSW's sweep time over 1,000 MHz at 10 kHz RBW. A stop aborts the sweep in progress.
+
+This was tested against a simulated FSW, which checks command sequence, bin placement across piece boundaries, levels, stop and cleanup. It has not yet run on a real FSW.
 
 An **IQ recording** is a single capture of the requested length, so it never contains a gap. The FSW is asked for the whole recording at once and Airwolf fetches it in pieces.
 

@@ -24,14 +24,18 @@ TONE_DBM = -30.0
 
 
 class Fake:
-    def __init__(self, idn="Rohde&Schwarz,FSW-43,1331.5003K43/102323,6.20SP1", refuse=None, slow_fetch=False, volts=None):
+    def __init__(self, idn="Rohde&Schwarz,FSW-43,1331.5003K43/102323,6.20SP1", refuse=None, slow_fetch=False, volts=None,
+                 carriers=(), sweep_seconds=0.0):
         # volts: interleaved I,Q floats served in every capture instead of the tone.
+        # carriers: (Hz, dBm) seen by a Spectrum channel's sweep over a -100 dBm floor.
         self.idn, self.refuse, self.slow_fetch, self.volts = idn, refuse, slow_fetch, volts
+        self.carriers, self.sweep_seconds, self.traces, self.sweeps = list(carriers), sweep_seconds, {}, []
         self.log, self.connections, self.logs = [], 0, []
         self.channels = [("IQ", "IQ Analyzer"), ("SANALYZER", "Spectrum"), ("UWB", "UWB")]
         self.active = "Spectrum"
         self.errors = []
-        self.settings = {"FREQ:CENT": 1e9, "TRAC:IQ:SRAT": 32e6, "DISP:TRAC:Y:SCAL:RLEV": 0.0, "TRAC:IQ:RLEN": 1001}
+        self.settings = {"FREQ:CENT": 1e9, "TRAC:IQ:SRAT": 32e6, "DISP:TRAC:Y:SCAL:RLEV": 0.0, "TRAC:IQ:RLEN": 1001,
+                         "FREQ:STAR": 0.0, "FREQ:STOP": 1e9, "SWE:POIN": 1001, "BAND": 1e6}
         self.captured = None
         self.opc_armed, self.aborts, self.trigger, self.armed_at = False, 0, {}, 0.0
         # never_trigger: an IF power trigger that never fires (no signal).
@@ -54,7 +58,25 @@ class Fake:
             threading.Thread(target=self.serve, args=(conn, self.logs[-1]), daemon=True).start()
 
     def triggered(self):
+        if self.active_type() == "SANALYZER":
+            return time.time() >= self.armed_at + self.sweep_seconds
         return self.trigger.get("TRIG:SOUR") == "IMM" or not self.never_trigger
+
+    def active_type(self):
+        return next((t for t, n in self.channels if n == self.active), None)
+
+    def sweep(self):
+        # Each point's detector covers the span to the next point: a carrier
+        # inside it reads at its power; elsewhere the floor (peak above RMS).
+        start, stop, n = self.settings["FREQ:STAR"], self.settings["FREQ:STOP"], int(self.settings["SWE:POIN"])
+        step = (stop - start) / (n - 1)
+        peak, rms = [-95.0] * n, [-100.0] * n
+        for hz, dbm in self.carriers:
+            k = math.floor((hz - start) / step + 0.5)
+            if 0 <= k < n:
+                peak[k], rms[k] = dbm, dbm - 1
+        self.sweeps.append((start, stop, n, self.settings["BAND"]))
+        self.traces = {"TRACE1": peak, "TRACE2": rms}
 
     def samples(self):
         n = int(self.settings["TRAC:IQ:RLEN"])
@@ -110,6 +132,13 @@ class Fake:
             reply(",".join("'%s','%s'" % pair for pair in self.channels))
         elif c.startswith("INST:CRE IQ,"):
             self.channels.append(("IQ", c.split(",", 1)[1].strip("'")))
+        elif c.startswith("INST:CRE SAN,"):
+            self.channels.append(("SANALYZER", c.split(",", 1)[1].strip("'")))
+        elif c.startswith("TRAC:DATA? "):
+            values = self.traces[c.split(" ")[1]]
+            data = struct.pack("<%df" % len(values), *values)
+            header = str(len(data)).encode()
+            f.write(b"#" + str(len(header)).encode() + header + data + b"\n")
         elif c.startswith("INST:SEL "):
             self.active = c[9:].strip("'")
         elif c.startswith("INST:DEL "):
@@ -125,6 +154,9 @@ class Fake:
                 self.errors.append('-222,"Data out of range;%s"' % c)
             else:
                 self.settings[key] = float(value)
+        elif c == "INIT" and self.active_type() == "SANALYZER":
+            self.armed_at = time.time()
+            self.sweep()
         elif c == "INIT":
             self.armed_at = time.time()
             if self.trigger.get("TRIG:SOUR") == "IMM":
@@ -424,6 +456,94 @@ with tempfile.TemporaryDirectory(prefix="airwolf-fsw-mask-") as tmp:
               f"mask: recording {e['trigger']} holds the burst, 20 ms before and after its start ({k}..{k + n})")
         check(abs(e["frequencyHz"] - 2403000000) <= 8000, f"mask: trigger {e['trigger']} at the burst frequency ({e['frequencyHz']})")
     left_as_found(fake, "mask trigger")
+
+# 9. Explore sweep: the FSW sweeps in a Spectrum channel of its own, two
+# trace points per 39.0625 kHz bin at 10 kHz RBW, in pieces of at most
+# 1,000 MHz, and the frames carry the HackRF's bins with 0 dBFS at the
+# reference level. Carriers land in their bins, across a piece boundary too.
+import base64
+
+
+def decode_bins(text, bins):
+    q = base64.b64decode(text)[:bins]
+    return [b / 2 - 127.5 if b else None for b in q]
+
+
+BIN = 20e6 / 2048 * 4
+fake = Fake(carriers=[(2441e6, -40.0), (1100e6, -55.0), (150e6, -60.0)])
+child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", "--reference-level", "-20", "--sweep", "100:1200,2400:2480",
+                          "--stop-on-stdin-eof"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+frames = []
+deadline = time.time() + 30
+while time.time() < deadline and len(frames) < 6:
+    line = child.stdout.readline()
+    if not line:
+        break
+    frames.append(json.loads(line))
+_, err = child.communicate("stop\n", timeout=30)
+code = child.returncode
+check(code == 0 and len(frames) == 6, f"sweep: six frames, clean exit ({len(frames)}, {code}) {err[-300:]}")
+if len(frames) == 6:
+    last = frames[-1]
+    check(all(f["version"] == 1 and f["type"] == "sweep" and f["referenceLevelDbm"] == -20 and f["rbwHz"] == 10000
+              and f["binHz"] == BIN for f in frames), "sweep: frames name the reference level and RBW")
+    check([f["passes"] for f in frames] == [0, 0, 1, 1, 1, 2], f"sweep: a pass is all three pieces ({[f['passes'] for f in frames]})")
+    r = last["ranges"]
+    # startHz is sent to 0.1 Hz.
+    check([(round(x["startHz"], 1), x["bins"]) for x in r] == [(round(100e6 - 20e6 / 4096, 1), 28160), (round(2400e6 - 20e6 / 4096, 1), 2048)],
+          f"sweep: the HackRF's ranges and bins ({[(x['startHz'], x['bins']) for x in r]})")
+    # Three pieces: 1000 MHz and 100 MHz of the first range, then the second.
+    check([(s[2], s[3]) for s in fake.sweeps[:3]] == [(51200, 10000.0), (5120, 10000.0), (4096, 10000.0)],
+          f"sweep: points and RBW per piece ({fake.sweeps[:3]})")
+    first = 100e6 - 20e6 / 4096
+    check(abs(fake.sweeps[0][0] - (first + BIN / 4)) < 1e-3 and abs(fake.sweeps[1][0] - (first + 25600 * BIN + BIN / 4)) < 1e-3,
+          "sweep: each piece's first point is a quarter bin into its first bin")
+    # A frame carries the bins measured since the one before; merge them, as
+    # Explore does.
+    def merged(index, key):
+        out = [None] * r[index]["bins"]
+        for f in frames:
+            for k, v in enumerate(decode_bins(f["ranges"][index][key], r[index]["bins"])):
+                if v is not None:
+                    out[k] = v
+        return out
+    check(all(v is not None for i in (0, 1) for key in ("peak", "mean") for v in merged(i, key)),
+          "sweep: every bin is measured each pass")
+    check(all(sum(v is not None for v in decode_bins(f["ranges"][0]["peak"], 28160)) in (0, 2560, 25600) for f in frames),
+          "sweep: each frame carries the piece just swept")
+    for hz, dbm, index in ((2441e6, -40.0, 1), (1100e6, -55.0, 0), (150e6, -60.0, 0)):
+        x = r[index]
+        peak, mean = merged(index, "peak"), merged(index, "mean")
+        i = math.floor((hz - x["startHz"]) / BIN)
+        carriers = {math.floor((h - x["startHz"]) / BIN) for h, _, j in ((2441e6, 0, 1), (1100e6, 0, 0), (150e6, 0, 0)) if j == index}
+        others = [v for k, v in enumerate(peak) if k not in carriers]
+        check(peak[i] == dbm + 20 and abs(mean[i] - (dbm + 20 - 1 - 10 * math.log10(2))) < 0.6 and max(others) == -75.0,
+              f"sweep: {hz / 1e6:.0f} MHz at {dbm + 20} dBFS in bin {i} (peak {peak[i]}, mean {mean[i]}, others max {max(others)})")
+    floor = merged(1, "mean")
+    del floor[math.floor((2441e6 - r[1]["startHz"]) / BIN)]
+    check(set(floor) == {-80.0}, f"sweep: the RMS floor reads -80 dBFS ({set(floor)})")
+check(any(c == "INST:CRE SAN,'Airwolf'" for c in fake.log), "sweep: in a Spectrum channel of its own")
+left_as_found(fake, "sweep")
+
+# A stop aborts a sweep in progress, and the analyzer is left as found.
+fake = Fake(sweep_seconds=60)
+child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", "--reference-level", "-20", "--sweep", "2400:2480",
+                          "--stop-on-stdin-eof"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+wait_for(lambda: any(c == "INIT" for c in fake.log))
+began = time.time()
+child.communicate("stop\n", timeout=30)
+code = child.returncode
+check(code == 0 and time.time() - began < 5 and fake.aborts >= 1, f"sweep: a stop ends a long sweep at once ({code}, {time.time() - began:.1f} s)")
+left_as_found(fake, "stopped sweep")
+
+# Captures after a sweep in the same session are not this worker's job, but
+# a Spectrum channel left by a crashed session is replaced by an IQ one.
+fake = Fake()
+fake.channels.append(("SANALYZER", "Airwolf"))
+result = subprocess.run([binary, "--uri", f"127.0.0.1:{fake.port}", "--live", "--frequency", "2402000000", "--sample-rate", "8000000",
+                         "--reference-level", "-20", "--decoder", "none", "--stop-on-stdin-eof"], input="", capture_output=True, text=True, timeout=60)
+check(any(c == "INST:CRE IQ,'Airwolf'" for c in fake.log) and any(c == "INST:DEL 'Airwolf'" for c in fake.log),
+      f"a leftover Spectrum channel of ours is replaced by an I/Q one {result.stderr[-200:]}")
 
 if failures:
     sys.exit(f"{len(failures)} FSW receiver check(s) failed")

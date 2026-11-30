@@ -82,7 +82,8 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
   const [activeOnly, setActiveOnly] = useState(false);
   const [showEnergy, setShowEnergy] = useState(false);
   const [baseline, setBaseline] = useState<Baseline | null>(loadBaseline);
-  const pluto = config.backend === 'pluto';
+  const pluto = config.backend === 'pluto',
+    analyzer = config.backend === 'fsw';
   const [region, setRegion] = useState<Region>(() => {
     try {
       return localStorage.getItem('airwolf.bandPlan') === 'US' ? 'US' : 'EU';
@@ -124,7 +125,7 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
   const start = useCallback(() => {
     if (runner.current) return;
     if (!window.radio) {
-      setError('Connect a HackRF or Pluto in the desktop app to find signals.');
+      setError('Connect a HackRF, Pluto or FSW in the desktop app to find signals.');
       return;
     }
     const discovery = new Runner(window.radio, setState);
@@ -208,9 +209,11 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
     ? [...state.results.values()].filter((r) => r.state !== 'receiving').length
     : 0;
   const gain = state
-    ? state.occupancy.gainDb !== undefined
-      ? `Gain ${state.occupancy.gainDb} dB`
-      : `LNA ${state.occupancy.lna} dB · VGA ${state.occupancy.vga} dB`
+    ? state.occupancy.referenceLevelDbm !== undefined
+      ? `Reference level ${state.occupancy.referenceLevelDbm} dBm · RBW ${(state.occupancy.rbwHz ?? 0) / 1000} kHz`
+      : state.occupancy.gainDb !== undefined
+        ? `Gain ${state.occupancy.gainDb} dB`
+        : `LNA ${state.occupancy.lna} dB · VGA ${state.occupancy.vga} dB`
     : '';
   return (
     <>
@@ -266,21 +269,23 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
           />{' '}
           Confirm with decoders
         </label>
-        <label
-          title={
-            pluto
-              ? 'Pluto sweep at 55 dB manual gain, then the AD936x AGC for each decoder tuning. Off: the receiver’s own gain settings.'
-              : 'HackRF RF amp on, LNA 40/VGA 24 for the sweep; each decoder tuning then gets the gain its emission’s measured level calls for. Off: the receiver’s own LNA/VGA settings.'
-          }
-        >
-          <input
-            type="checkbox"
-            checked={sensitive}
-            disabled={running}
-            onChange={(e) => setSensitive(e.target.checked)}
-          />{' '}
-          {pluto ? 'Sensitive (high gain, AGC)' : 'Sensitive (RF amp, automatic gain)'}
-        </label>
+        {!analyzer && (
+          <label
+            title={
+              pluto
+                ? 'Pluto sweep at 55 dB manual gain, then the AD936x AGC for each decoder tuning. Off: the receiver’s own gain settings.'
+                : 'HackRF RF amp on, LNA 40/VGA 24 for the sweep; each decoder tuning then gets the gain its emission’s measured level calls for. Off: the receiver’s own LNA/VGA settings.'
+            }
+          >
+            <input
+              type="checkbox"
+              checked={sensitive}
+              disabled={running}
+              onChange={(e) => setSensitive(e.target.checked)}
+            />{' '}
+            {pluto ? 'Sensitive (high gain, AGC)' : 'Sensitive (RF amp, automatic gain)'}
+          </label>
+        )}
         {wifi5Tunings > 0 && (
           <label title="Tune every 5 GHz Wi-Fi channel after everything else, for access points too weak or too quiet for the sweep to show.">
             <input
@@ -348,12 +353,13 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
         )}
       </div>
       <p className="forensics-note">
-        {pluto
-          ? 'The Pluto steps through the selected bands, one tuning at a time (slower than a HackRF hardware sweep),'
-          : 'One HackRF hardware sweep maps every selected band at once (about 8 GHz/s),'}{' '}
-        then the decoders check each signal it finds. The Bluetooth advertising channels and GPS
-        (which lies below the noise, where no sweep can see it) are always listened to. Only what a
-        decoder confirmed is listed as found.
+        {analyzer
+          ? 'The FSW sweeps the selected bands itself (Spectrum mode, 10 kHz resolution bandwidth, levels relative to its reference level, 1,000 MHz per sweep), then its captures check each signal it finds with the decoders. The Bluetooth advertising channels are always listened to; GPS needs continuous reception, which the FSW does not provide. Only what a decoder confirmed is listed as found.'
+          : `${
+              pluto
+                ? 'The Pluto steps through the selected bands, one tuning at a time (slower than a HackRF hardware sweep),'
+                : 'One HackRF hardware sweep maps every selected band at once (about 8 GHz/s),'
+            } then the decoders check each signal it finds. The Bluetooth advertising channels and GPS (which lies below the noise, where no sweep can see it) are always listened to. Only what a decoder confirmed is listed as found.`}
       </p>
       <div className="forensics-progress" role="status">
         <span>

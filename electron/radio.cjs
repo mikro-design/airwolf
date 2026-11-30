@@ -1069,10 +1069,15 @@ function validateSweepEvent(event) {
   if (
     event.version !== 1 ||
     !Number.isFinite(event.time) ||
-    // A Pluto (stepped, gainDb) frame can arrive before its first pass completes.
+    // A Pluto (stepped, gainDb) or FSW (referenceLevelDbm) frame can arrive
+    // before its first pass completes.
     !Number.isInteger(event.passes) ||
-    event.passes < (event.gainDb === undefined ? 1 : 0) ||
+    event.passes < (event.gainDb === undefined && event.referenceLevelDbm === undefined ? 1 : 0) ||
     (event.gainDb !== undefined && !Number.isFinite(event.gainDb)) ||
+    (event.referenceLevelDbm !== undefined &&
+      (!Number.isFinite(event.referenceLevelDbm) ||
+        !Number.isFinite(event.rbwHz) ||
+        event.rbwHz <= 0)) ||
     !Number.isFinite(event.binHz) ||
     event.binHz <= 0 ||
     !Array.isArray(event.ranges) ||
@@ -1169,6 +1174,7 @@ function frontEnd(config) {
   return [...(config.amp ? ['--amp'] : []), ...(config.antennaPower ? ['--antenna-power'] : [])];
 }
 function sweepArguments(config) {
+  if (config.backend === 'fsw') return fsw.sweepArguments(config);
   if (config.backend === 'pluto')
     return [
       '--uri',
@@ -1675,4 +1681,5 @@ module.exports = {
   validateRecording,
   validateMask,
   validateMaskTrigger,
+  validateSweepEvent,
 };

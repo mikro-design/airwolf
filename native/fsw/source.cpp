@@ -200,6 +200,8 @@ struct Source::State {
   std::string uri,host,port,idn,options,previous;
   std::unique_ptr<Link> link;
   bool channel=false;
+  // The type of the receiver's own channel: IQ (captures) or SAN (sweeps).
+  std::string channel_type;
   Config config;
   double scale=1;
   std::uint64_t capture=0,fetched=0,first=0,next=0;
@@ -213,20 +215,29 @@ struct Source::State {
     const auto errors=link->query("SYST:ERR:ALL?");
     if(errors.rfind("0,",0)!=0)throw std::runtime_error("FSW refused "+action+": "+errors);
   }
-  // Selects the receiver's own I/Q Analyzer channel, creating it once, and
-  // remembers which channel to return to.
-  void own_channel(){
-    if(channel)return;
-    const auto active=upper(link->query("INST?"));
+  // Selects the receiver's own channel of the given type (IQ: I/Q Analyzer,
+  // SAN: Spectrum), creating it once, and remembers which channel to return
+  // to.
+  void own_channel(const std::string& type="IQ"){
+    if(channel&&channel_type==type)return;
     const auto list=channels(link->query("INST:LIST?"));
-    // INST? names the active channel's type in short form (SAN for
-    // SANALYZER); return to the first channel of that type.
-    for(const auto& c:list)if(c.second!=channel_name&&upper(c.first).rfind(active,0)==0){previous=c.second;break;}
-    const bool exists=std::any_of(list.begin(),list.end(),[](const auto& c){return c.second==channel_name;});
-    if(!exists)link->send(std::string("INST:CRE IQ,")+quoted(channel_name));
+    if(!channel){
+      const auto active=upper(link->query("INST?"));
+      // INST? names the active channel's type in short form (SAN for
+      // SANALYZER); return to the first channel of that type.
+      for(const auto& c:list)if(c.second!=channel_name&&upper(c.first).rfind(active,0)==0){previous=c.second;break;}
+    }
+    const auto ours=std::find_if(list.begin(),list.end(),[](const auto& c){return c.second==channel_name;});
+    // A channel of ours of the other type (left by an earlier session, or
+    // this one's captures before a sweep) is replaced.
+    if(ours!=list.end()&&upper(ours->first).rfind(type,0)!=0){
+      if(!previous.empty())link->send("INST:SEL "+quoted(previous));
+      link->send(std::string("INST:DEL ")+quoted(channel_name));
+    }
+    if(ours==list.end()||upper(ours->first).rfind(type,0)!=0)link->send("INST:CRE "+type+","+quoted(channel_name));
     link->send("INST:SEL "+quoted(channel_name));
-    channel=true;
-    check("an I/Q Analyzer channel");
+    channel=true;channel_type=type;
+    check(type=="IQ"?"an I/Q Analyzer channel":"a Spectrum channel");
   }
   void restore()noexcept{
     for(int attempt=0;attempt<2;++attempt)try{
@@ -286,7 +297,7 @@ DeviceInfo Source::info() const{
   return info;
 }
 Config Source::configure(const Config& request){
-  auto& s=*state_;s.own_channel();
+  auto& s=*state_;s.own_channel("IQ");
   auto& link=*s.link;
   const auto rate=request.sample_rate;
   // 50 ms per capture unless asked otherwise: long enough for a Wi-Fi or BLE
@@ -376,6 +387,61 @@ void Source::read(Block& block){
   s.fetched+=count;s.next=s.first+s.fetched;
 }
 void Source::cancel()noexcept{state_->cancelled.store(true);if(state_->link)state_->link->close();}
+bool Source::analyzer(){return true;}
+AnalyzerTrace Source::analyzer_sweep(double first_hz,double last_hz,std::size_t points,double rbw_hz,double reference_dbm){
+  auto& s=*state_;
+  if(s.cancelled.load())throw std::runtime_error("FSW receiver stopped");
+  if(points<2||points>100001||!(last_hz>first_hz))throw std::runtime_error("Invalid FSW sweep");
+  s.own_channel("SAN");
+  auto& link=*s.link;
+  std::ostringstream c;c.precision(15);
+  auto set=[&](const std::string& head,double value){c.str("");c<<head<<' '<<value;link.send(c.str());};
+  // Single sweeps; positive peak (trace 1) shows bursts, RMS (trace 2) the
+  // average power and noise floor, both per resolution bandwidth.
+  link.send("INIT:CONT OFF");
+  link.send("INP:ATT:AUTO ON");
+  set("DISP:TRAC:Y:SCAL:RLEV",reference_dbm);
+  set("FREQ:STAR",first_hz);
+  set("FREQ:STOP",last_hz);
+  set("SWE:POIN",double(points));
+  set("BAND",rbw_hz);
+  link.send("BAND:VID:AUTO ON");
+  link.send("SWE:TIME:AUTO ON");
+  link.send("DISP:TRAC1:MODE WRIT");
+  link.send("DET1 POS");
+  link.send("DISP:TRAC2 ON");
+  link.send("DISP:TRAC2:MODE WRIT");
+  link.send("DET2 RMS");
+  link.send("FORM REAL,32");
+  s.check("the sweep settings");
+  AnalyzerTrace trace;
+  trace.first_hz=std::stod(link.query("FREQ:STAR?"));
+  trace.last_hz=std::stod(link.query("FREQ:STOP?"));
+  trace.rbw_hz=std::stod(link.query("BAND?"));
+  const auto reference=std::stod(link.query("DISP:TRAC:Y:SCAL:RLEV?"));
+  if(std::stoull(link.query("SWE:POIN?"))!=points||std::abs(trace.first_hz-first_hz)>1||std::abs(trace.last_hz-last_hz)>1)
+    throw std::runtime_error("The FSW did not accept the sweep span or points");
+  // Poll for completion, as for captures: a stop aborts the sweep.
+  link.timeout(10000);
+  link.query("*ESR?");
+  link.send("INIT;*OPC");
+  for(;;){
+    if(std::stoi(link.query("*ESR?"))&1)break;
+    if(s.cancelled.load()){link.send("ABOR");throw std::runtime_error("FSW receiver stopped");}
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  for(int t=1;t<=2;++t){
+    link.send("TRAC:DATA? TRACE"+std::to_string(t));
+    link.block(s.raw,points*4);
+    auto& out=t==1?trace.peak:trace.rms;out.resize(points);
+    for(std::size_t n=0;n<points;++n){
+      const std::uint32_t bits=std::uint32_t(s.raw[4*n])|std::uint32_t(s.raw[4*n+1])<<8|std::uint32_t(s.raw[4*n+2])<<16|std::uint32_t(s.raw[4*n+3])<<24;
+      float value;std::memcpy(&value,&bits,4);
+      out[n]=float(double(value)-reference);
+    }
+  }
+  return trace;
+}
 namespace {
 // ONC RPC call over a connected TCP socket (RFC 5531 record marking).
 std::vector<unsigned char> rpc(Socket socket,std::uint32_t program,std::uint32_t version,std::uint32_t procedure,const std::vector<unsigned char>& body){

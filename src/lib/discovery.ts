@@ -24,6 +24,9 @@ import type { Region } from './bandplan';
 import { nrSearchSpanMHz } from './nr';
 import type { RadioBridge, RadioConfig, RadioStatus } from './types';
 
+// The FSW's continuous capture lengths (electron/fsw.cjs).
+const fswCaptureMs = [20, 50, 200, 1000];
+
 export type DiscoveryPhase = 'sweeping' | 'verifying' | 'complete' | 'stopped' | 'error';
 export interface DiscoveryState {
   phase: DiscoveryPhase;
@@ -114,11 +117,18 @@ export class Discovery {
     nrSearch = false,
     wifi5Search = false,
   }: DiscoveryOptions): Promise<DiscoveryState> {
-    if (base.backend === 'fsw')
-      throw new Error(
-        'Explore sweeps need a HackRF or Pluto; the FSW receives the channel you tune in Capture',
-      );
-    const pluto = base.backend === 'pluto';
+    const pluto = base.backend === 'pluto',
+      analyzer = base.backend === 'fsw';
+    if (analyzer && !base.fsw) throw new Error('Enter the FSW address first');
+    // The FSW's capture settings for decoder tunings: continuous captures
+    // (not UWB's triggered ones).
+    const fswSettings = analyzer
+      ? {
+          ...base.fsw!,
+          captureMs: fswCaptureMs.includes(base.fsw!.captureMs) ? base.fsw!.captureMs : 50,
+          triggerLevel: undefined,
+        }
+      : undefined;
     if (pluto && !base.iio) throw new Error('Choose a Pluto receiver first');
     if (!this.radio.onSweep) throw new Error('This receiver cannot sweep');
     // The Pluto LO sits 7.5 MHz above each tuning and reaches down to 70 MHz.
@@ -146,53 +156,77 @@ export class Discovery {
     const front: FrontEnd = sensitive
       ? sensitiveFrontEnd
       : { lna: base.lna, vga: base.vga, amp: base.amp ?? false };
-    if (!pluto) state.amp = front.amp;
-    const radio: RadioConfig = pluto
+    if (!pluto && !analyzer) state.amp = front.amp;
+    const radio: RadioConfig = analyzer
       ? {
-          backend: 'pluto',
+          backend: 'fsw',
+          fsw: fswSettings,
           lna: base.lna,
           vga: base.vga,
-          iio: {
-            ...base.iio!,
-            gainMode: 'manual',
-            gain: sensitive ? plutoSweepGainDb : base.iio!.gain,
-          },
-          frequency: Math.max(70, ranges[0][0]),
-          sampleRate: 20,
-          decoder: 'none',
-          sweep: ranges,
-        }
-      : {
-          backend: 'hackrf',
-          serial: base.serial,
-          ...front,
           frequency: ranges[0][0],
           sampleRate: 20,
           decoder: 'none',
           sweep: ranges,
-        };
-    // Decoder tunings: the HackRF gets per-emission gain; the Pluto its AGC.
-    const decoderBase: RadioConfig =
-      pluto && sensitive ? { ...base, iio: { ...base.iio!, gainMode: 'slow_attack' } } : base;
-    const listen = (frequency: number, extra: Partial<RadioConfig>): RadioConfig =>
-      pluto
+        }
+      : pluto
         ? {
             backend: 'pluto',
             lna: base.lna,
             vga: base.vga,
-            iio: { ...decoderBase.iio! },
-            frequency,
-            sampleRate: 8,
-            ...extra,
+            iio: {
+              ...base.iio!,
+              gainMode: 'manual',
+              gain: sensitive ? plutoSweepGainDb : base.iio!.gain,
+            },
+            frequency: Math.max(70, ranges[0][0]),
+            sampleRate: 20,
+            decoder: 'none',
+            sweep: ranges,
           }
         : {
             backend: 'hackrf',
             serial: base.serial,
             ...front,
+            frequency: ranges[0][0],
+            sampleRate: 20,
+            decoder: 'none',
+            sweep: ranges,
+          };
+    // Decoder tunings: the HackRF gets per-emission gain; the Pluto its AGC.
+    const decoderBase: RadioConfig = analyzer
+      ? { ...base, decoder: 'none', fsw: fswSettings }
+      : pluto && sensitive
+        ? { ...base, iio: { ...base.iio!, gainMode: 'slow_attack' } }
+        : base;
+    const listen = (frequency: number, extra: Partial<RadioConfig>): RadioConfig =>
+      analyzer
+        ? {
+            backend: 'fsw',
+            fsw: fswSettings,
+            lna: base.lna,
+            vga: base.vga,
             frequency,
             sampleRate: 8,
             ...extra,
-          };
+          }
+        : pluto
+          ? {
+              backend: 'pluto',
+              lna: base.lna,
+              vga: base.vga,
+              iio: { ...decoderBase.iio! },
+              frequency,
+              sampleRate: 8,
+              ...extra,
+            }
+          : {
+              backend: 'hackrf',
+              serial: base.serial,
+              ...front,
+              frequency,
+              sampleRate: 8,
+              ...extra,
+            };
     let failure: Error | undefined,
       firstFrame = 0,
       detected = 0,
@@ -232,9 +266,12 @@ export class Discovery {
         };
         const tick = setInterval(() => {
           const elapsed = Date.now() - started;
-          // A Pluto retunes per step on the host and opens slower.
-          if (!firstFrame && elapsed > (pluto ? 20000 : 8000))
-            failure = new Error(`The ${pluto ? 'Pluto' : 'HackRF'} sweep delivered no data`);
+          // A Pluto retunes per step on the host and opens slower; an FSW
+          // frame follows a whole sweep of up to 1,000 MHz.
+          if (!firstFrame && elapsed > (analyzer ? 60000 : pluto ? 20000 : 8000))
+            failure = new Error(
+              `The ${analyzer ? 'FSW' : pluto ? 'Pluto' : 'HackRF'} sweep delivered no data`,
+            );
           // A timed sweep covers every band at least once: a Pluto pass over
           // many bands can take longer than the chosen time.
           const covered = state.occupancy.passes >= 1 || elapsed >= seconds * 1000 + 120000;
@@ -277,7 +314,7 @@ export class Discovery {
     let found = verificationTargets(
       state.emissions,
       decoderBase,
-      sensitive && !pluto ? front : undefined,
+      sensitive && !pluto && !analyzer ? front : undefined,
     );
     const inRange = (mhz: number) => ranges.some(([low, high]) => mhz >= low && mhz <= high);
     const wifiTarget = (
@@ -358,7 +395,8 @@ export class Discovery {
         });
       }
     state.targets.push(...found);
-    if (inRange(gpsL1))
+    // GPS needs continuous reception; the FSW receives in bursts.
+    if (inRange(gpsL1) && !analyzer)
       state.targets.push({
         id: `gps@${gpsL1}`,
         emission: '',

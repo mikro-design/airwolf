@@ -166,5 +166,7 @@ void Source::read(Block& result){
   for(std::size_t n=0;n<count;++n){result.iq[2*n]=s.i_format.read(i+n*s.stride);result.iq[2*n+1]=s.q_format.read(q+n*s.stride);}
   s.samples+=count;
 }
+bool Source::analyzer(){return false;}
+AnalyzerTrace Source::analyzer_sweep(double,double,std::size_t,double,double){throw std::runtime_error("The Pluto has no analyzer sweep");}
 void Source::cancel() noexcept{if(state_->stream)iio_stream_cancel(state_->stream);}
 }

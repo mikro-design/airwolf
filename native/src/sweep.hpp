@@ -121,6 +121,16 @@ public:
     return true;
   }
 
+  // An analyzer's own measurement (FSW) of output bin `bin` of range
+  // `range`: peak and mean power, linear, 0 dBFS = 1. The bins and wire form
+  // stay the HackRF's.
+  void measured(std::size_t range,std::size_t bin,float peak,double mean){
+    auto& p=peak_.at(range);
+    p.at(bin)=std::max(p[bin],peak);sum_[range][bin]+=mean;count_[range][bin]+=1;
+  }
+  // An analyzer sweep has covered every range once more.
+  void pass(){++passes_;}
+
   // Converts what accumulated since the last take to dBFS and starts afresh.
   // Bins no tuning reached yet keep -inf (JSON null), so they are not mistaken
   // for a quiet channel.
