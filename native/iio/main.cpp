@@ -202,6 +202,7 @@ int main(int argc,char** argv){try{
     else if(arg=="--gain-mode")config.gain_mode=value;
     else if(arg=="--reference-level"){std::size_t end=0;config.reference_level_dbm=std::stod(value,&end);if(end!=std::string(value).size()||config.reference_level_dbm<-130||config.reference_level_dbm>30)throw std::runtime_error("Reference level must be -130..30 dBm");}
     else if(arg=="--capture-samples")config.capture_samples=integer(value);
+    else if(arg=="--trigger-level"){std::size_t end=0;config.trigger_level_dbm=std::stod(value,&end);if(end!=std::string(value).size()||config.trigger_level_dbm<-130||config.trigger_level_dbm>30)throw std::runtime_error("Trigger level must be -130..30 dBm");}
     else if(arg=="--decoder")live_options.decode.protocol=value;
     else if(arg=="--ble-phy")live_options.decode.phy=value;
     else if(arg=="--esb-rate"){const std::string rate=value;if(rate!="250k"&&rate!="1m"&&rate!="2m")throw std::runtime_error("ESB data rate must be 250k, 1m or 2m");live_options.decode.phy=rate;}

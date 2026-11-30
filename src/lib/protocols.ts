@@ -136,6 +136,21 @@ export const profiles: Profile[] = [
     exclusions: 'Legacy 868/915 BPSK and SUN OFDM are outside planned coverage.',
   },
   {
+    id: 'uwb',
+    name: 'IEEE 802.15.4 HRP UWB',
+    short: 'UWB',
+    family: 'Ultra-wideband',
+    modes: '802.15.4a/z BPRF (62.4 MHz PRF) and 15.6 MHz PRF · 0.11–27.24 Mb/s',
+    bands: '499.2 MHz channels, 3.5–10 GHz (channels 1–14)',
+    target: 'Partial',
+    readiness: 'Experimental RX',
+    frequency: 6489.6,
+    channel: 5,
+    note: 'Needs the R&S FSW: it captures 998.4 MS/s (two samples per chip), starting each capture on its IF power trigger. Native reception of preamble codes 1–6 and 9–24, the 802.15.4a short and long SFDs and 802.15.4z SFDs 1–4, the SECDED-protected PHR, BPM-BPSK with Viterbi and Reed–Solomon correction, and the 2- or 4-octet FCS; frames are shown only when the FCS checks out. A 802.15.4z STS before the PHR (SP1) is skipped, not verified. The PSDU is shown as an 802.15.4 MAC frame, with code, rates, SFD, carrier offset and the RMARKER sample. The transmitter used for testing reproduces the IEEE 802.15.4z BPRF test vectors chip for chip; reception is tested with it and through a simulated FSW. Not yet verified on air.',
+    exclusions:
+      'HPRF (802.15.4z 124.8/249.6 MHz PRF), 3.9 MHz PRF, the uncoded modes, STS verification, ranging computation and SP2/SP3 packets are not received.',
+  },
+  {
     id: 'sidewalk',
     name: 'Amazon Sidewalk',
     short: 'Sidewalk',

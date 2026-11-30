@@ -28,6 +28,7 @@ export function iqFrame(packet: NativePacket, id: number, customFormat?: CustomS
     bleAuxType: packet.bleAuxType,
     lteChannel: packet.lteChannel,
     lora: packet.lora,
+    uwb: packet.uwb,
     ...esbPacketMetadata(packet),
     ...dsrcPacketMetadata(packet),
     ...(packet.protocol === 'custom'

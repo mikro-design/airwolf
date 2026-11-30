@@ -14,6 +14,7 @@ import { flattenFields } from '../lib/dissection';
 import { blePhyLabel } from '../lib/receiver';
 import { esbRateLabel } from '../lib/esb';
 import { nrBand, nrGscn } from '../lib/nr';
+import { uwbSummary } from '../lib/uwb';
 interface Props {
   expanded: boolean;
   onExpand: () => void;
@@ -247,6 +248,7 @@ export default function Inspector({
                 ? `LoRa SF${frame.lora.spreadingFactor} · ${frame.lora.bandwidth / 1000} kHz · CR 4/${4 + frame.lora.codingRate} · ${frame.lora.inverted ? 'inverted' : 'normal'}${frame.lora.implicitHeader ? ' · implicit header' : ''} · `
                 : ''}
               {frame.phy ? `${blePhyLabel(frame.phy)} · ` : ''}
+              {frame.uwb ? `${uwbSummary(frame.uwb)} · ` : ''}
               {frame.dsrcLink
                 ? `DSRC ${frame.dsrcLink}${frame.dsrcSubcarrierHz ? ` · ${(frame.dsrcSubcarrierHz / 1e6).toFixed(1)} MHz subcarrier` : ''}${frame.fecErrors ? ` · FCS repair: ${frame.fecErrors === 1 ? '1 weak bit' : `${frame.fecErrors} weak bits`} flipped` : ''} · `
                 : ''}

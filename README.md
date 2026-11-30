@@ -80,4 +80,4 @@ Experimental Pluto+ USB/Ethernet reception uses native libiio, preserves the dri
 
 ## R&S FSW signal analyzers
 
-Experimental reception through an R&S FSW over LAN (SCPI): the FSW captures in bursts and Airwolf decodes each capture with the existing receive chains, with 0 dBFS at the analyzer's reference level. See [FSW setup, levels and limits](docs/fsw.md).
+Experimental reception through an R&S FSW over LAN (SCPI): the FSW captures in bursts and Airwolf decodes each capture with the existing receive chains, with 0 dBFS at the analyzer's reference level. With an FSW, Airwolf also receives IEEE 802.15.4 HRP UWB (802.15.4a/z BPRF and 15.6 MHz PRF) from 998.4 MS/s triggered captures; it is tested with generated signals, not yet on air. See [FSW setup, levels and limits](docs/fsw.md).

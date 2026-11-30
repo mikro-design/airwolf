@@ -1,5 +1,6 @@
 const iio = require('./iio.cjs');
 const fsw = require('./fsw.cjs');
+const uwb = require('./uwb.cjs');
 const gps = require('./gps-context.cjs');
 const { validateWifi } = require('./wifi-context.cjs');
 const { periodicAddress, periodicCte } = require('./ble-periodic.cjs');
@@ -143,7 +144,7 @@ function validate(config) {
     !config ||
     !Number.isFinite(config.frequency) ||
     config.frequency < 1 ||
-    config.frequency > 6000
+    config.frequency > (config.decoder === 'uwb' ? 10000 : 6000)
   )
     throw new Error('Frequency must be between 1 and 6000 MHz');
   if (
@@ -163,6 +164,7 @@ function validate(config) {
       'esb',
       'dsrc',
       'custom',
+      'uwb',
     ].includes(config.decoder)
   )
     throw new Error('Unknown decoder');
@@ -171,7 +173,8 @@ function validate(config) {
     (config.sampleRate !== 20 || wifiChannel(Math.round(config.frequency * 1e6)) === null)
   )
     throw new Error('Wi-Fi requires 20 MS/s on a supported 2.4 or 5 GHz channel');
-  if (![8, 10, 16, 20].includes(config.sampleRate))
+  uwb.validate(config);
+  if (config.decoder !== 'uwb' && ![8, 10, 16, 20].includes(config.sampleRate))
     throw new Error('Sample rate must be 8, 10, 16, or 20 MS/s');
   if (config.decoder === 'gps' && (config.frequency !== 1575.42 || config.sampleRate !== 8))
     throw new Error('GPS L1 C/A requires 1575.420 MHz at 8 MS/s');
@@ -318,11 +321,14 @@ function validateSpectrum(event) {
       'esb',
       'dsrc',
       'custom',
+      'uwb',
     ].includes(event.decoder) ||
-    ![8000000, 10000000, 16000000, 20000000].includes(event.sampleRateHz) ||
+    (event.decoder === 'uwb'
+      ? event.sampleRateHz !== uwb.SAMPLE_RATE_HZ || uwb.channelOf(event.frequencyHz) === null
+      : ![8000000, 10000000, 16000000, 20000000].includes(event.sampleRateHz)) ||
     !Number.isSafeInteger(event.frequencyHz) ||
     event.frequencyHz < 1000000 ||
-    event.frequencyHz > 6000000000 ||
+    event.frequencyHz > (event.decoder === 'uwb' ? 10000000000 : 6000000000) ||
     !Array.isArray(event.bins) ||
     event.bins.length !== 2048 ||
     event.bins.some((n) => !Number.isFinite(n) || n < -120 || n > 10)
@@ -443,6 +449,7 @@ function validatePacket(event) {
       'esb',
       'dsrc',
       'custom',
+      'uwb',
     ].includes(event.protocol)
   )
     throw new Error('Invalid native packet event');
@@ -498,54 +505,56 @@ function validatePacket(event) {
     throw new Error('Invalid packet time');
   if (event.protocol === 'gps') gps.packet(event);
   const expectedFrequency =
-    event.protocol === 'gps'
-      ? 1575420000
-      : event.protocol === 'dsrc'
-        ? ({ 1: 5797500000, 2: 5802500000, 3: 5807500000, 4: 5812500000 }[event.channel] ?? 0)
-        : event.protocol === 'esb'
-          ? event.channel <= 125
-            ? 2400000000 + 1000000 * event.channel
-            : 0
-          : event.protocol === 'custom'
-            ? event.frequencyHz >= 1000000 && event.frequencyHz <= 6000000000
-              ? event.frequencyHz
+    event.protocol === 'uwb'
+      ? (uwb.channelHz(event.channel) ?? 0)
+      : event.protocol === 'gps'
+        ? 1575420000
+        : event.protocol === 'dsrc'
+          ? ({ 1: 5797500000, 2: 5802500000, 3: 5807500000, 4: 5812500000 }[event.channel] ?? 0)
+          : event.protocol === 'esb'
+            ? event.channel <= 125
+              ? 2400000000 + 1000000 * event.channel
               : 0
-            : event.protocol === 'lora'
-              ? event.frequencyHz >= 137000000 &&
-                event.frequencyHz <= 2500000000 &&
-                event.channel === 0
+            : event.protocol === 'custom'
+              ? event.frequencyHz >= 1000000 && event.frequencyHz <= 6000000000
                 ? event.frequencyHz
                 : 0
-              : event.protocol === 'lte'
-                ? event.frequencyHz >= 450000000 &&
-                  event.frequencyHz <= 6000000000 &&
+              : event.protocol === 'lora'
+                ? event.frequencyHz >= 137000000 &&
+                  event.frequencyHz <= 2500000000 &&
                   event.channel === 0
                   ? event.frequencyHz
                   : 0
-                : event.protocol === 'nr'
-                  ? nrTuning(event.frequencyHz, event.sampleRateHz) && event.channel === 0
+                : event.protocol === 'lte'
+                  ? event.frequencyHz >= 450000000 &&
+                    event.frequencyHz <= 6000000000 &&
+                    event.channel === 0
                     ? event.frequencyHz
                     : 0
-                  : event.protocol === 'wifi'
-                    ? wifiChannel(event.frequencyHz) === event.channel
+                  : event.protocol === 'nr'
+                    ? nrTuning(event.frequencyHz, event.sampleRateHz) && event.channel === 0
                       ? event.frequencyHz
                       : 0
-                    : event.protocol === 'enocean2'
-                      ? event.channel === 0 && [902875000, 928350000].includes(event.frequencyHz)
+                    : event.protocol === 'wifi'
+                      ? wifiChannel(event.frequencyHz) === event.channel
                         ? event.frequencyHz
                         : 0
-                      : event.protocol === 'enocean'
-                        ? event.channel === 0
-                          ? 868300000
+                      : event.protocol === 'enocean2'
+                        ? event.channel === 0 && [902875000, 928350000].includes(event.frequencyHz)
+                          ? event.frequencyHz
                           : 0
-                        : event.protocol === 'ble'
-                          ? event.channel < 37
-                            ? (event.channel < 11 ? 2404000000 : 2406000000) +
-                              2000000 * event.channel
-                            : { 37: 2402000000, 38: 2426000000, 39: 2480000000 }[event.channel]
-                          : event.channel >= 11 && event.channel <= 26
-                            ? 2405000000 + (event.channel - 11) * 5000000
-                            : 0;
+                        : event.protocol === 'enocean'
+                          ? event.channel === 0
+                            ? 868300000
+                            : 0
+                          : event.protocol === 'ble'
+                            ? event.channel < 37
+                              ? (event.channel < 11 ? 2404000000 : 2406000000) +
+                                2000000 * event.channel
+                              : { 37: 2402000000, 38: 2426000000, 39: 2480000000 }[event.channel]
+                            : event.channel >= 11 && event.channel <= 26
+                              ? 2405000000 + (event.channel - 11) * 5000000
+                              : 0;
   if (event.bleCteUs !== undefined || event.bleCteComplete !== undefined) {
     if (
       event.protocol !== 'ble' ||
@@ -609,6 +618,8 @@ function validatePacket(event) {
   if (event.protocol === 'custom') validateCustomPacket(event);
   else if (event.customSyncErrors !== undefined)
     throw new Error('Custom-format metadata requires the custom decoder');
+  if (event.protocol === 'uwb') uwb.validatePacket(event);
+  else if (event.uwb !== undefined) throw new Error('UWB metadata requires UWB decoding');
   if (event.protocol === 'wifi') {
     validateWifi(event);
   } else if (
@@ -759,7 +770,9 @@ function validatePacket(event) {
     throw new Error('Invalid ERP2 packet length');
   if (
     event.frequencyHz !== expectedFrequency ||
-    ![8000000, 10000000, 16000000, 20000000].includes(event.sampleRateHz)
+    (event.protocol === 'uwb'
+      ? event.sampleRateHz !== uwb.SAMPLE_RATE_HZ
+      : ![8000000, 10000000, 16000000, 20000000].includes(event.sampleRateHz))
   )
     throw new Error('Invalid packet channel');
   for (const key of ['captureEpoch', 'timeUncertaintyUs', 'connectionEvent', 'periodicEvent'])
@@ -1111,7 +1124,7 @@ function receiverArguments(config, recording) {
     '--frequency',
     String(Math.round(config.frequency * 1e6)),
     '--sample-rate',
-    String(config.sampleRate * 1e6),
+    String(Math.round(config.sampleRate * 1e6)),
     ...(config.backend === 'fsw'
       ? fsw.arguments(config)
       : config.backend === 'pluto'

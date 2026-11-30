@@ -8,7 +8,7 @@ const raw = (b: number[]) => b.map((n) => hex(n)).join(' ');
 // dissection and reassembly are performed by the bundled native inspector.
 export function dissectWpan(frame: Frame) {
   const b = frame.bytes;
-  let end = b.length - (frame.hasFcs ? 2 : 0);
+  let end = b.length - (frame.hasFcs ? (frame.uwb?.fcsBits === 32 ? 4 : 2) : 0);
   const need = (at: number, size: number) => {
     if (at < 0 || size < 0 || at + size > end)
       throw new Error(`Truncated frame at byte ${at}: expected ${size} bytes`);

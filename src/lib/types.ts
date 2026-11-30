@@ -23,8 +23,28 @@ export type Protocol =
   | 'gps'
   | 'esb'
   | 'dsrc'
-  | 'custom';
+  | 'custom'
+  | 'uwb';
 export type BlePhy = '1m' | '2m' | 'coded';
+/** IEEE 802.15.4 HRP UWB PHY details reported by the native receiver. */
+export interface UwbInfo {
+  code: number;
+  prfMhz: number;
+  rateKbps: number;
+  phrRateKbps: number;
+  /** 802.15.4z SFD selector "0"–"4" ("0" is the 802.15.4a short SFD) or "long". */
+  sfd: string;
+  sts: boolean;
+  ranging: boolean;
+  fcsBits: 16 | 32;
+  preambleSymbols: number;
+  preambleField: number;
+  rsCorrections: number;
+  phrCorrected: boolean;
+  cfoHz: number;
+  /** Sample (fractional) of the first chip after the SFD, strongest path. */
+  rmarkerSample: number;
+}
 export type ReceivedBlePhy = '1m' | '2m' | 'coded-s2' | 'coded-s8';
 export type BleDirection = 'central-to-peripheral' | 'peripheral-to-central';
 export type EsbRate = '250k' | '1m' | '2m';
@@ -162,6 +182,7 @@ export interface Frame extends GpsMetadata {
   wifiRateMbps?: number;
   wifiPhy?: 'ofdm' | 'dsss' | 'cck' | 'ht';
   wifiHt?: WifiHt;
+  uwb?: UwbInfo;
   wifiPreamble?: 'long' | 'short';
   ltePci?: number;
   ltePrb?: number;
@@ -318,7 +339,14 @@ export interface RadioConfig {
     adcBits: number;
   };
   /** R&S FSW over LAN: 0 dBFS is the reference level; each capture is continuous. */
-  fsw?: { host: string; referenceLevel: number; captureMs: 20 | 50 | 200 | 1000 };
+  fsw?: {
+    host: string;
+    referenceLevel: number;
+    /** 20, 50, 200 or 1000 ms; UWB: 0.25, 1 or 5 ms. */
+    captureMs: number;
+    /** IF power trigger level (dBm) for UWB captures. */
+    triggerLevel?: number;
+  };
   gpsContext?: { prn: number; dopplerHz: number };
   serial?: string;
   frequency: number;
@@ -505,6 +533,7 @@ export interface NativePacket extends GpsMetadata {
   wifiRateMbps?: number;
   wifiPhy?: 'ofdm' | 'dsss' | 'cck' | 'ht';
   wifiHt?: WifiHt;
+  uwb?: UwbInfo;
   wifiPreamble?: 'long' | 'short';
   ltePci?: number;
   ltePrb?: number;

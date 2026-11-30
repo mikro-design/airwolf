@@ -15,6 +15,7 @@
 #include "esb_packet.hpp"
 #include "dsrc_packet.hpp"
 #include "dsrc_all.hpp"
+#include "uwb_packet.hpp"
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -45,6 +46,7 @@ int channel_for(const std::string& protocol,std::uint64_t frequency){
   else if(protocol=="custom"&&frequency>=1000000&&frequency<=6000000000ULL)return 0;
   else if(protocol=="dsrc")return dsrc_channel(frequency);
   else if(protocol=="enocean2"&&(frequency==902875000||frequency==928350000))return 0;
+  else if(protocol=="uwb"&&uwb::channel_number(frequency)>=0)return uwb::channel_number(frequency);
   throw std::runtime_error("Unsupported decode protocol or channel frequency");
 }
 const char* integrity(const Packet& p,std::uint32_t initial,const CustomConfig* custom=nullptr){
@@ -65,6 +67,7 @@ const char* integrity(const Packet& p,std::uint32_t initial,const CustomConfig* 
   else if(p.protocol=="enocean2"&&b.size()>7)valid=enocean_crc8(b.data()+1,b.size()-2)==b.back();
   else if(p.protocol=="esb")valid=esb_frame_valid(b,p.esb_address_width,p.esb_crc_bytes);
   else if(p.protocol=="dsrc")valid=dsrc_frame_valid(b);
+  else if(p.protocol=="uwb")valid=p.uwb.fcs_bits!=0; // reported only after its FCS checked
 #ifdef AIRWOLF_LORA
   if(p.protocol=="lora")return lora_integrity(p);
 #endif
@@ -77,7 +80,8 @@ int decode_iq(int argc,char** argv){
   IqSource source(argv[2],argv[3],argv[4]);const std::string protocol=argv[5],phy=argv[9];
   const auto rate64=iq_number(argv[6]),frequency=iq_number(argv[7]),lo=iq_number(argv[8]),aa=iq_number(argv[10]),crc=iq_number(argv[11]);
   if(source.count>134217728)throw std::runtime_error("Select at most 134217728 samples for decoding");
-  if(rate64!=8000000&&rate64!=10000000&&rate64!=16000000&&rate64!=20000000)throw std::runtime_error("Decoding requires 8, 10, 16 or 20 MS/s");
+  if(protocol=="uwb"?rate64!=uwb::sample_rate:rate64!=8000000&&rate64!=10000000&&rate64!=16000000&&rate64!=20000000)
+    throw std::runtime_error(protocol=="uwb"?"UWB decoding requires 998.4 MS/s":"Decoding requires 8, 10, 16 or 20 MS/s");
   const auto rate=static_cast<std::uint32_t>(rate64);
   // DSRC at 5805 MHz with the LO there too: every channel in the capture.
   const bool dsrc_all=protocol=="dsrc"&&dsrc_all_channels(frequency);
@@ -145,7 +149,7 @@ int decode_iq(int argc,char** argv){
   const bool periodic=argc==13&&protocol!="custom";
   if(periodic&&(protocol!="ble"||std::string(argv[12])!="periodic-advertising"||channel<0||channel>=37||!ble_periodic_address(static_cast<std::uint32_t>(aa),phy=="coded")))throw std::runtime_error("Explicit periodic role requires BLE secondary-channel IQ and its observed access address");
   const bool offset=lo==frequency+rate/4;
-  if(protocol=="wifi"||protocol=="lte"||protocol=="nr"){
+  if(protocol=="wifi"||protocol=="lte"||protocol=="nr"||protocol=="uwb"){
     if(lo!=frequency)throw std::runtime_error("This receiver needs the recorded LO at the selected channel center");
     if(protocol=="wifi"&&rate!=20000000)throw std::runtime_error("Wi-Fi reception requires 20 MS/s IQ");
   }else if(!dsrc_all&&!offset&&lo!=frequency)throw std::runtime_error("IQ LO must be at the channel center or one quarter sample rate above it");
@@ -172,7 +176,9 @@ int decode_iq(int argc,char** argv){
   std::unique_ptr<NrReceiver> nr;
   if(protocol=="nr")nr=std::make_unique<NrReceiver>(rate,frequency,[&](NrMib m){deliver(nr_packet(m,rate));},true,nr_context);
 #endif
-  if(protocol=="wifi")wifi=std::make_unique<WifiPhyReceiver>(frequency<3000000000ULL,[&](WifiFrame frame){deliver(wifi_packet(std::move(frame),channel));});
+  std::unique_ptr<uwb::HrpReceiver> hrp;
+  if(protocol=="uwb")hrp=std::make_unique<uwb::HrpReceiver>(frequency,uwb::channel_codes(channel),[&](uwb::Frame frame){deliver(uwb_packet(std::move(frame),channel));});
+  else if(protocol=="wifi")wifi=std::make_unique<WifiPhyReceiver>(frequency<3000000000ULL,[&](WifiFrame frame){deliver(wifi_packet(std::move(frame),channel));});
   else if(protocol=="lte"){
 #ifdef AIRWOLF_LTE
     lte=std::make_unique<LteReceiver>(rate,[&](LteMib m){deliver(lte_packet(m,rate));},true,
@@ -203,6 +209,7 @@ int decode_iq(int argc,char** argv){
     if(narrow)narrow->consume(buffer.data(),n*2,done);
     if(dsrc_bank)dsrc_bank->consume(buffer.data(),n*2,done);
     if(wifi)wifi->consume(buffer.data(),n*2,done);
+    if(hrp)hrp->consume(buffer.data(),n*2,done);
 #ifdef AIRWOLF_GPS
     if(gps)gps->consume_float(buffer.data(),n*2,done);
 #endif
@@ -215,7 +222,7 @@ int decode_iq(int argc,char** argv){
 #endif
     done+=n;
   }
-  if(narrow)narrow->finish();if(dsrc_bank)dsrc_bank->finish();if(wifi)wifi->finish();
+  if(narrow)narrow->finish();if(dsrc_bank)dsrc_bank->finish();if(wifi)wifi->finish();if(hrp)hrp->finish();
   // Channels finish independently; present one time-ordered list.
   if(dsrc_bank)std::stable_sort(packets.begin(),packets.end(),[](const Packet& a,const Packet& b){return a.first_sample<b.first_sample;});
 #ifdef AIRWOLF_LTE
@@ -241,6 +248,7 @@ int decode_iq(int argc,char** argv){
     if(protocol=="lora")write_lora_metadata(std::cout,p,source.first);
 #endif
     if(protocol=="wifi")write_wifi_metadata(std::cout,p);
+    if(protocol=="uwb")write_uwb_metadata(std::cout,p,source.first);
     if(protocol=="lte")write_lte_metadata(std::cout,p,source.first);
 #ifdef AIRWOLF_LTE
     if(protocol=="nr")write_nr_metadata(std::cout,p);

@@ -36,7 +36,27 @@ An **IQ recording** is a single capture of the requested length, so it never con
 
 IQ is transferred as 32-bit floats. The FSW's 16-bit float format is not used: it rounds values below about 6×10⁻⁵ V to zero, which removes the noise floor and every signal weaker than roughly −76 dBm. Recordings and exports are `ci16_le` with 16 valid bits.
 
-Decoding uses the sample rates the decoders support (8, 10, 16 and 20 MS/s). The FSW's analysis-bandwidth options allow far wider captures; wideband reception (for 802.15.4 HRP UWB) is planned and is not part of this receiver yet.
+Decoding uses the sample rates the decoders support (8, 10, 16 and 20 MS/s), and 998.4 MS/s for UWB.
+
+## 802.15.4 HRP UWB
+
+Choose **UWB** (listed under Protocol once the FSW is the input source) and a channel; channels 5 (6489.6 MHz) and 9 (7987.2 MHz) are the usual ones. The FSW captures 998.4 MS/s, two samples per 499.2 MHz chip, which needs an analysis-bandwidth option of at least 800 MHz.
+
+UWB frames are short and sparse, so UWB captures start on the FSW's IF power trigger instead of running continuously: set **Trigger level** a few dB above the noise the FSW shows at the chosen reference level. Airwolf accepts −55 to +30 dBm; the FSW-43 tested here, in this 998.4 MS/s mode at reference level −30 dBm (0 dB attenuation), accepted −55 to −20 dBm and also refused reference levels −10 and 0 dBm. A level the FSW refuses stops the receiver with its error, and the FSW is returned to its previous channel. Up to 50 µs (a tenth of the capture) before the trigger is kept, so the start of the preamble is not lost. **Capture length** is 0.25, 1 or 5 ms: every millisecond is 8 MB to fetch over the network. A 127-octet frame at 6.81 Mb/s with a 64-symbol preamble takes about 0.25 ms; a 0.11 Mb/s frame can take over 10 ms, longer than the longest capture, and is lost. While Airwolf waits for a trigger the FSW is not blocked: Airwolf polls for completion rather than holding a query open, and a stop aborts the waiting capture.
+
+The receiver handles:
+
+- mean PRF 62.4 MHz (802.15.4a and 802.15.4z BPRF, preamble codes 9–24) and 15.6 MHz (codes 1–6, the ones each channel allows);
+- the 802.15.4a short and long SFDs and the 802.15.4z SFDs 1–4;
+- the PHR at 0.11, 0.85 or 6.81 Mb/s and data at 0.11, 0.85, 6.81 or 27.24 Mb/s;
+- an 802.15.4z STS between the SFD and the PHR (SP1), which is skipped, not verified;
+- Reed–Solomon correction of up to four symbols per block, and a 2- or 4-octet FCS.
+
+A frame is shown only when its FCS checks out. Its PSDU is shown as an 802.15.4 MAC frame, with the preamble code, PRF, rates, SFD, the carrier offset and the RMARKER sample (the first chip after the SFD, on the strongest path) in the inspector. PCAP export writes them as 802.15.4 TAP records with channel page 4.
+
+Not received: HPRF (802.15.4z 124.8 and 249.6 MHz PRF), 3.9 MHz PRF, the uncoded modes, STS verification, SP2/SP3 packets and ranging computation. The chip clock is assumed to come from the same reference as the carrier, as in UWB transceivers; timing is also tracked during the data.
+
+The transmitter used for testing (`native/tests/independent/uwb.py`) reproduces the IEEE 802.15.4z BPRF test vectors (DCN 15-20-0002-01-004z) chip for chip. `ctest -R native-uwb-independent` decodes its frames across codes, SFDs, rates, an STS, ±20 ppm, multipath, noise down to −15 dB per sample, Reed–Solomon errors, a bad FCS, a tone and plain noise, block boundaries and capture gaps. `ctest -R native-fsw-scpi` decodes triggered UWB captures served by the test analyzer. **No UWB frame has yet been decoded from the air.**
 
 ## Diagnostics
 

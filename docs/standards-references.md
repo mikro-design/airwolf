@@ -13,6 +13,7 @@ Versions below are explicit research baselines, not an instruction to upgrade ev
 | `ble`          | [Bluetooth Core, assigned numbers and profiles](#ble)                 | Public HTML/PDF and registry; selected sample data inspected                           |
 | `zigbee`       | [CSA Zigbee Core, ZCL and BDB](#zigbee)                               | Official request form and available editions verified; full documents not retrieved    |
 | `15p4`         | [IEEE 802.15.4](#ieee-802154)                                         | Publisher entry and no-cost IEEE GET route verified; full text not inspected           |
+| `uwb`          | [IEEE 802.15.4 HRP UWB PHY](#ieee-802154-hrp-uwb)                     | Standard text not inspected; official 802.15.4z test vectors reproduced                |
 | `sidewalk`     | [Amazon Sidewalk protocol specification](#amazon-sidewalk)            | Public HTML/PDF; relevant framing sections inspected                                   |
 | `enocean`      | [ISO/IEC 14543-3-10 and -3-11, EEP](#enocean)                         | ISO catalog entries; paid full standards. Public Alliance companion documents          |
 | `knx`          | [EN 50090-5-3 and KNX specifications](#knx-rf)                        | Publisher catalog; paid EN text. MyKNX public subset; full KNX set requires membership |
@@ -45,6 +46,12 @@ Versions below are explicit research baselines, not an instruction to upgrade ev
 - [IEEE 802.15.4g-2012](https://standards.ieee.org/ieee/802.15.4g/5053/) is the historical SUN PHY amendment and is marked superseded. Use it when tracing an older profile's explicit dependency; use the appropriate consolidated edition for current requirements.
 - Decoder work spans PHY coding/spreading and framing, MAC frame versions, address/PAN-ID rules, information elements, FCS and auxiliary security. Treat 2.4 GHz O-QPSK, regional O-QPSK, SUN FSK and SUN OFDM as separate PHY work. A profile's reference to an older IEEE edition remains relevant even when a newer base standard exists.
 - **Spectrum channel-spacing guides:** the 2.4 GHz plan is independently documented in [TI CC2520 datasheet §16](https://www.ti.com/lit/ds/symlink/cc2520.pdf): centers 2405 + 5 × (channel − 11) MHz, channels 11–26. This manufacturer source supports our visualization, not a claim of normative conformance. Guides at center ±2.5 MHz mark channel midpoints; they do not represent an O-QPSK emission mask or FSK deviation.
+
+## IEEE 802.15.4 HRP UWB
+
+- The HRP UWB PHY is clause 15 of IEEE 802.15.4-2020 (clause 16 of 802.15.4-2024), from the 802.15.4a amendment, with BPRF/HPRF and the STS from [802.15.4z-2020](https://standards.ieee.org/ieee/802.15.4z/10230/). The standard text was not inspected for this receiver.
+- Preamble codes, SFDs, PHR (SECDED), scrambler, BPM-BPSK, RS6(63,55) and the K=3 code were taken from the MIT-licensed [uwb-hrp](https://github.com/Blubster/uwb-hrp) implementation; the 32 preamble codes and the SFDs were cross-checked against an independent table ([ForthinkDocs](https://github.com/forthink-xyz/ForthinkDocs), `about_IEEE_phy.md`) and channel centres against the DW1000 datasheet.
+- The project's own transmitter reproduces IEEE DCN 15-20-0002-01-004z ("15.4z HRP UWB PHY Test Vectors", NXP, 2020), BPRF sets 1, 1a, 2b and 3a, chip for chip (SHR, PHR, PSDU, SP1 STS layout, RS shortening); the vectors are mirrored in uwb-hrp. Legacy-only modes (15.6 MHz PRF, long SFD, 0.11 Mb/s) have no official vectors there and rest on the same definitions.
 
 ## Amazon Sidewalk
 

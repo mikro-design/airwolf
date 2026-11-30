@@ -186,6 +186,13 @@ if(DEFINED ENV{CI} AND "$ENV{CI}" STREQUAL "true" AND NOT TEST native-independen
   message(FATAL_ERROR "CI requires Python with NumPy and SciPy for independent receiver tests")
 endif()
 
+add_executable(airwolf-uwb-feed tests/uwb_feed.cpp)
+target_link_libraries(airwolf-uwb-feed PRIVATE airwolf_dsp)
+if(AIRWOLF_SIGNAL_DEPS EQUAL 0)
+  add_test(NAME native-uwb-independent COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/independent/uwb_test.py" "$<TARGET_FILE:airwolf-uwb-feed>")
+  set_tests_properties(native-uwb-independent PROPERTIES TIMEOUT 300)
+endif()
+
 add_executable(airwolf-wifi-feed tests/wifi_feed.cpp)
 target_link_libraries(airwolf-wifi-feed PRIVATE airwolf_dsp)
 if(AIRWOLF_SIGNAL_DEPS EQUAL 0)
