@@ -3,6 +3,7 @@ import { Pause, Play, Square, X } from 'lucide-react';
 import { HelpDialog, HexFrameDialog } from './components/AppDialogs';
 import Catalog from './components/Catalog';
 import DataTee from './components/DataTee';
+import { useSpectrum } from './lib/spectrum-store';
 import Forensics from './components/Forensics';
 import Inspector from './components/Inspector';
 import IqCapture from './components/IqCapture';
@@ -106,7 +107,11 @@ export default function App() {
       session.appendFrames(decoded);
     },
   });
-  const { radioStatus, data, setData, receiverWanted, survey } = reception;
+  const { radioStatus, spectrum, setData, receiverWanted, survey } = reception;
+  // Only these values of each live frame reach App; the frame itself goes
+  // straight to the spectrum view.
+  const liveFrequencyHz = useSpectrum(spectrum, (d) => d?.frequencyHz);
+  const liveBlePhy = useSpectrum(spectrum, (d) => d?.blePhy);
 
   const [inspectorExpanded, setInspectorExpanded] = useState(false);
   const selectedFrame = frames.find((f) => f.id === selected);
@@ -474,7 +479,7 @@ export default function App() {
             <ProtocolSettings
               rx={rx}
               iqBusy={iqBusy}
-              data={data}
+              spectrum={spectrum}
               selectedFrame={selectedFrame}
               addressFilter={filters.addressFilter}
               onAddressFilter={filters.setAddressFilter}
@@ -550,16 +555,16 @@ export default function App() {
         <SpectrumSplit
           spectrum={{
             frequency:
-              mode === 'live' && (ble.follow || ble.auxFollow) && data
-                ? data.frequencyHz / 1e6
+              mode === 'live' && (ble.follow || ble.auxFollow) && liveFrequencyHz !== undefined
+                ? liveFrequencyHz / 1e6
                 : frequency,
             sampleRate,
             profile: profile.id,
-            blePhy: data?.blePhy ?? (rx.receiver.bleDataChannel ? rx.blePhy : rx.blePrimaryPhy),
+            blePhy: liveBlePhy ?? (rx.receiver.bleDataChannel ? rx.blePhy : rx.blePrimaryPhy),
             channelGuide: rx.widebandGuide,
             running: active,
             mode,
-            data,
+            store: spectrum,
             selected: selectedFrame,
             onTune: tune,
             mask: window.radio
@@ -585,7 +590,7 @@ export default function App() {
               onSelect={selectPacket}
               active={active}
               liveActive={liveActive}
-              data={data}
+              spectrum={spectrum}
               displayFrequency={displayFrequency}
               packetDrops={reception.packetDrops}
               frameHistory={session.frameHistory}

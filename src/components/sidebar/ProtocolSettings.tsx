@@ -9,14 +9,15 @@ import { BleAdvertisingControls, BleConnectionControls } from './BleControls';
 import type { ReceiverSettings } from '../../hooks/useReceiverSettings';
 import { addressExample } from '../../lib/address-filter';
 import { connectionFromFrame } from '../../lib/ble-connection';
-import type { Frame, SpectrumData } from '../../lib/types';
+import type { Frame } from '../../lib/types';
+import { useSpectrum, type SpectrumStore } from '../../lib/spectrum-store';
 import { lteBands, lteFrequency } from '../../lib/wideband';
 
 /** The selected protocol's own settings, notes and device-address filter. */
 export default function ProtocolSettings({
   rx,
   iqBusy,
-  data,
+  spectrum,
   selectedFrame,
   addressFilter,
   onAddressFilter,
@@ -26,7 +27,7 @@ export default function ProtocolSettings({
 }: {
   rx: ReceiverSettings;
   iqBusy: boolean;
-  data: SpectrumData | null;
+  spectrum: SpectrumStore;
   selectedFrame: Frame | undefined;
   addressFilter: string;
   onAddressFilter(value: string): void;
@@ -34,6 +35,10 @@ export default function ProtocolSettings({
   onTune(frequency: number): void;
   onNotice(message: string): void;
 }) {
+  // The LTE receiver reports when the sample rate is too low for system information.
+  const lteRequiredRate = useSpectrum(spectrum, (d) =>
+    d?.decoder === 'lte' && d.lteBandwidthLimited ? d.lteRequiredSampleRateHz! / 1e6 : undefined,
+  );
   const { profile, frequency, sampleRate, widebandGuide } = rx;
   const { decoder, preset, bleDataChannel, malformedCapable } = rx.receiver;
   const selectedConnection = connectionFromFrame(selectedFrame);
@@ -84,15 +89,11 @@ export default function ProtocolSettings({
           }}
         />
       )}
-      {profile.id === 'lte' && data?.decoder === 'lte' && data.lteBandwidthLimited && (
+      {profile.id === 'lte' && lteRequiredRate !== undefined && (
         <p className="tuning-note" role="status">
-          System information needs {data.lteRequiredSampleRateHz! / 1e6} MS/s.{' '}
-          <button
-            type="button"
-            disabled={iqBusy}
-            onClick={() => rx.setSampleRate(data.lteRequiredSampleRateHz! / 1e6)}
-          >
-            Use {data.lteRequiredSampleRateHz! / 1e6} MS/s
+          System information needs {lteRequiredRate} MS/s.{' '}
+          <button type="button" disabled={iqBusy} onClick={() => rx.setSampleRate(lteRequiredRate)}>
+            Use {lteRequiredRate} MS/s
           </button>
         </p>
       )}

@@ -5,8 +5,19 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  useSyncExternalStore,
 } from 'react';
+import type { SpectrumStore } from '../lib/spectrum-store';
 import Spectrum from './Spectrum';
+
+type SpectrumProps = ComponentProps<typeof Spectrum>;
+
+// The only component that renders on every live frame: it hands the latest
+// frame to the spectrum view without re-rendering the split or the packets.
+function LiveSpectrum({ store, ...props }: Omit<SpectrumProps, 'data'> & { store: SpectrumStore }) {
+  const data = useSyncExternalStore(store.subscribe, store.get);
+  return <Spectrum {...props} data={data} />;
+}
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -14,7 +25,7 @@ export default function SpectrumSplit({
   spectrum,
   children,
 }: {
-  spectrum: Omit<ComponentProps<typeof Spectrum>, 'layout' | 'onLayout'>;
+  spectrum: Omit<SpectrumProps, 'layout' | 'onLayout' | 'data'> & { store: SpectrumStore };
   children: ReactNode;
 }) {
   const container = useRef<HTMLElement>(null);
@@ -71,7 +82,7 @@ export default function SpectrumSplit({
         gridTemplateRows: `${layout.collapsed ? '32px' : `clamp(${min}px, ${visibleHeight}px, calc(100% - 308px))`} ${layout.collapsed ? 5 : 8}px minmax(0, 1fr)`,
       }}
     >
-      <Spectrum {...spectrum} layout={layout} onLayout={setLayout} />
+      <LiveSpectrum {...spectrum} layout={layout} onLayout={setLayout} />
       <div
         className="spectrum-divider"
         role="separator"

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { createSpectrumStore } from '../lib/spectrum-store';
 import type { CustomSettings } from '../lib/custom-format';
 import { receiverKey, type Backend, type SourceMode } from '../lib/receiver-config';
-import type { NativePacket, RadioConfig, RadioStatus, SpectrumData } from '../lib/types';
+import type { NativePacket, RadioConfig, RadioStatus } from '../lib/types';
 
 /**
  * The live receiver's lifecycle: which source is current, starting and
@@ -34,7 +35,8 @@ export function useLiveReception({
     state: 'idle',
     message: 'Receiver idle',
   });
-  const [data, setData] = useState<SpectrumData | null>(null);
+  const [spectrum] = useState(createSpectrumStore);
+  const setData = spectrum.set;
   const [packetDrops, setPacketDrops] = useState(0);
   const [surveyActive, setSurveyActive] = useState(false);
   // Discovery or Forensics owns the radio while it scans.
@@ -209,7 +211,7 @@ export function useLiveReception({
   return {
     radioStatus,
     setRadioStatus,
-    data,
+    spectrum,
     setData,
     packetDrops,
     receiverWanted,
