@@ -69,15 +69,18 @@ claude mcp add airwolf -e ELECTRON_RUN_AS_NODE=1 -- /Applications/Airwolf.app/Co
 
 From a source checkout, `node electron/mcp.cjs` works too. `--socket PATH` or `AIRWOLF_TEE_SOCKET` points it at another socket. The server starts even when Airwolf is not running and connects (or reconnects) when the tee comes up.
 
-| Tool               | What it returns                                                                                                                        |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`           | Connection, app version, receiver state, packets buffered, packets the tee dropped                                                     |
-| `recent_packets`   | Buffered packets, newest last, filtered by `protocol`, `address` (hex bytes in either byte order), `valid_only`, `source`, `since_seq` |
-| `wait_for_packets` | Packets matching a filter that arrive after the call, up to `count`, or when `timeout_s` (≤ 120) passes                                |
-| `spectrum_peaks`   | The strongest signals at least 6 dB above the median in the latest live spectrum (dBFS) or sweep frame (peak hold), with the floor     |
-| `findings`         | The latest Discovery report                                                                                                            |
-| `iq_takes`         | IQ takes Airwolf holds                                                                                                                 |
-| `export_iq`        | Exports a sample range of a take to SigMF and returns its path                                                                         |
+| Tool               | What it returns                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `help`             | Start here: what Airwolf is doing now and what to do next (including what to ask the person to do in the app); `topic` explains each area |
+| `status`           | Connection, app version, receiver state, packets buffered, packets the tee dropped                                                        |
+| `recent_packets`   | Buffered packets, newest last, filtered by `protocol`, `address` (hex bytes in either byte order), `valid_only`, `source`, `since_seq`    |
+| `wait_for_packets` | Packets matching a filter that arrive after the call, up to `count`, or when `timeout_s` (≤ 120) passes                                   |
+| `spectrum_peaks`   | The strongest signals at least 6 dB above the median in the latest live spectrum (dBFS) or sweep frame (peak hold), with the floor        |
+| `findings`         | The latest Discovery report                                                                                                               |
+| `iq_takes`         | IQ takes Airwolf holds                                                                                                                    |
+| `export_iq`        | Exports a sample range of a take to SigMF and returns its path                                                                            |
+
+Agents get the essentials when they connect: the server's MCP `instructions` explain what Airwolf is, that access is read-only (the person tunes and starts the radio), which tool to use for what, and how to read `integrity` and dBFS. The `help` tool goes further. Without arguments it diagnoses the current state: not connected, so ask the person to turn on Data tee; receiver idle, so ask them to press Start receiver; streaming, with how many packets of which protocols, and so on. Its topics are `setup`, `packets` (every field and filter), `spectrum`, `discovery`, `iq` (takes, mask triggers, export ranges) and `troubleshooting`. The same guide is the resource `airwolf://help` (in `electron/mcp-help.cjs`). Tool errors say what to do next, too.
 
 Address matching is a byte search over the frame, not a dissection: `0x1234` matches a frame containing `12 34` or `34 12` anywhere.
 

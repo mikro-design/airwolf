@@ -11,6 +11,7 @@
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const help = require('./mcp-help.cjs');
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const RING = 5000;
@@ -123,6 +124,22 @@ function peaks(frame, count, source = 'spectrum') {
 }
 
 const TOOLS = [
+  {
+    name: 'help',
+    description:
+      'Start here. Without a topic: what Airwolf is doing right now and what to do next (including what to ask the person to do in the app). Topics explain each tool and every field.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: {
+          type: 'string',
+          enum: [...help.ORDER, 'all'],
+          description:
+            'overview, setup, packets (fields and filters), spectrum, discovery, iq (takes, mask triggers, export), troubleshooting, or all',
+        },
+      },
+    },
+  },
   {
     name: 'status',
     description:
@@ -284,7 +301,7 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
     s.on('error', (e) => {
       state.error =
         e.code === 'ENOENT' || e.code === 'ECONNREFUSED'
-          ? 'Airwolf is not running, or its data tee is off'
+          ? 'Airwolf is not running, or its data tee is off. Ask the person to open Airwolf and turn on "Data tee" in its left sidebar (see the help tool)'
           : e.message;
     });
     s.on('close', () => {
@@ -313,6 +330,19 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
 
   async function call(name, args = {}) {
     switch (name) {
+      case 'help': {
+        const topic = args.topic;
+        if (topic !== undefined && topic !== 'all' && !help.TOPICS[topic])
+          throw new Error(`Unknown help topic. Topics: ${help.ORDER.join(', ')}, all`);
+        return {
+          next: help.diagnose(state),
+          ...(topic === 'all'
+            ? { guide: help.GUIDE }
+            : topic
+              ? { topic, text: help.TOPICS[topic] }
+              : { overview: help.INSTRUCTIONS, topics: help.ORDER }),
+        };
+      }
       case 'status':
         return {
           connected: state.connected,
@@ -377,13 +407,14 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
           throw new Error(
             source === 'sweep'
               ? 'No sweep frame yet: run Explore or Discovery'
-              : 'No spectrum yet: start the receiver',
+              : 'No spectrum yet: the receiver is not running. Ask the person to press "Start receiver" in Airwolf',
           );
         return result;
       }
       case 'findings':
         need();
-        if (!state.finding) throw new Error('No Discovery report yet: run Discovery in Airwolf');
+        if (!state.finding)
+          throw new Error('No Discovery report yet: ask the person to run Discovery in Airwolf');
         return state.finding;
       case 'iq_takes':
         return { takes: await request('iq_takes') };
@@ -404,12 +435,29 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         const asked = params?.protocolVersion;
         return reply({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
-          capabilities: { tools: {} },
-          serverInfo: { name: 'airwolf', version: '1.0.0' },
-          instructions:
-            'Read-only access to a running Airwolf SDR receiver: decoded packets, spectrum peaks, Discovery findings and IQ takes. Airwolf must be running with Data tee (in its sidebar) turned on.',
+          capabilities: { tools: {}, resources: {} },
+          serverInfo: { name: 'airwolf', version: '1.1.0' },
+          instructions: help.INSTRUCTIONS,
         });
       }
+      case 'resources/list':
+        return reply({
+          resources: [
+            {
+              uri: 'airwolf://help',
+              name: 'Airwolf agent guide',
+              description:
+                'How to use the Airwolf tools, what every field means, and troubleshooting',
+              mimeType: 'text/markdown',
+            },
+          ],
+        });
+      case 'resources/read':
+        if (params?.uri !== 'airwolf://help')
+          return fail(-32002, `Resource not found: ${params?.uri}`);
+        return reply({
+          contents: [{ uri: 'airwolf://help', mimeType: 'text/markdown', text: help.GUIDE }],
+        });
       case 'ping':
         return reply({});
       case 'tools/list':

@@ -274,6 +274,7 @@ test('MCP: tools read packets, spectrum, sweeps and findings from the tee', asyn
   await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' });
   const names = (await rpc('tools/list')).result.tools.map((t: any) => t.name);
   expect(names).toEqual([
+    'help',
     'status',
     'recent_packets',
     'wait_for_packets',
@@ -394,6 +395,68 @@ test('MCP: says plainly when Airwolf is not reachable, and reconnects when it is
   const end = Date.now() + 3000;
   while (!server.state.connected && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
   expect(server.state.connected).toBe(true);
+});
+
+test('MCP help: tells an agent what to do next, explains every tool, and is a resource', async () => {
+  const socketPath = path.join(tempDir(), 'tee', 'airwolf.sock');
+  const { server, rpc, tool } = await mcpWith(socketPath);
+  const init = (await rpc('initialize', { protocolVersion: '2025-06-18' })).result;
+  expect(init.capabilities).toEqual({ tools: {}, resources: {} });
+  expect(init.instructions).toMatch(/READ-ONLY/);
+  expect(init.instructions).toMatch(/help tool/);
+  const tools = (await rpc('tools/list')).result.tools;
+  expect(tools[0]).toMatchObject({
+    name: 'help',
+    description: expect.stringMatching(/^Start here/),
+  });
+
+  // Not reachable: the next step is for the person, in the app.
+  await new Promise((r) => setTimeout(r, 30));
+  const down = (await tool('help')).structuredContent;
+  expect(down.next[0]).toMatch(/^Not connected: .*turn on "Data tee" in its left sidebar/);
+  expect(down.next[0].match(/Data tee/g)).toHaveLength(2);
+  expect(down.topics).toEqual([
+    'overview',
+    'setup',
+    'packets',
+    'spectrum',
+    'discovery',
+    'iq',
+    'troubleshooting',
+  ]);
+
+  // Connected, receiver idle; then streaming with packets.
+  const tee = createTee({ socketPath });
+  cleanup.push(() => tee.disable());
+  await tee.enable();
+  const end = Date.now() + 3000;
+  while (!server.state.connected && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 50));
+  tee.publish('status', { state: 'idle', message: 'Stopped' });
+  await new Promise((r) => setTimeout(r, 50));
+  expect((await tool('help')).structuredContent.next[0]).toMatch(/press "Start receiver"/);
+  tee.publish('status', { state: 'streaming', message: 'Zigbee ch 15' });
+  tee.publish('packet', packet('zigbee', [0x41, 0x88]), { source: 'live' });
+  tee.publish('packet', packet('zigbee', [0x41, 0x89], { integrity: 'invalid' }), {
+    source: 'live',
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  const live = (await tool('help')).structuredContent.next;
+  expect(live[0]).toMatch(/streaming: "Zigbee ch 15"/);
+  expect(live[1]).toMatch(/2 live packets buffered \(1 with valid checksums; protocols: zigbee\)/);
+
+  // Topics, the whole guide, and the same guide as a resource.
+  const packets = (await tool('help', { topic: 'packets' })).structuredContent;
+  for (const field of ['seq', 'source', 'integrity', 'hex', 'since_seq', 'valid_only'])
+    expect(packets.text).toContain(field);
+  expect((await tool('help', { topic: 'iq' })).structuredContent.text).toMatch(/reason "mask"/);
+  expect((await tool('help', { topic: 'nope' })).isError).toBe(true);
+  const guide = (await tool('help', { topic: 'all' })).structuredContent.guide;
+  expect(guide).toMatch(/## troubleshooting/);
+  expect((await rpc('resources/list')).result.resources[0].uri).toBe('airwolf://help');
+  const read = (await rpc('resources/read', { uri: 'airwolf://help' })).result;
+  expect(read.contents[0].text).toBe(guide);
+  expect((await rpc('resources/read', { uri: 'airwolf://x' })).error.code).toBe(-32002);
 });
 
 test('MCP helpers: address patterns and peak finding', () => {

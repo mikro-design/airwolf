@@ -106,7 +106,8 @@ export default function DataTee({ onClose }: { onClose: () => void }) {
                     <p className="tuning-note">
                       Run this once in a terminal. The agent can then list recent packets, wait for
                       new ones, read spectrum peaks and Discovery findings, and export IQ from takes
-                      to Airwolf&apos;s tee-exports folder.
+                      to Airwolf&apos;s tee-exports folder. Its help tool tells it what Airwolf is
+                      doing and what to ask you to change: you still tune and start the radio here.
                     </p>
                   </>
                 )}
