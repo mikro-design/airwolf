@@ -18,7 +18,8 @@ import { esbRateLabel } from '../lib/esb';
 import { FRAME_HISTORY_OPTIONS } from '../lib/frame-history';
 import { blePhyLabel } from '../lib/receiver';
 import type { SourceMode } from '../lib/receiver-config';
-import type { Frame, LivePcapState, SpectrumData } from '../lib/types';
+import type { Frame, LivePcapState } from '../lib/types';
+import { useSpectrum, type SpectrumStore } from '../lib/spectrum-store';
 
 /** The captured packets: filters, list actions, the table and its footer. */
 export default function PacketPanel({
@@ -32,7 +33,7 @@ export default function PacketPanel({
   onSelect,
   active,
   liveActive,
-  data,
+  spectrum,
   displayFrequency,
   packetDrops,
   frameHistory,
@@ -54,7 +55,7 @@ export default function PacketPanel({
   /** The demo or live receiver is running. */
   active: boolean;
   liveActive: boolean;
-  data: SpectrumData | null;
+  spectrum: SpectrumStore;
   displayFrequency: number;
   packetDrops: number;
   frameHistory: number;
@@ -65,6 +66,10 @@ export default function PacketPanel({
   onClear(): void;
   onExport(): void;
 }) {
+  const gpsSatellites = useSpectrum(spectrum, (d) =>
+    d?.decoder === 'gps' ? d.gpsSatellites : undefined,
+  );
+  const queueDrops = useSpectrum(spectrum, (d) => d?.packetQueueDrops ?? 0);
   const packetScroll = useRef<HTMLDivElement>(null);
   const { filtered, followLatest, changePacketFollow, view, setView } = filters;
   const errors = useMemo(() => frames.filter((f) => f.integrity === 'invalid').length, [frames]);
@@ -178,7 +183,7 @@ export default function PacketPanel({
       </div>
       {rx.profile.id === 'gps' && (
         <GpsStatus
-          satellites={data?.decoder === 'gps' ? data.gpsSatellites : undefined}
+          satellites={gpsSatellites}
           running={liveActive}
           antennaPower={rx.backend === 'hackrf' && rx.antennaPower}
         />
@@ -239,7 +244,7 @@ export default function PacketPanel({
               frames
             </label>
           )}
-          {mode === 'live' && ` · ${packetDrops + (data?.packetQueueDrops ?? 0)} delivery drops`}
+          {mode === 'live' && ` · ${packetDrops + queueDrops} delivery drops`}
         </span>
         <span>
           {selectedFrame
