@@ -608,6 +608,13 @@ export interface TeeState {
   clients: number;
   error: string | null;
   mcp?: { command: string; args: string[]; env: Record<string, string> };
+  /** Whether connected agents may control the radio (opt-in). */
+  control?: boolean;
+}
+export interface TeeControlRequest {
+  id: number;
+  action: 'state' | 'set_receiver' | 'start_receiver' | 'stop_receiver' | 'record_iq' | 'set_mask';
+  args: Record<string, unknown>;
 }
 export interface TeeBridge {
   state(): Promise<TeeState>;
@@ -615,6 +622,8 @@ export interface TeeBridge {
   disable(): Promise<TeeState>;
   finding(report: object): Promise<void>;
   onState(fn: (state: TeeState) => void): () => void;
+  allowControl?(allowed: boolean): Promise<TeeState>;
+  onControl?(fn: (request: TeeControlRequest) => Promise<unknown>): () => void;
 }
 
 export interface LivePcapBatch {

@@ -83,3 +83,110 @@ test('paths with spaces are quoted in the MCP command', async () => {
     "claude mcp add airwolf -e ELECTRON_RUN_AS_NODE=1 -- '/Apps/My Airwolf.app/Airwolf' '/x/it'\\''s/mcp.cjs'",
   );
 });
+
+test('an allowed agent drives the receiver through the window, visibly', async ({ page }) => {
+  await page.addInitScript(() => {
+    const capture = {
+      status: (_s: any) => {},
+      starts: [] as any[],
+      control: null as null | ((r: any) => Promise<unknown>),
+      allowed: [] as boolean[],
+    };
+    (window as any).capture = capture;
+    (window as any).radio = {
+      info: async () => ({ available: true, details: 'Test board' }),
+      start: async (config: any) => {
+        capture.starts.push(config);
+        capture.status({ state: 'streaming', message: 'Live' });
+      },
+      stop: async () => capture.status({ state: 'idle', message: 'Stopped' }),
+      onSpectrum: () => () => {},
+      onPackets: () => () => {},
+      onStatus: (fn: any) => {
+        capture.status = fn;
+        return () => {};
+      },
+    };
+    const state = {
+      enabled: true,
+      path: '/tmp/airwolf.sock',
+      clients: 1,
+      error: null,
+      control: false,
+    };
+    (window as any).tee = {
+      state: async () => ({ ...state }),
+      enable: async () => ({ ...state }),
+      disable: async () => ({ ...state }),
+      finding: async () => {},
+      onState: () => () => {},
+      allowControl: async (allowed: boolean) => {
+        capture.allowed.push(allowed);
+        state.control = allowed;
+        return { ...state };
+      },
+      onControl: (fn: any) => {
+        capture.control = fn;
+        return () => {};
+      },
+    };
+  });
+  await page.goto('/');
+  // The person opts in from the Data tee panel.
+  await page.getByRole('button', { name: /^Data tee/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Data tee' });
+  const allow = dialog.getByRole('checkbox', { name: 'Allow agents to control the radio' });
+  await expect(allow).not.toBeChecked();
+  await expect(dialog.getByText(/cannot transmit/)).toBeVisible();
+  await allow.click();
+  await expect(allow).toBeChecked();
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as any).capture.allowed)).toEqual([true]);
+
+  let id = 0;
+  const ask = (action: string, args: object = {}) =>
+    page.evaluate(
+      async ({ request }) => {
+        try {
+          return { result: await (window as any).capture.control(request) };
+        } catch (e) {
+          return { error: (e as Error).message };
+        }
+      },
+      { request: { id: ++id, action, args } },
+    );
+
+  expect((await ask('state')).result).toMatchObject({
+    mode: 'live',
+    backend: 'hackrf',
+    protocol: 'zigbee',
+    running: false,
+  });
+  // A protocol and a frequency: the window shows both and says an agent did it.
+  expect(
+    (await ask('set_receiver', { protocol: 'ble', frequency_mhz: 2426 })).result,
+  ).toMatchObject({ applied: { protocol: 'ble', frequency: 2426 } });
+  await expect(page.getByLabel('Center frequency MHz')).toHaveValue('2426.000');
+  await expect(page.getByText(/An agent set protocol ble, 2426 MHz/)).toBeVisible();
+  expect((await ask('state')).result).toMatchObject({ protocol: 'ble', frequencyMHz: 2426 });
+
+  expect((await ask('start_receiver')).result).toEqual({ running: true });
+  await expect(page.getByRole('button', { name: 'Stop receiver', exact: true })).toBeVisible();
+  const starts = () => page.evaluate(() => (window as any).capture.starts);
+  expect((await starts()).at(-1)).toMatchObject({ decoder: 'ble' });
+  expect(JSON.stringify((await starts()).at(-1))).toContain('2426');
+
+  // A change while receiving restarts the receiver with it.
+  await ask('set_receiver', { frequency_mhz: 2480 });
+  await expect.poll(async () => JSON.stringify((await starts()).at(-1))).toContain('2480');
+  expect((await ask('state')).result).toMatchObject({ running: true, frequencyMHz: 2480 });
+
+  // Refusals come back as errors and change nothing.
+  expect((await ask('set_receiver', { frequency_mhz: 9000 })).error).toMatch(/1 to 6000/);
+  expect((await ask('set_receiver', { protocol: 'zwave' })).error).toMatch(/protocol must be/);
+  await expect(page.getByLabel('Center frequency MHz')).toHaveValue('2480.000');
+
+  expect((await ask('stop_receiver')).result).toEqual({ running: false });
+  await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeVisible();
+  await expect(page.getByText(/An agent stopped the receiver/)).toBeVisible();
+});

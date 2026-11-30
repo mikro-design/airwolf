@@ -82,4 +82,19 @@ contextBridge.exposeInMainWorld('tee', {
   disable: () => ipcRenderer.invoke('tee:disable'),
   finding: (report) => ipcRenderer.invoke('tee:finding', report),
   onState: (fn) => subscribe('tee:state', fn),
+  allowControl: (allowed) => ipcRenderer.invoke('tee:control-allow', allowed),
+  // The window answers each agent control request with {result} or {error}.
+  onControl: (fn) => {
+    const listener = async (_event, request) => {
+      let outcome;
+      try {
+        outcome = { result: (await fn(request)) ?? null };
+      } catch (e) {
+        outcome = { error: e instanceof Error ? e.message : String(e) };
+      }
+      ipcRenderer.send('tee:control-result', request.id, outcome);
+    };
+    ipcRenderer.on('tee:control', listener);
+    return () => ipcRenderer.removeListener('tee:control', listener);
+  },
 });

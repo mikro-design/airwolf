@@ -1,6 +1,6 @@
 # Data tee and MCP server
 
-The data tee streams what Airwolf receives to other programs on the same computer while the app runs: scripts, logging tools, and AI agents through the bundled MCP server. It is read-only: clients cannot tune, start or stop the radio.
+The data tee streams what Airwolf receives to other programs on the same computer while the app runs: scripts, logging tools, and AI agents through the bundled MCP server. By default it is read-only: clients cannot tune, start or stop the radio. Radio control is a separate switch, off by default (see [Radio control](#radio-control)).
 
 Turn it on with **Data tee** in the sidebar. It stays on across restarts until turned off; turning it off disconnects every client and removes the socket.
 
@@ -69,21 +69,36 @@ claude mcp add airwolf -e ELECTRON_RUN_AS_NODE=1 -- /Applications/Airwolf.app/Co
 
 From a source checkout, `node electron/mcp.cjs` works too. `--socket PATH` or `AIRWOLF_TEE_SOCKET` points it at another socket. The server starts even when Airwolf is not running and connects (or reconnects) when the tee comes up.
 
-| Tool               | What it returns                                                                                                                           |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `help`             | Start here: what Airwolf is doing now and what to do next (including what to ask the person to do in the app); `topic` explains each area |
-| `status`           | Connection, app version, receiver state, packets buffered, packets the tee dropped                                                        |
-| `recent_packets`   | Buffered packets, newest last, filtered by `protocol`, `address` (hex bytes in either byte order), `valid_only`, `source`, `since_seq`    |
-| `wait_for_packets` | Packets matching a filter that arrive after the call, up to `count`, or when `timeout_s` (≤ 120) passes                                   |
-| `spectrum_peaks`   | The strongest signals at least 6 dB above the median in the latest live spectrum (dBFS) or sweep frame (peak hold), with the floor        |
-| `findings`         | The latest Discovery report                                                                                                               |
-| `iq_takes`         | IQ takes Airwolf holds                                                                                                                    |
-| `export_iq`        | Exports a sample range of a take to SigMF and returns its path                                                                            |
+| Tool                                                                       | What it returns                                                                                                                           |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `help`                                                                     | Start here: what Airwolf is doing now and what to do next (including what to ask the person to do in the app); `topic` explains each area |
+| `status`                                                                   | Connection, app version, receiver state, packets buffered, packets the tee dropped                                                        |
+| `recent_packets`                                                           | Buffered packets, newest last, filtered by `protocol`, `address` (hex bytes in either byte order), `valid_only`, `source`, `since_seq`    |
+| `wait_for_packets`                                                         | Packets matching a filter that arrive after the call, up to `count`, or when `timeout_s` (≤ 120) passes                                   |
+| `spectrum_peaks`                                                           | The strongest signals at least 6 dB above the median in the latest live spectrum (dBFS) or sweep frame (peak hold), with the floor        |
+| `findings`                                                                 | The latest Discovery report                                                                                                               |
+| `iq_takes`                                                                 | IQ takes Airwolf holds                                                                                                                    |
+| `export_iq`                                                                | Exports a sample range of a take to SigMF and returns its path                                                                            |
+| `receiver_settings`                                                        | Protocol, frequency, sample rate, gains, running, recording, mask, and whether radio control is allowed                                   |
+| `set_receiver`, `start_receiver`, `stop_receiver`, `record_iq`, `set_mask` | Radio control, only when the person allowed it (below)                                                                                    |
 
-Agents get the essentials when they connect: the server's MCP `instructions` explain what Airwolf is, that access is read-only (the person tunes and starts the radio), which tool to use for what, and how to read `integrity` and dBFS. The `help` tool goes further. Without arguments it diagnoses the current state: not connected, so ask the person to turn on Data tee; receiver idle, so ask them to press Start receiver; streaming, with how many packets of which protocols, and so on. Its topics are `setup`, `packets` (every field and filter), `spectrum`, `discovery`, `iq` (takes, mask triggers, export ranges) and `troubleshooting`. The same guide is the resource `airwolf://help` (in `electron/mcp-help.cjs`). Tool errors say what to do next, too.
+Agents get the essentials when they connect: the server's MCP `instructions` explain what Airwolf is, that access is read-only unless the person allowed radio control, which tool to use for what, and how to read `integrity` and dBFS. The `help` tool goes further. Without arguments it diagnoses the current state: not connected, so ask the person to turn on Data tee; receiver idle, so ask them to press Start receiver; streaming, with how many packets of which protocols, and so on. Its topics are `setup`, `packets` (every field and filter), `spectrum`, `discovery`, `iq` (takes, mask triggers, export ranges), `control` and `troubleshooting`. The same guide is the resource `airwolf://help` (in `electron/mcp-help.cjs`). Tool errors say what to do next, too.
 
 Address matching is a byte search over the frame, not a dissection: `0x1234` matches a frame containing `12 34` or `34 12` anywhere.
 
+## Radio control
+
+**Allow agents to control the radio**, in the Data tee panel, is off by default and remembered across restarts. With it on, a tee client (the MCP tools above, or a `{"id":…,"request":"control","action":…,"args":{…}}` line) can:
+
+- `set_receiver`: protocol (a profile id such as `ble`, `zigbee`, `wifi`, `lora`), `frequency_mhz`, `sample_rate_msps` (8, 10, 16, 20), and on a HackRF `lna_db`, `vga_db`, `amp`;
+- `start_receiver` / `stop_receiver`;
+- `record_iq` up to 60 s;
+- `set_mask`: a flat mask trigger at `level_dbfs` over a band (default: the sampled band), or `off`.
+
+`state` (the `receiver_settings` tool) works with the switch off. With it off, every other action is refused with a message telling the agent to ask the person.
+
+Requests go to the Airwolf window, which applies them through the same code as the person's clicks and the same checks (no change during an IQ take or a Discovery/Forensics scan, frequency and gain limits, a radio must be selected). The window shows every change, the notice bar says an agent made it, and the person's own changes always take effect. Airwolf only receives; nothing here transmits. Anyone who can use your account on the computer can reach the socket, so allow control only while you want it.
+
 ## Testing
 
-`tests/tee.test.ts` drives the socket server and the MCP server over real sockets: subscriptions and protocol filters, rate-limited spectrum, requests, malformed input, a client that stops reading (drops counted, publishing not slowed), stale and live sockets, the MCP tools, and the MCP script over stdio. `tests/desktop/tee.mjs` turns the tee on in the running app, receives Zigbee from the production native receiver on a simulated HackRF, reads the packets from the socket and through the MCP server started with the app's runtime, and checks the setting across restarts.
+`tests/tee.test.ts` drives the socket server and the MCP server over real sockets: subscriptions and protocol filters, rate-limited spectrum, requests, malformed input, a client that stops reading (drops counted, publishing not slowed), stale and live sockets, the MCP tools, and the MCP script over stdio. `tests/desktop/tee.mjs` turns the tee on in the running app, receives Zigbee from the production native receiver on a simulated HackRF, reads the packets from the socket and through the MCP server started with the app's runtime, and checks the setting across restarts. `tests/agent-control.test.ts` checks the control gate and every argument limit; `tests/ui/tee.spec.ts` drives the window through control requests; `tests/desktop/mcp-control.mjs` runs the app with a simulated HackRF and, through the MCP server only, is refused while control is off, then sets Zigbee, starts the receiver, receives valid packets, stops, records an IQ take, and checks that the switch is remembered.

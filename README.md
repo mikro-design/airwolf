@@ -84,7 +84,7 @@ Draw a limit line over the live spectrum, flat or learned from Max hold plus a m
 
 ## Data tee and MCP
 
-Turn on **Data tee** to stream decoded packets, receiver status, Discovery findings and (on request) spectrum and sweep frames from every mode to local programs over a private socket, one JSON object per line. A bundled MCP server gives agents such as Claude Code read-only access to them, including IQ export from takes. See [Data tee and MCP server](docs/data-tee.md).
+Turn on **Data tee** to stream decoded packets, receiver status, Discovery findings and (on request) spectrum and sweep frames from every mode to local programs over a private socket, one JSON object per line. A bundled MCP server gives agents such as Claude Code read-only access to them, including IQ export from takes; with a separate opt-in switch, agents can also choose the protocol and frequency, start and stop the receiver, record IQ and arm a mask trigger. See [Data tee and MCP server](docs/data-tee.md).
 
 ## R&S FSW signal analyzers
 

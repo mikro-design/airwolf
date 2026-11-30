@@ -38,6 +38,19 @@ export default function DataTee({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   }
+  async function toggleControl() {
+    const bridge = window.tee;
+    if (!bridge?.allowControl || !state) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      setState(await bridge.allowControl(!state.control));
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const error = failure ?? state?.error;
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -78,6 +91,32 @@ export default function DataTee({ onClose }: { onClose: () => void }) {
                   : 'Off'}
               </span>
             </label>
+            {state && window.tee.allowControl && (
+              <>
+                <label className="tee-switch">
+                  <input
+                    type="checkbox"
+                    aria-label="Allow agents to control the radio"
+                    checked={!!state.control}
+                    disabled={busy}
+                    onChange={() => void toggleControl()}
+                  />
+                  <span>
+                    {state.control
+                      ? 'Agents may control the radio'
+                      : 'Agents may not control the radio'}
+                  </span>
+                </label>
+                <p className="tuning-note">
+                  Off by default. When on, a connected program or agent can choose the protocol,
+                  frequency, sample rate and HackRF gains, start and stop the receiver, record IQ
+                  takes and arm a mask trigger, exactly as these controls do. Every change shows in
+                  this window and in the notice bar, and your own changes always take effect. It
+                  cannot transmit: Airwolf only receives. Anyone who can use your account on this
+                  computer can reach the socket.
+                </p>
+              </>
+            )}
             {error && (
               <p className="tuning-note tee-error" role="alert">
                 {error}
@@ -89,9 +128,9 @@ export default function DataTee({ onClose }: { onClose: () => void }) {
                   Every decoded packet (live from any radio, or replayed from IQ), receiver status,
                   IQ take changes and Discovery reports go to each connected program; spectrum and
                   sweep frames on request. One JSON object per line on the socket below, readable
-                  only by your user account. Read-only: clients cannot tune or start the radio.
-                  Decrypted payloads and keys are never sent. A program that cannot keep up loses
-                  packets (it is told how many), never slowing the receiver.
+                  only by your user account. Clients cannot tune or start the radio unless you allow
+                  agent control above. Decrypted payloads and keys are never sent. A program that
+                  cannot keep up loses packets (it is told how many), never slowing the receiver.
                 </p>
                 <div className="control-label">Socket</div>
                 <code className="tee-code" aria-label="Tee socket">

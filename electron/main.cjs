@@ -21,6 +21,7 @@ const { createDissector } = require('./dissector.cjs');
 const { crashRecovery } = require('./crash-recovery.cjs');
 const { confineFileProtocol } = require('./file-scope.cjs');
 const { createLivePcap } = require('./live-pcap.cjs');
+const { createControl } = require('./tee-control.cjs');
 const { createTee, teeSocketPath } = require('./tee.cjs');
 const { withIntegrity } = require('./tee-integrity.cjs');
 const fs = require('node:fs');
@@ -149,9 +150,15 @@ app.whenReady().then(() => {
   });
   const teeSettings = path.join(app.getPath('userData'), 'tee-settings.json');
   const teeExports = path.join(app.getPath('userData'), 'tee-exports');
+  // Opt-in radio control: requests go to the window, which applies them.
+  const control = createControl({
+    send: (message) => send('tee:control', message),
+    ready: () => rendererReady && !!win && !win.isDestroyed(),
+  });
+  const teeState = (state = tee.state()) => ({ ...state, control: control.allowed });
   tee = createTee({
     socketPath: teeSocketPath(app.getPath('userData')),
-    emit: (state) => send('tee:state', state),
+    emit: (state) => send('tee:state', teeState(state)),
     info: () => ({ app: 'Airwolf', version: app.getVersion(), exports: teeExports }),
     // How an MCP client starts the Airwolf MCP server with this app's runtime.
     details: {
@@ -168,13 +175,18 @@ app.whenReady().then(() => {
           throw new Error('iq_export takes a take id and integer first and end samples');
         return iq.exportTo(take, first, end, 'Exported through the Airwolf data tee', teeExports);
       },
+      control: (message) => control.request(message),
     },
   });
   // The tee is off until turned on, and then stays on across restarts.
   const rememberTee = (enabled) =>
-    fs.promises.writeFile(teeSettings, JSON.stringify({ enabled })).catch(() => {});
+    fs.promises
+      .writeFile(teeSettings, JSON.stringify({ enabled, control: control.allowed }))
+      .catch(() => {});
   try {
-    if (JSON.parse(fs.readFileSync(teeSettings, 'utf8')).enabled === true) void tee.enable();
+    const saved = JSON.parse(fs.readFileSync(teeSettings, 'utf8'));
+    control.setAllowed(saved.control === true);
+    if (saved.enabled === true) void tee.enable();
   } catch {
     /* Not turned on yet. */
   }
@@ -182,6 +194,10 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false),
   );
+  ipcMain.on('tee:control-result', (event, id, outcome) => {
+    if (win && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
+      control.settle(id, outcome);
+  });
   ipcMain.on('radio:packets:ack', (event, sequence) => {
     if (win && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
       packets.acknowledge(sequence);
@@ -296,20 +312,31 @@ app.whenReady().then(() => {
       },
     ],
     ['dissector:stop', () => dissector.stop()],
-    ['tee:state', () => tee.state()],
+    ['tee:state', () => teeState()],
     [
       'tee:enable',
       async () => {
         const state = await tee.enable();
         if (state.enabled) await rememberTee(true);
-        return state;
+        return teeState(state);
       },
     ],
     [
       'tee:disable',
       async () => {
         await rememberTee(false);
-        return tee.disable();
+        return teeState(await tee.disable());
+      },
+    ],
+    [
+      'tee:control-allow',
+      async (allowed) => {
+        if (typeof allowed !== 'boolean') throw new Error('Radio control is on or off');
+        control.setAllowed(allowed);
+        await rememberTee(tee.state().enabled);
+        const state = teeState();
+        send('tee:state', state);
+        return state;
       },
     ],
     [

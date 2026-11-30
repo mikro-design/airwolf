@@ -5,6 +5,7 @@ import { PlutoSettings } from './components/PlutoSettings';
 import { buildRevision } from './lib/build';
 import GpsStatus from './components/GpsStatus';
 import Forensics from './components/Forensics';
+import { agentProtocols, maskChange, receiverChange, recordSeconds } from './lib/agent-control';
 import type { SurveyTarget } from './lib/forensics';
 import { gpsMetadata } from './lib/gps';
 import { nrPacketMetadata } from './lib/nr';
@@ -84,6 +85,7 @@ import type {
   RadioStatus,
   RadioDeviceInfo,
   SpectrumData,
+  TeeControlRequest,
 } from './lib/types';
 import {
   FRAME_HISTORY_OPTIONS,
@@ -838,6 +840,118 @@ export default function App() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+  // Agent radio control (opt-in in the Data tee panel): each request is
+  // applied like the person's own clicks, and said in the notice bar.
+  const pendingTune = useRef<number | null>(null);
+  useEffect(() => {
+    const f = pendingTune.current;
+    if (f === null) return;
+    pendingTune.current = null;
+    tune(f);
+  }, [profile]);
+  const agentControl = useRef<(request: TeeControlRequest) => Promise<unknown>>(async () => null);
+  agentControl.current = async ({ action, args }) => {
+    const settings = () => ({
+      mode,
+      backend,
+      protocol: profile.id,
+      frequencyMHz: frequency,
+      sampleRateMsps: sampleRate,
+      ...(backend === 'hackrf' ? { lnaDb: lna, vgaDb: vga, amp } : {}),
+      receiver: radioStatus,
+      running: liveActive,
+      recording: iqBusy,
+      scanning: surveyOwner.current,
+      radioSelected: !needsDeviceSelection,
+      mask: armedMask ? { ...armedMask, points: armedMask.points.length } : null,
+      maskTakes: iqState.maskTakes ?? 0,
+      protocols: agentProtocols(),
+    });
+    if (action === 'state') return settings();
+    if (!window.radio) throw new Error('Live reception is available in the desktop app');
+    if (iqBusy) throw new Error('An IQ take is recording in Airwolf; wait until it ends');
+    if (surveyOwner.current)
+      throw new Error(
+        'A Discovery or Forensics scan is running in Airwolf; wait or ask the person',
+      );
+    const say = (text: string) => setNotice(`An agent ${text} (Data tee → agent control).`);
+    if (action === 'set_receiver') {
+      const change = receiverChange(args, backend);
+      if (change.protocol && change.protocol !== profile.id) {
+        const p = profiles.find((x) => x.id === change.protocol)!;
+        await chooseProfile(p);
+        if (change.frequency !== undefined) pendingTune.current = change.frequency;
+      } else if (change.frequency !== undefined) tune(change.frequency);
+      if (change.sampleRate !== undefined) {
+        setSampleRate(change.sampleRate);
+        setData(null);
+      }
+      if (change.lna !== undefined) setLna(change.lna);
+      if (change.vga !== undefined) setVga(change.vga);
+      if (change.amp !== undefined) setAmp(change.amp);
+      say(
+        `set ${[
+          change.protocol && `protocol ${change.protocol}`,
+          change.frequency !== undefined && `${change.frequency} MHz`,
+          change.sampleRate !== undefined && `${change.sampleRate} MS/s`,
+          change.lna !== undefined && `LNA ${change.lna} dB`,
+          change.vga !== undefined && `VGA ${change.vga} dB`,
+          change.amp !== undefined && `RF amp ${change.amp ? 'on' : 'off'}`,
+        ]
+          .filter(Boolean)
+          .join(', ')}`,
+      );
+      return {
+        applied: change,
+        note: liveActive
+          ? 'The running receiver restarts with these settings within a second.'
+          : 'Not receiving: call start_receiver.',
+      };
+    }
+    if (action === 'start_receiver') {
+      if (liveActive) return { running: true, note: 'Already receiving' };
+      if (needsDeviceSelection)
+        throw new Error('No radio is selected in Airwolf; ask the person to choose one');
+      if (mode !== 'live') await chooseMode('live');
+      receiverWanted.current = true;
+      setData(null);
+      say(`started the receiver: ${profile.short}, ${frequency} MHz`);
+      await startReceiver(iqConfig);
+      return { running: true };
+    }
+    if (action === 'stop_receiver') {
+      receiverWanted.current = false;
+      await window.radio.stop();
+      say('stopped the receiver');
+      return { running: false };
+    }
+    if (action === 'record_iq') {
+      const seconds = recordSeconds(args);
+      if (needsDeviceSelection)
+        throw new Error('No radio is selected in Airwolf; ask the person to choose one');
+      say(`is recording ${seconds} s of IQ`);
+      await recordIqRef.current(seconds);
+      return { recording: true, seconds, note: 'The take appears in iq_takes when it ends.' };
+    }
+    if (action === 'set_mask') {
+      const next = maskChange(args, frequency, sampleRate);
+      setMask(next);
+      say(next ? `armed a mask trigger at ${next.points[0][1]} dBFS` : 'disarmed the mask trigger');
+      return next
+        ? {
+            armed: !maskUnavailable,
+            ...(maskUnavailable ? { note: maskUnavailable } : {}),
+            lowHz: next.points[0][0],
+            highHz: next.points[1][0],
+            levelDbfs: next.points[0][1],
+            preMs: next.preMs,
+            postMs: next.postMs,
+          }
+        : { armed: false };
+    }
+    throw new Error(`Unknown control action ${action}`);
+  };
+  useEffect(() => window.tee?.onControl?.((request) => agentControl.current(request)), []);
   useEffect(() => {
     if (!catalog && !hexModal && !help && !teeOpen) return;
     const regions = document.querySelectorAll<HTMLElement>('.sidebar, .workspace, .statusbar');

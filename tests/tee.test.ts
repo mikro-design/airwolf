@@ -9,6 +9,7 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { createTee, SOFT } = require('../electron/tee.cjs');
 const { createServer, addressPattern, peaks } = require('../electron/mcp.cjs');
+const { createControl } = require('../electron/tee-control.cjs');
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -282,6 +283,12 @@ test('MCP: tools read packets, spectrum, sweeps and findings from the tee', asyn
     'findings',
     'iq_takes',
     'export_iq',
+    'receiver_settings',
+    'set_receiver',
+    'start_receiver',
+    'stop_receiver',
+    'record_iq',
+    'set_mask',
   ]);
   expect((await rpc('nope')).error.code).toBe(-32601);
 
@@ -422,6 +429,7 @@ test('MCP help: tells an agent what to do next, explains every tool, and is a re
     'spectrum',
     'discovery',
     'iq',
+    'control',
     'troubleshooting',
   ]);
 
@@ -555,4 +563,65 @@ test('teed packets carry the same checksum verdict Discovery computes', async ()
   const original = { protocol: 'zigbee', bytes: z };
   expect(withIntegrity(original)).toEqual({ ...original, integrity: 'valid' });
   expect(original).not.toHaveProperty('integrity');
+});
+
+test('MCP control: refused until the person allows it, then reaches the window', async () => {
+  // The real gate in front of a stand-in window that records what it was asked.
+  const asked: any[] = [];
+  const settings = { protocol: 'zigbee', frequencyMHz: 2425, running: false };
+  const control = createControl({
+    ready: () => true,
+    send: (m: any) => {
+      asked.push([m.action, m.args]);
+      queueMicrotask(() =>
+        control.settle(
+          m.id,
+          m.action === 'state'
+            ? { result: { ...settings } }
+            : m.action === 'start_receiver'
+              ? { error: 'No radio is selected in Airwolf; ask the person to choose one' }
+              : { result: { applied: m.args } },
+        ),
+      );
+    },
+  });
+  const { socketPath } = await startTee({
+    requests: { control: (m: any) => control.request(m) },
+  });
+  const { server, rpc, tool } = await mcpWith(socketPath);
+  await rpc('initialize', { protocolVersion: '2025-06-18' });
+  const end = Date.now() + 3000;
+  while (!server.state.connected && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+
+  expect((await tool('receiver_settings')).structuredContent).toEqual({
+    ...settings,
+    controlAllowed: false,
+  });
+  expect((await tool('help')).structuredContent.next.join(' ')).toMatch(/Radio control is off/);
+  const off = await tool('set_receiver', { protocol: 'ble' });
+  expect(off.isError).toBe(true);
+  expect(off.content[0].text).toMatch(/Allow agents to control the radio/);
+  expect(asked.filter(([a]) => a !== 'state')).toEqual([]);
+
+  control.setAllowed(true);
+  expect((await tool('help')).structuredContent.next.join(' ')).toMatch(/Radio control is allowed/);
+  expect(
+    (await tool('set_receiver', { protocol: 'ble', frequency_mhz: 2426 })).structuredContent,
+  ).toEqual({ applied: { protocol: 'ble', frequency_mhz: 2426 } });
+  const start = await tool('start_receiver');
+  expect(start.isError).toBe(true);
+  expect(start.content[0].text).toMatch(/No radio is selected/);
+  await tool('set_mask', { level_dbfs: -40 });
+  await tool('record_iq', { seconds: 2 });
+  await tool('stop_receiver');
+  expect(asked.filter(([a]) => a !== 'state')).toEqual([
+    ['set_receiver', { protocol: 'ble', frequency_mhz: 2426 }],
+    ['start_receiver', {}],
+    ['set_mask', { level_dbfs: -40 }],
+    ['record_iq', { seconds: 2 }],
+    ['stop_receiver', {}],
+  ]);
+  const guide = (await tool('help', { topic: 'control' })).structuredContent.text;
+  for (const name of ['set_receiver', 'start_receiver', 'record_iq', 'set_mask', 'controlAllowed'])
+    expect(guide).toContain(name);
 });
