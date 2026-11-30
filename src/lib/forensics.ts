@@ -127,7 +127,14 @@ export function surveyIntegrity(packet: NativePacket): 'valid' | 'invalid' | 'un
     const received = (b.at(-4)! | (b.at(-3)! << 8) | (b.at(-2)! << 16) | (b.at(-1)! << 24)) >>> 0;
     return received === wifiCrc32(b.slice(0, -4)) ? 'valid' : 'invalid';
   }
-  if ((packet.protocol === 'zigbee' || packet.protocol === '15p4') && b.length >= 2)
+  if (packet.protocol === 'uwb' && packet.uwb?.fcsBits === 32 && b.length >= 4) {
+    const received = (b.at(-4)! | (b.at(-3)! << 8) | (b.at(-2)! << 16) | (b.at(-1)! << 24)) >>> 0;
+    return received === wifiCrc32(b.slice(0, -4)) ? 'valid' : 'invalid';
+  }
+  if (
+    (packet.protocol === 'zigbee' || packet.protocol === '15p4' || packet.protocol === 'uwb') &&
+    b.length >= 2
+  )
     return crc16(b.slice(0, -2)) === (b.at(-2)! | (b.at(-1)! << 8)) ? 'valid' : 'invalid';
   if (packet.protocol === 'ble' && b.length >= 9) {
     if (packet.channel < 37 && packet.crcInit === undefined) return 'unchecked';

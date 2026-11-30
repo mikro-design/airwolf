@@ -3,6 +3,7 @@
 // decoders are the Pluto worker's, so settings mirror its checks.
 const path = require('node:path');
 const { existsSync } = require('node:fs');
+const uwb = require('./uwb.cjs');
 function executable() {
   if (process.env.AIRWOLF_FSW_PATH) return process.env.AIRWOLF_FSW_PATH;
   const binary = process.platform === 'win32' ? 'airwolf-fsw.exe' : 'airwolf-fsw';
@@ -38,7 +39,20 @@ function validate(config) {
   host(s.host);
   if (!Number.isFinite(s.referenceLevel) || s.referenceLevel < -130 || s.referenceLevel > 30)
     throw new Error('FSW reference level must be −130 to +30 dBm');
-  if (!captureMs.includes(s.captureMs)) throw new Error('Invalid FSW capture length');
+  if (!(config.decoder === 'uwb' ? uwb.CAPTURE_MS : captureMs).includes(s.captureMs))
+    throw new Error(
+      config.decoder === 'uwb'
+        ? 'UWB captures are 0.25, 1 or 5 ms'
+        : 'FSW captures are 20, 50, 200 or 1000 ms',
+    );
+  // UWB frames are rare and short: captures start on the FSW's IF power
+  // trigger, with a little signal before it kept. Other decoders capture
+  // continuously.
+  if (config.decoder === 'uwb') {
+    if (!Number.isFinite(s.triggerLevel) || s.triggerLevel < -55 || s.triggerLevel > 30)
+      throw new Error('FSW trigger level must be −55 to +30 dBm');
+  } else if (s.triggerLevel !== undefined)
+    throw new Error('The FSW trigger level applies to UWB captures');
   if (config.iio !== undefined || config.serial !== undefined)
     throw new Error('Select the FSW by its host, not a Pluto URI or HackRF serial');
   if (config.sweep !== undefined)
@@ -59,6 +73,9 @@ function arguments_(config) {
     String(config.fsw.referenceLevel),
     '--capture-samples',
     String(Math.round((config.fsw.captureMs / 1000) * config.sampleRate * 1e6)),
+    ...(config.fsw.triggerLevel !== undefined
+      ? ['--trigger-level', String(config.fsw.triggerLevel)]
+      : []),
   ];
 }
 function info(execFile, request) {

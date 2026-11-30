@@ -19,7 +19,8 @@ export function dissectionRequest(
   target: Frame,
   retainedEvidence?: Frame,
 ): Parameters<DissectorBridge['decode']>[0] {
-  const isWpan = (frame: Frame) => frame.protocol === 'zigbee' || frame.protocol === '15p4';
+  const isWpan = (frame: Frame) =>
+    frame.protocol === 'zigbee' || frame.protocol === '15p4' || frame.protocol === 'uwb';
   const session = (frame: Frame) => frame.iqRef?.split(':')[0];
   const available =
     retainedEvidence &&
@@ -28,6 +29,10 @@ export function dissectionRequest(
       : frames;
   if (!nativeDissection(target.protocol))
     throw new Error('This protocol has no native dissector; its fields are decoded here.');
+  if (target.uwb?.fcsBits === 32)
+    throw new Error(
+      'The native inspector reads 802.15.4 frames with a 2-octet FCS; this frame’s 4-octet FCS is checked and its MAC header decoded here.',
+    );
   // An explicit LoRa header may announce an empty payload; its header and CRC remain.
   if (!target.bytes.length && target.protocol !== 'lora')
     throw new Error('This frame has no bytes to decode.');
@@ -36,6 +41,7 @@ export function dissectionRequest(
       // An empty record (valid in PCAP) gives no context and the worker rejects
       // it; an empty LoRa target is still inspected for its header and CRC.
       (frame.bytes.length > 0 || frame === target) &&
+      frame.uwb?.fcsBits !== 32 &&
       (frame.protocol === target.protocol || (isWpan(frame) && isWpan(target))) &&
       frame.hasFcs === target.hasFcs &&
       frame.origin === target.origin &&
@@ -72,7 +78,8 @@ export function dissectionRequest(
         lteChannel,
         lora,
       }) => ({
-        protocol,
+        // An HRP UWB PSDU is an 802.15.4 MAC frame.
+        protocol: protocol === 'uwb' ? ('15p4' as const) : protocol,
         hasFcs,
         bytes: wire(bytes),
         time,

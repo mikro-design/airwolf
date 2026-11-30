@@ -9,6 +9,7 @@
 #include "custom_gfsk.hpp"
 #include "esb.hpp"
 #include "dsrc.hpp"
+#include "uwb_hrp.hpp"
 #include <memory>
 #include <array>
 #include <functional>
@@ -67,6 +68,7 @@ struct Packet {
   unsigned gps_prn=0,gps_subframe=0,gps_tow=0;
   double gps_cn0=0,gps_doppler=0;
   std::uint64_t gps_nav_first_sample=0,gps_nav_end_sample=0;
+  uwb::Frame uwb{};  // protocol "uwb": PHY details (psdu is moved to bytes)
 };
 inline std::uint16_t wpan_crc(const std::uint8_t* bytes,std::size_t size) {
   std::uint16_t crc=0;

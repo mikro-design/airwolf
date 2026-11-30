@@ -3,8 +3,9 @@ import { loraSummary } from './lora-capture';
 import { lteSummary } from './lte';
 import { nrSummary } from './nr';
 import { dissectWpan } from './wpan';
-import { wifiSummary } from './wifi';
-import type { Field, Frame, Protocol } from './types';
+import { wifiCrc32, wifiSummary } from './wifi';
+import { uwbFrequency } from './uwb';
+import type { Field, Frame, Protocol, UwbInfo } from './types';
 import { textRuns, utf8Text } from './text';
 import { dissectEnOcean } from './enocean';
 import { dissectEnOcean2 } from './enocean2';
@@ -28,6 +29,7 @@ export const integrityLabel = (
 export const protocolHeading: Record<Protocol, string> = {
   zigbee: 'IEEE 802.15.4 · MAC frame',
   '15p4': 'IEEE 802.15.4 · MAC frame',
+  uwb: 'IEEE 802.15.4 HRP UWB · MAC frame',
   ble: 'Bluetooth LE · Link layer',
   enocean: 'EnOcean · ERP1 radio subtelegram',
   enocean2: 'EnOcean · ERP2 radio frame',
@@ -88,6 +90,7 @@ interface Meta {
   dsrcSubcarrierHz?: number;
   customFormat?: CustomSettings;
   customSyncErrors?: number;
+  uwb?: UwbInfo;
 }
 /** Flag a frame the native receiver published only because malformed-frame
  * reception was enabled: its checksum holds, its header breaks a format rule. */
@@ -123,6 +126,7 @@ export function decode(bytes: number[], protocol: Protocol, meta: Meta): Frame {
       ? { bleRole: meta.bleRole, bleAuxType: meta.bleAuxType, periodicEvent: meta.periodicEvent }
       : {}),
     ...(protocol === 'lte' ? { lteChannel: meta.lteChannel } : {}),
+    ...(protocol === 'uwb' && meta.uwb ? { uwb: meta.uwb } : {}),
   };
   if (protocol === 'gps') return gpsSummary(frame);
   if (protocol === 'lora') return loraSummary(frame, meta.lora);
@@ -153,6 +157,14 @@ export function decode(bytes: number[], protocol: Protocol, meta: Meta): Frame {
       calculated: raw(bleCrc(bytes.slice(4, -3), crcInit)),
       algorithm: `CRC-24/BLE · ${periodic ? 'periodic advertising' : advertising ? 'advertising' : 'connection'} init 0x${hex(crcInit!, 6)}${!advertising && !periodic && meta.bleDiscovered ? ' (inferred: recovered from this connection’s traffic, no CONNECT_IND seen)' : ''}`,
     };
+  } else if (protocol === 'uwb' && frame.uwb?.fcsBits === 32 && bytes.length >= 5) {
+    const received =
+      (bytes.at(-4)! | (bytes.at(-3)! << 8) | (bytes.at(-2)! << 16) | (bytes.at(-1)! << 24)) >>> 0;
+    frame.checksum = {
+      received: `0x${hex(received, 8)}`,
+      calculated: `0x${hex(wifiCrc32(bytes.slice(0, -4)), 8)}`,
+      algorithm: 'CRC-32 · IEEE 802.15.4 4-octet FCS',
+    };
   } else if (protocol !== 'ble' && frame.hasFcs && bytes.length >= 3) {
     frame.checksum = {
       received: `0x${hex(bytes.at(-2)! | (bytes.at(-1)! << 8), 4)}`,
@@ -164,7 +176,11 @@ export function decode(bytes: number[], protocol: Protocol, meta: Meta): Frame {
     frame.integrity = frame.checksum.received === frame.checksum.calculated ? 'valid' : 'invalid';
   if (frame.channel !== null)
     frame.frequency =
-      protocol === 'ble' ? bleFrequency(frame.channel) : 2405 + (frame.channel - 11) * 5;
+      protocol === 'ble'
+        ? bleFrequency(frame.channel)
+        : protocol === 'uwb'
+          ? uwbFrequency(frame.channel)
+          : 2405 + (frame.channel - 11) * 5;
   const field = (
     id: string,
     name: string,
@@ -547,7 +563,7 @@ export function decode(bytes: number[], protocol: Protocol, meta: Meta): Frame {
     frame.summary = (error as Error).message;
   }
   if (frame.checksum) {
-    const size = protocol === 'ble' ? 3 : 2;
+    const size = protocol === 'ble' ? 3 : frame.uwb?.fcsBits === 32 ? 4 : 2;
     field(
       protocol === 'ble' ? 'crc' : 'fcs',
       protocol === 'ble' ? 'CRC' : 'Frame check sequence',

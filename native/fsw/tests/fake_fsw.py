@@ -27,12 +27,15 @@ class Fake:
     def __init__(self, idn="Rohde&Schwarz,FSW-43,1331.5003K43/102323,6.20SP1", refuse=None, slow_fetch=False, volts=None):
         # volts: interleaved I,Q floats served in every capture instead of the tone.
         self.idn, self.refuse, self.slow_fetch, self.volts = idn, refuse, slow_fetch, volts
-        self.log, self.connections = [], 0
+        self.log, self.connections, self.logs = [], 0, []
         self.channels = [("IQ", "IQ Analyzer"), ("SANALYZER", "Spectrum"), ("UWB", "UWB")]
         self.active = "Spectrum"
         self.errors = []
         self.settings = {"FREQ:CENT": 1e9, "TRAC:IQ:SRAT": 32e6, "DISP:TRAC:Y:SCAL:RLEV": 0.0, "TRAC:IQ:RLEN": 1001}
         self.captured = None
+        self.opc_armed, self.aborts, self.trigger, self.armed_at = False, 0, {}, 0.0
+        # never_trigger: an IF power trigger that never fires (no signal).
+        self.never_trigger = False
         self.server = socket.socket()
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.server.bind(("127.0.0.1", 0))
@@ -47,7 +50,11 @@ class Fake:
             except OSError:
                 return
             self.connections += 1
-            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+            self.logs.append([])
+            threading.Thread(target=self.serve, args=(conn, self.logs[-1]), daemon=True).start()
+
+    def triggered(self):
+        return self.trigger.get("TRIG:SOUR") == "IMM" or not self.never_trigger
 
     def samples(self):
         n = int(self.settings["TRAC:IQ:RLEN"])
@@ -62,11 +69,12 @@ class Fake:
             values += (amplitude * math.cos(phase), amplitude * math.sin(phase))
         return struct.pack("<%df" % len(values), *values)
 
-    def serve(self, conn):
+    def serve(self, conn, log):
         f = conn.makefile("rwb")
         try:
             for raw in f:
                 for command in raw.decode().strip().split(";"):
+                    log.append(command.strip())
                     self.handle(command.strip(), f)
                 f.flush()
         except (OSError, ValueError):
@@ -83,6 +91,19 @@ class Fake:
             reply("B24,B500,K149")
         elif c == "*OPC?":
             reply("1")
+        elif c == "*OPC":
+            self.opc_armed = True
+        elif c == "*ESR?":
+            done = self.opc_armed and self.triggered()
+            if done:
+                self.opc_armed = False
+            reply("1" if done else "0")
+        elif c == "ABOR":
+            self.opc_armed = False
+            self.aborts += 1
+        elif c.startswith("TRIG:"):
+            key, value = c.split(" ", 1)
+            self.trigger[key] = value
         elif c == "INST?":
             reply({"SANALYZER": "SAN", "IQ": "IQ", "UWB": "UWB"}[next(t for t, n in self.channels if n == self.active)])
         elif c == "INST:LIST?":
@@ -105,7 +126,9 @@ class Fake:
             else:
                 self.settings[key] = float(value)
         elif c == "INIT":
-            time.sleep(self.settings["TRAC:IQ:RLEN"] / self.settings["TRAC:IQ:SRAT"])
+            self.armed_at = time.time()
+            if self.trigger.get("TRIG:SOUR") == "IMM":
+                time.sleep(self.settings["TRAC:IQ:RLEN"] / self.settings["TRAC:IQ:SRAT"])
             if self.captured is None or len(self.captured) != 8 * int(self.settings["TRAC:IQ:RLEN"]):
                 self.captured = self.samples()
         elif c.startswith("TRAC:IQ:DATA:MEM? "):
@@ -139,10 +162,12 @@ def wait_for(predicate, seconds=10):
 
 
 def left_as_found(fake, label):
-    wait_for(lambda: fake.log and fake.log[-1] == "*OPC?" and "@LOC" in fake.log)
+    # The clean-up is the last connection's work (a stopped connection's
+    # last commands may still be logged in between).
+    wait_for(lambda: fake.logs and fake.logs[-1][-2:] == ["@LOC", "*OPC?"])
     check(fake.active == "Spectrum", f"{label}: the analyzer's own channel is selected again")
     check(all(n != "Airwolf" for _, n in fake.channels), f"{label}: the receiver's channel is deleted")
-    check("@LOC" in fake.log[-3:], f"{label}: the front panel is returned to local control")
+    check(fake.logs and fake.logs[-1][-2:] == ["@LOC", "*OPC?"], f"{label}: the front panel is returned to local control")
 
 
 # 1. Probe: identity only, no channel created, back to local.
@@ -226,6 +251,23 @@ check(len(events) >= 12 and all(e["sourceGapSamples"] < e["samples"] for e in ev
 check(events and events[-1]["sourceGapSamples"] > events[-1]["samples"] / 2, "short captures: most of the timeline is gaps")
 left_as_found(fake, "short captures")
 
+# 4c. An IF power trigger that never fires: the analyzer stays responsive
+# (completion is polled, never awaited), and a stop aborts the capture.
+fake = Fake()
+fake.never_trigger = True
+child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", *live_args, "--trigger-level", "-45"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+wait_for(lambda: fake.log.count("*ESR?") > 20)
+check(fake.trigger.get("TRIG:SOUR") == "IFP" and fake.trigger.get("TRIG:LEV:IFP") == "-45", "the IF power trigger is set")
+check(float(fake.trigger.get("TRIG:HOLD", "0")) < 0, "the capture starts before its trigger")
+started = time.time()
+child.stdin.write("stop\n")
+child.stdin.flush()
+child.wait(timeout=30)
+check(child.returncode == 0 and time.time() - started < 5, "a stop while waiting for a trigger ends at once")
+check(fake.aborts >= 1, "the waiting capture is aborted")
+left_as_found(fake, "untriggered")
+
 # 5. Stopped in the middle of an IQ transfer: restored over a new connection.
 slow = Fake(slow_fetch=True)
 child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{slow.port}", *live_args], stdin=subprocess.PIPE,
@@ -265,10 +307,10 @@ def volts(codes):
     return out
 
 
-def decode(protocol, frequency, wave, wanted):
+def decode(protocol, frequency, wave, wanted, rate=20000000, extra=()):
     fake = Fake(volts=volts(wave))
-    args = ["--live", "--frequency", str(frequency), "--sample-rate", "20000000", "--reference-level", str(REFERENCE_DBM),
-            "--capture-samples", "262144", "--decoder", protocol, "--stop-on-stdin-eof"]
+    args = ["--live", "--frequency", str(frequency), "--sample-rate", str(rate), "--reference-level", str(REFERENCE_DBM),
+            "--capture-samples", "262144", "--decoder", protocol, "--stop-on-stdin-eof", *extra]
     child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", *args], stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     packets = []
@@ -285,6 +327,10 @@ def decode(protocol, frequency, wave, wanted):
     child.wait(timeout=30)
     check(len(packets) >= 3, f"{protocol}: a frame in each of three captures ({len(packets)} decoded) {child.stderr.read()}")
     check(all(bytes(p["bytes"]) == wanted for p in packets), f"{protocol}: frames decode byte for byte")
+    if protocol == "uwb":
+        check(all(p["sampleRateHz"] == 998400000 and p["channel"] == 5 and p["uwb"]["code"] == 9 and p["uwb"]["rateKbps"] == 6810
+                  and p["integrity"] == "valid" for p in packets), f"uwb: PHY details reported ({packets[:1]})")
+        check(fake.trigger.get("TRIG:SOUR") == "IFP", "uwb: captures start on the IF power trigger")
     # Each capture holds the frame once, at its start: the frames sit a
     # capture plus its gap apart on the timeline, never closer.
     starts = [p["firstSample"] for p in packets]
@@ -292,7 +338,14 @@ def decode(protocol, frequency, wave, wanted):
     left_as_found(fake, protocol)
 
 
+# 802.15.4 HRP UWB at 998.4 MS/s on channel 5, IF-power triggered.
+import uwb  # noqa: E402
+
 frame = gen.wpan_frame(bytes.fromhex("61880134127856bc9a0102030405"))
+chips, _ = uwb.frame_chips(9, frame)
+decode("uwb", 6489600000, 3000 * uwb.waveform(chips, snr_db=15, rng=np.random.default_rng(7)), frame, rate=998400000,
+       extra=("--trigger-level", "-40"))
+
 decode("15p4", 2405000000, narrow(gen.oqpsk(frame, 20000000, 900.37)), frame)
 fixture = ROOT / "native/tests/fixtures/libcrafter-dsss/dsss-110-short-channel_echo-64.cs8"
 raw = np.fromfile(fixture, dtype=np.int8).astype(float) * 16

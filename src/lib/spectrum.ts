@@ -33,6 +33,13 @@ export function spectrumChannelGuide(profile: string, frequency: number, phy: Bl
       // These are nominal frequency excursions, not an occupied-bandwidth mask.
       deviationKHz: phy === '2m' ? 500 : 250,
     };
+  if (profile === 'uwb')
+    return {
+      label: `UWB CH ${preset.channel} · HRP`,
+      // Narrowband HRP channels are 499.2 MHz wide, centres 499.2 MHz apart.
+      spacingMHz: 499.2,
+      deviationKHz: null,
+    };
   if (profile === 'zigbee' || profile === '15p4')
     return {
       label: `${profile === 'zigbee' ? 'Zigbee' : '802.15.4'} CH ${preset.channel} · O-QPSK`,

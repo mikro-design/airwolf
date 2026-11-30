@@ -20,7 +20,8 @@ function oqpskChannel(f: Frame): number | null {
 
 export function writeWpanTap(f: Frame): Uint8Array<ArrayBuffer> {
   const tlvs: { type: number; value: Uint8Array }[] = [
-    { type: FCS_TYPE, value: new Uint8Array([f.hasFcs ? 1 : 0]) },
+    // FCS type 1: 16-bit CRC, 2: 32-bit CRC (HRP UWB frames may carry either).
+    { type: FCS_TYPE, value: new Uint8Array([f.hasFcs ? (f.uwb?.fcsBits === 32 ? 2 : 1) : 0]) },
   ];
   // Demo frames carry invented radio context; only their FCS flag is real.
   const measured = f.origin !== 'demo';
@@ -29,8 +30,14 @@ export function writeWpanTap(f: Frame): Uint8Array<ArrayBuffer> {
     new DataView(value.buffer).setFloat32(0, f.rssi, true);
     tlvs.push({ type: RSS, value });
   }
-  const channel = measured ? oqpskChannel(f) : null;
-  if (channel !== null) tlvs.push({ type: CHANNEL, value: new Uint8Array([channel, 0, 0]) });
+  // HRP UWB channels are on channel page 4.
+  if (f.protocol === 'uwb') {
+    if (measured && Number.isInteger(f.channel))
+      tlvs.push({ type: CHANNEL, value: new Uint8Array([f.channel!, 0, 4]) });
+  } else {
+    const channel = measured ? oqpskChannel(f) : null;
+    if (channel !== null) tlvs.push({ type: CHANNEL, value: new Uint8Array([channel, 0, 0]) });
+  }
   const length = 4 + tlvs.reduce((n, t) => n + 4 + ((t.value.length + 3) & ~3), 0);
   const record = new Uint8Array(length + f.bytes.length),
     view = new DataView(record.buffer);

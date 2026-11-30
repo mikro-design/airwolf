@@ -100,3 +100,54 @@ test('the FSW is chosen by address, connected, and started with its own settings
   );
   await expect(page.getByText(/captures cover 30% of air time/)).toBeVisible();
 });
+
+test('UWB is offered with the FSW and starts with a trigger level and short captures', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const state = { config: null as any, status: (_: any) => {} };
+    (window as any).fswTest = state;
+    window.radio = {
+      info: async (request) =>
+        request?.backend === 'fsw'
+          ? {
+              available: true,
+              details: 'R&S FSW-43 · serial 102323 · firmware 6.20SP1 · options B2001,K149',
+              fsw: { host: '10.1.1.207', serial: '102323', frequencyRange: '2 Hz – 43.5 GHz' },
+            }
+          : { available: false, details: 'No HackRF' },
+      start: async (config) => {
+        state.config = config;
+        state.status({ state: 'streaming', message: 'Live' });
+      },
+      stop: async () => state.status({ state: 'idle', message: 'Stopped' }),
+      onPackets: () => () => {},
+      onSpectrum: () => () => {},
+      onStatus: (fn) => {
+        state.status = fn;
+        return () => {};
+      },
+    };
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'UWB', exact: true })).toHaveCount(0);
+  await page.getByLabel('Input source').selectOption('fsw');
+  await page.getByLabel('FSW address').fill('10.1.1.207');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'FSW-43' })).toBeVisible();
+  await page.getByRole('button', { name: 'UWB', exact: true }).click();
+  await expect(page.getByLabel('Sample rate', { exact: true })).toHaveValue('998.4');
+  await page.getByLabel('Decode channel', { exact: true }).selectOption('9');
+  await page.getByLabel('FSW trigger level').fill('-45');
+  await page.getByLabel('FSW capture length').selectOption('0.25');
+  await page.getByRole('button', { name: 'Start receiver', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).fswTest.config))
+    .toMatchObject({
+      backend: 'fsw',
+      frequency: 7987.2,
+      sampleRate: 998.4,
+      decoder: 'uwb',
+      fsw: { host: '10.1.1.207', captureMs: 0.25, triggerLevel: -45 },
+    });
+});

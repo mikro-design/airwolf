@@ -1,5 +1,6 @@
 import type { Protocol } from './types';
 import { wifiChannels } from './wideband';
+import { UWB_CHANNELS } from './uwb';
 export function blePhyLabel(phy: string) {
   return (
     (
@@ -122,6 +123,15 @@ export function receiverPresets(profile: string): ReceiverPreset[] {
       channel,
       decoder: 'esb',
       phy: 'GFSK · Enhanced ShockBurst',
+    }));
+  if (profile === 'uwb')
+    return UWB_CHANNELS.map(({ channel, frequency }) => ({
+      value: String(channel),
+      label: `CH ${channel} · ${frequency} MHz`,
+      frequency,
+      channel,
+      decoder: 'uwb' as const,
+      phy: 'HRP BPRF / 15.6 MHz PRF · 998.4 MS/s',
     }));
   if (profile === 'zigbee' || profile === '15p4')
     return Array.from({ length: 16 }, (_, i) => ({

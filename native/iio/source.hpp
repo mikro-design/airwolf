@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -24,6 +25,9 @@ struct Config {
   // and samples per capture (0 = the source's default).
   double reference_level_dbm=-20;
   std::uint64_t capture_samples=0;
+  // Burst sources: start each capture when the IF power crosses this level
+  // (dBm); NaN captures at once (free run).
+  double trigger_level_dbm=std::numeric_limits<double>::quiet_NaN();
 };
 // The AD9361 RX synthesizer is fractional-N: with a 40 MHz reference its LO
 // steps by about 4.8 Hz at the VCO (1.2 Hz at 2.4 GHz, 2.4 Hz below 3 GHz

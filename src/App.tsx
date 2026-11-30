@@ -1,4 +1,5 @@
-import { FswSettings } from './components/FswSettings';
+import { FswSettings, type UwbCapture } from './components/FswSettings';
+import { UWB_DEFAULT_TRIGGER_DBM, UWB_SAMPLE_RATE } from './lib/uwb';
 import { PlutoSettings } from './components/PlutoSettings';
 import { buildRevision } from './lib/build';
 import GpsStatus from './components/GpsStatus';
@@ -286,6 +287,10 @@ export default function App() {
     referenceLevel: -30,
     captureMs: 50,
   });
+  const [uwbCapture, setUwbCapture] = useState<UwbCapture>({
+    captureMs: 1,
+    triggerLevel: UWB_DEFAULT_TRIGGER_DBM,
+  });
   const [deviceSerial, setDeviceSerial] = useState('');
   const [bleFollow, setBleFollow] = useState(false);
   const [bleAuxFollow, setBleAuxFollow] = useState(false);
@@ -430,7 +435,8 @@ export default function App() {
               ? (sampleRate === 16 || sampleRate === 20) && frequency >= 400 && frequency <= 6000
                 ? 'nr'
                 : 'none'
-              : (preset?.decoder === 'wifi' && sampleRate !== 20) ||
+              : (preset?.decoder === 'uwb' && sampleRate !== UWB_SAMPLE_RATE) ||
+                  (preset?.decoder === 'wifi' && sampleRate !== 20) ||
                   (preset?.decoder === 'esb' && !esbSettings) ||
                   (preset?.decoder === 'dsrc' &&
                     (sampleRate === 8 || (preset.channel === 0 && sampleRate !== 20)))
@@ -483,7 +489,12 @@ export default function App() {
       serial: backend === 'hackrf' ? deviceSerial || undefined : undefined,
       backend,
       iio: backend === 'pluto' ? iioSettings : undefined,
-      fsw: backend === 'fsw' ? fswSettings : undefined,
+      fsw:
+        backend !== 'fsw'
+          ? undefined
+          : decoder === 'uwb'
+            ? { ...fswSettings, ...uwbCapture }
+            : fswSettings,
     }),
     [
       frequency,
@@ -509,6 +520,7 @@ export default function App() {
       backend,
       iioSettings,
       fswSettings,
+      uwbCapture,
     ],
   );
   desiredTuning.current = {
@@ -685,6 +697,7 @@ export default function App() {
                   lteChannel: packet.lteChannel,
                   lteRnti: packet.lteRnti,
                   lora: packet.lora,
+                  uwb: packet.uwb,
                   ...esbPacketMetadata(packet),
                   ...dsrcPacketMetadata(packet),
                   ...(packet.protocol === 'custom'
@@ -842,8 +855,10 @@ export default function App() {
   }, [catalog, hexModal, help]);
   function tune(value: number) {
     if (iqBusy) return;
-    if (!Number.isFinite(value) || value < 1 || value > 6000) {
-      setNotice('Choose a frequency from 1 to 6000 MHz.');
+    // UWB channels reach 9984 MHz; the FSW receives them.
+    const highest = profile.id === 'uwb' ? 10000 : 6000;
+    if (!Number.isFinite(value) || value < 1 || value > highest) {
+      setNotice(`Choose a frequency from 1 to ${highest} MHz.`);
       setFrequencyInput(frequency.toFixed(3));
       return;
     }
@@ -975,7 +990,13 @@ export default function App() {
     // shorter USB delivery interval (it caught more events than 16 MS/s).
     const following =
       p.id === 'ble' && backend === 'hackrf' && (bleFollow || bleAuxFollow || blePeriodicFollow);
-    setSampleRate(p.id === 'wifi' || p.id === 'dsrc' || p.id === 'nr' || following ? 20 : 8);
+    setSampleRate(
+      p.id === 'uwb'
+        ? UWB_SAMPLE_RATE
+        : p.id === 'wifi' || p.id === 'dsrc' || p.id === 'nr' || following
+          ? 20
+          : 8,
+    );
     if (p.id === 'lte') {
       setLteBand(3);
       setLteUplink(false);
@@ -1239,6 +1260,7 @@ export default function App() {
                 value={fswSettings}
                 onChange={setFswSettings}
                 onDevice={setDevice}
+                {...(profile.id === 'uwb' ? { uwb: uwbCapture, onUwbChange: setUwbCapture } : {})}
               />
             )}
             {mode === 'live' && backend === 'pluto' && (
@@ -1294,21 +1316,24 @@ export default function App() {
             <div className="sidebar-section-title">PROTOCOL</div>
             <div className="profile-buttons">
               {profiles
-                .filter((p) =>
-                  [
-                    'zigbee',
-                    'ble',
-                    '15p4',
-                    'esb',
-                    'dsrc',
-                    'custom',
-                    'enocean',
-                    'wifi',
-                    'lte',
-                    'nr',
-                    'lora',
-                    'gps',
-                  ].includes(p.id),
+                .filter(
+                  (p) =>
+                    [
+                      'zigbee',
+                      'ble',
+                      '15p4',
+                      'esb',
+                      'dsrc',
+                      'custom',
+                      'enocean',
+                      'wifi',
+                      'lte',
+                      'nr',
+                      'lora',
+                      'gps',
+                    ].includes(p.id) ||
+                    // UWB needs the FSW's 998.4 MS/s captures.
+                    (p.id === 'uwb' && (backend === 'fsw' || profile.id === 'uwb')),
                 )
                 .map((p) => (
                   <button
@@ -1347,7 +1372,7 @@ export default function App() {
                   setData(null);
                 }}
               >
-                {[8, 10, 16, 20].map((n) => (
+                {(profile.id === 'uwb' ? [UWB_SAMPLE_RATE] : [8, 10, 16, 20]).map((n) => (
                   <option
                     key={n}
                     value={n}
@@ -1357,7 +1382,7 @@ export default function App() {
                       (profile.id === 'dsrc' && (n === 8 || (channel === 0 && n !== 20)))
                     }
                   >
-                    {n}.0 MS/s
+                    {n.toFixed(1)} MS/s
                   </option>
                 ))}
               </select>
@@ -2231,7 +2256,7 @@ export default function App() {
                   : ` · CH ${tracking?.channel ?? channel}`
                 : ''}{' '}
               <span className="divider-text">|</span> {displayFrequency.toFixed(3)} MHz{' '}
-              <span className="divider-text">|</span> {sampleRate}.0 MS/s
+              <span className="divider-text">|</span> {sampleRate.toFixed(1)} MS/s
             </>
           )}
           <span className="divider-text">|</span> RX ONLY

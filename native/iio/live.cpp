@@ -88,6 +88,7 @@ void packet_json(std::ostream& line,const Packet& p,const LiveOptions& o,double 
   if(p.protocol=="wifi")write_wifi_metadata(line,p);
   if(p.protocol=="esb")write_esb_metadata(line,p);
   if(p.protocol=="dsrc")write_dsrc_metadata(line,p);
+  if(p.protocol=="uwb"){write_uwb_metadata(line,p);line<<",\"integrity\":\"valid\"";} // FCS checked before reporting
   if(p.protocol=="lte"){write_lte_metadata(line,p);line<<",\"integrity\":\"valid\"";}
 #ifdef AIRWOLF_LTE
   if(p.protocol=="nr"){write_nr_metadata(line,p);line<<",\"integrity\":\"valid\"";}
@@ -119,7 +120,7 @@ struct Load {
 int live(const LiveOptions& o){
   std::signal(SIGINT,signal_stop);std::signal(SIGTERM,signal_stop);
   auto source=std::make_unique<Source>(o.radio.uri);
-  const auto lo=receiver_center(o.radio.frequency,o.radio.sample_rate,o.decode.protocol!="none"&&o.decode.protocol!="wifi"&&o.decode.protocol!="lte"&&o.decode.protocol!="nr"&&
+  const auto lo=receiver_center(o.radio.frequency,o.radio.sample_rate,o.decode.protocol!="none"&&o.decode.protocol!="wifi"&&o.decode.protocol!="lte"&&o.decode.protocol!="nr"&&o.decode.protocol!="uwb"&&
     !(o.decode.protocol=="dsrc"&&dsrc_all_channels(o.radio.frequency)));
   auto request=o.radio;request.frequency=lo;const auto actual=source->configure(request);
   if(!same_tuning(request,actual))
@@ -151,7 +152,9 @@ int live(const LiveOptions& o){
   // decoders, spectrum and IQ retention restart at the gap and a recording
   // seals with reason "gap", so samples are never spliced. A host stall (an
   // app starting beside the receiver) no longer ends the capture.
-  const std::size_t queue_blocks=o.decode.protocol=="gps"?128:std::max<std::size_t>(32,std::size_t(std::ceil(.25*actual.sample_rate/65536)));
+  // Wideband FSW captures (UWB at 998.4 MS/s) arrive in blocks of up to
+  // 1 Mi samples between capture gaps; 32 of them (128 MiB) is the cap.
+  const std::size_t queue_blocks=o.decode.protocol=="gps"?128:actual.sample_rate>100000000?32:std::max<std::size_t>(32,std::size_t(std::ceil(.25*actual.sample_rate/65536)));
   // Consumed blocks come back through queue.spare and are refilled in place.
   std::thread input([&]{try{Block block;bool anchored=false;std::uint64_t dropped_gap=0;while(!stop.load()){
     source->read(block);block.gap_before+=dropped_gap;dropped_gap=0;received.store(block.first_sample+block.iq.size()/2);

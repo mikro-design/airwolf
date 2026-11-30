@@ -76,6 +76,7 @@ export function addressExample(protocol: Protocol | string): string {
       return 'C1:A0:FE:ED:BE:EF or access address';
     case 'zigbee':
     case '15p4':
+    case 'uwb':
       return '0x1234 or 00:12:4B:…';
     case 'wifi':
       return 'AA:BB:CC:DD:EE:FF';

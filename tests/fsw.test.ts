@@ -62,7 +62,7 @@ test('FSW settings are checked before a worker starts', () => {
     /reference level/,
   );
   expect(() => validate({ ...config, fsw: { ...config.fsw, captureMs: 30 } })).toThrow(
-    /capture length/,
+    /FSW captures/,
   );
   expect(() => validate({ ...config, fsw: undefined })).toThrow(/host/);
   expect(() => validate({ ...config, backend: 'hackrf' })).toThrow(/FSW backend/);

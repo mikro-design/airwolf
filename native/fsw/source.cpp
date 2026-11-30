@@ -21,6 +21,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -53,6 +54,10 @@ constexpr Socket invalid_socket=-1;
 void close_socket(Socket s){::close(s);}
 #endif
 constexpr const char* channel_name="Airwolf";
+// VXI-11 device clear (ONC RPC over TCP, portmapper on port 111): the one way
+// to free an FSW whose command queue is stuck behind a query that never
+// completes, for instance on a connection that closed while it waited.
+void device_clear(const std::string& host);
 // One SCPI connection: newline-terminated commands, line replies and IEEE
 // 488.2 definite-length binary blocks (#<digits><length><bytes>).
 class Link {
@@ -169,6 +174,7 @@ public:
 #endif
   }
   bool closed()const noexcept{return closed_.load();}
+  Socket handle()const noexcept{return socket_;}
 };
 std::pair<std::string,std::string> endpoint(const std::string& uri){
   if(uri.empty()||uri.size()>255)throw std::runtime_error("Enter the FSW host name or IP address");
@@ -223,11 +229,12 @@ struct Source::State {
     check("an I/Q Analyzer channel");
   }
   void restore()noexcept{
-    try{
+    for(int attempt=0;attempt<2;++attempt)try{
       // A cancelled read leaves the connection mid-transfer: use a new one.
-      if(!link||link->closed()){link.reset();link=std::make_unique<Link>(host,port,5000);}
+      if(attempt||!link||link->closed()){link.reset();link=std::make_unique<Link>(host,port,5000);}
       link->timeout(5000);
       if(channel){
+        link->send("ABOR"); // a capture may still wait for its trigger
         if(!previous.empty())link->send("INST:SEL "+quoted(previous));
         link->send(std::string("INST:DEL ")+quoted(channel_name));
         channel=false;
@@ -235,13 +242,23 @@ struct Source::State {
       link->query("*OPC?");
       link->send("@LOC");
       link->query("*OPC?");
-    }catch(...){}
+      return;
+    }catch(...){
+      // No answer: free the analyzer's command queue, then try once more.
+      if(attempt==0)try{link.reset();device_clear(host);}catch(...){}
+    }
   }
 };
 Source::Source(const std::string& uri):state_(std::make_unique<State>()){
   auto& s=*state_;s.uri=uri;std::tie(s.host,s.port)=endpoint(uri);
   s.link=std::make_unique<Link>(s.host,s.port,5000);
-  s.idn=s.link->query("*IDN?");
+  try{s.idn=s.link->query("*IDN?");}
+  catch(const std::exception&){
+    // Connected but no answer: another client may have left the analyzer
+    // waiting on a query. Clear it and ask once more.
+    s.link.reset();device_clear(s.host);
+    s.link=std::make_unique<Link>(s.host,s.port,5000);s.idn=s.link->query("*IDN?");
+  }
   if(s.idn.rfind("Rohde&Schwarz,FSW",0)!=0){s.restore();throw std::runtime_error("Not an R&S FSW: "+s.idn);}
   s.options=s.link->query("*OPT?");
   while(!s.options.empty()&&s.options.back()==',')s.options.pop_back();
@@ -282,6 +299,14 @@ Config Source::configure(const Config& request){
   c<<"DISP:TRAC:Y:SCAL:RLEV "<<request.reference_level_dbm;link.send(c.str());c.str("");
   c<<"TRAC:IQ:SRAT "<<rate;link.send(c.str());c.str("");
   c<<"TRAC:IQ:RLEN "<<length;link.send(c.str());c.str("");
+  if(std::isnan(request.trigger_level_dbm))link.send("TRIG:SOUR IMM");
+  else{
+    // IF power trigger with 10% of the capture (at most 50 us) before it,
+    // so a frame's first preamble symbols are kept.
+    link.send("TRIG:SOUR IFP");
+    c<<"TRIG:LEV:IFP "<<request.trigger_level_dbm;link.send(c.str());c.str("");
+    c<<"TRIG:HOLD "<<-std::min(50e-6,0.1*double(length)/rate);link.send(c.str());c.str("");
+  }
   link.send("TRAC:IQ:DATA:FORM IQP");
   // REAL,32, not REAL,16: the FSW's 16-bit floats flush values below about
   // 6e-5 V (every binary16 subnormal) to zero, which erases the noise floor
@@ -316,8 +341,23 @@ void Source::read(Block& block){
     if(!s.started){s.started=true;s.origin=now;}
     const auto at=std::uint64_t(std::chrono::duration<double>(now-s.origin).count()*rate);
     s.first=std::max(at,s.next);
-    s.link->timeout(10000+int(2000*s.capture/rate));
-    if(s.link->query("INIT;*OPC?")!="1")throw std::runtime_error("FSW capture did not complete");
+    // Poll for completion instead of waiting on *OPC?: a pending query
+    // blocks the analyzer for every client until it completes, and a
+    // triggered capture may wait indefinitely. Polling keeps it responsive
+    // and lets a stop abort the capture.
+    s.link->timeout(10000);
+    s.link->query("*ESR?"); // clears a completion left from earlier commands
+    s.link->send("INIT;*OPC");
+    for(;;){
+      if(std::stoi(s.link->query("*ESR?"))&1)break;
+      if(s.cancelled.load()){s.link->send("ABOR");throw std::runtime_error("FSW receiver stopped");}
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    if(!std::isnan(s.config.trigger_level_dbm)){
+      // A triggered capture ended just now: place it on the timeline there.
+      const auto end=std::uint64_t(std::chrono::duration<double>(Clock::now()-s.origin).count()*rate);
+      s.first=std::max(end>s.capture?end-s.capture:0,s.next);
+    }
     s.fetched=0;
   }
   const auto count=std::min(fetch_samples,s.capture-s.fetched);
@@ -336,4 +376,55 @@ void Source::read(Block& block){
   s.fetched+=count;s.next=s.first+s.fetched;
 }
 void Source::cancel()noexcept{state_->cancelled.store(true);if(state_->link)state_->link->close();}
+namespace {
+// ONC RPC call over a connected TCP socket (RFC 5531 record marking).
+std::vector<unsigned char> rpc(Socket socket,std::uint32_t program,std::uint32_t version,std::uint32_t procedure,const std::vector<unsigned char>& body){
+  static std::uint32_t next=0x41570000;const auto xid=++next;
+  std::vector<unsigned char> message;
+  auto word=[&](std::uint32_t v){for(int k=3;k>=0;--k)message.push_back(static_cast<unsigned char>(v>>(8*k)));};
+  word(0x80000000U|std::uint32_t(40+body.size()));
+  word(xid);word(0);word(2);word(program);word(version);word(procedure);word(0);word(0);word(0);word(0);
+  message.insert(message.end(),body.begin(),body.end());
+  if(::send(socket,reinterpret_cast<const char*>(message.data()),int(message.size()),0)!=int(message.size()))throw std::runtime_error("VXI-11 send failed");
+  std::vector<unsigned char> reply;
+  for(bool last=false;!last;){
+    unsigned char header[4];int have=0;
+    while(have<4){const auto n=::recv(socket,reinterpret_cast<char*>(header)+have,4-have,0);if(n<=0)throw std::runtime_error("VXI-11 reply lost");have+=int(n);}
+    const std::uint32_t mark=std::uint32_t(header[0])<<24|std::uint32_t(header[1])<<16|std::uint32_t(header[2])<<8|header[3];
+    last=mark&0x80000000U;std::size_t size=mark&0x7fffffffU;if(size>65536)throw std::runtime_error("VXI-11 reply too long");
+    const auto start=reply.size();reply.resize(start+size);std::size_t got=0;
+    while(got<size){const auto n=::recv(socket,reinterpret_cast<char*>(reply.data()+start+got),int(size-got),0);if(n<=0)throw std::runtime_error("VXI-11 reply lost");got+=std::size_t(n);}
+  }
+  auto at=[&](std::size_t offset){if(offset+4>reply.size())throw std::runtime_error("VXI-11 reply too short");
+    return std::uint32_t(reply[offset])<<24|std::uint32_t(reply[offset+1])<<16|std::uint32_t(reply[offset+2])<<8|reply[offset+3];};
+  // xid, REPLY, MSG_ACCEPTED, verifier (flavor, length, body), SUCCESS.
+  if(at(0)!=xid||at(4)!=1||at(8)!=0)throw std::runtime_error("VXI-11 call rejected");
+  const auto verifier=(at(16)+3)/4*4;
+  if(at(20+verifier)!=0)throw std::runtime_error("VXI-11 call failed");
+  return {reply.begin()+std::ptrdiff_t(24+verifier),reply.end()};
+}
+std::vector<unsigned char> words(std::initializer_list<std::uint32_t> values){
+  std::vector<unsigned char> out;for(const auto v:values)for(int k=3;k>=0;--k)out.push_back(static_cast<unsigned char>(v>>(8*k)));return out;
+}
+std::uint32_t first_word(const std::vector<unsigned char>& r){
+  if(r.size()<4)throw std::runtime_error("VXI-11 reply too short");
+  return std::uint32_t(r[0])<<24|std::uint32_t(r[1])<<16|std::uint32_t(r[2])<<8|r[3];
+}
+void device_clear(const std::string& host){
+  constexpr std::uint32_t core=0x0607AF;
+  std::uint32_t port=0;
+  {Link mapper(host,"111",3000);
+    // Portmapper GETPORT for the VXI-11 core channel over TCP.
+    port=first_word(rpc(mapper.handle(),100000,2,3,words({core,1,6,0})));}
+  if(!port||port>65535)throw std::runtime_error("No VXI-11 service");
+  Link channel(host,std::to_string(port),3000);
+  // create_link(client 0, no lock, lock timeout 0, "inst0").
+  auto body=words({0,0,0,5});for(const char c:std::string("inst0"))body.push_back(static_cast<unsigned char>(c));body.resize(body.size()+3,0);
+  const auto link=rpc(channel.handle(),core,1,10,body);
+  if(link.size()<8||first_word(link)!=0)throw std::runtime_error("VXI-11 link refused");
+  const std::uint32_t id=std::uint32_t(link[4])<<24|std::uint32_t(link[5])<<16|std::uint32_t(link[6])<<8|link[7];
+  rpc(channel.handle(),core,1,15,words({id,0,0,5000})); // device_clear
+  rpc(channel.handle(),core,1,23,words({id}));          // destroy_link
+}
+}
 }

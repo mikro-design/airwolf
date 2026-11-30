@@ -497,7 +497,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         centerFrequencyHz: dsrcAllChannels(e.config)
           ? ALL_CHANNELS_HZ
           : p.frequencyHz +
-            (['none', 'wifi', 'lte', 'nr'].includes(p.protocol) ? 0 : p.sampleRateHz / 4),
+            (['none', 'wifi', 'lte', 'nr', 'uwb'].includes(p.protocol) ? 0 : p.sampleRateHz / 4),
         config: e.config,
         epochMs: p.time - ((p.gpsNavFirstSample ?? p.firstSample) * 1000) / p.sampleRateHz,
         synthetic: p.synthetic,
