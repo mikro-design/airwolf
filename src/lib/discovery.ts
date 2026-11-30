@@ -114,6 +114,10 @@ export class Discovery {
     nrSearch = false,
     wifi5Search = false,
   }: DiscoveryOptions): Promise<DiscoveryState> {
+    if (base.backend === 'fsw')
+      throw new Error(
+        'Explore sweeps need a HackRF or Pluto; the FSW receives the channel you tune in Capture',
+      );
     const pluto = base.backend === 'pluto';
     if (pluto && !base.iio) throw new Error('Choose a Pluto receiver first');
     if (!this.radio.onSweep) throw new Error('This receiver cannot sweep');

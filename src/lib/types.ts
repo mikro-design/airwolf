@@ -305,9 +305,10 @@ export interface RadioDeviceInfo {
   available: boolean;
   details: string;
   serials?: string[];
+  fsw?: { host: string; serial: string; frequencyRange: string };
 }
 export interface RadioConfig {
-  backend?: 'hackrf' | 'pluto';
+  backend?: 'hackrf' | 'pluto' | 'fsw';
   iio?: {
     uri: string;
     channel: number;
@@ -316,6 +317,8 @@ export interface RadioConfig {
     bandwidth: number;
     adcBits: number;
   };
+  /** R&S FSW over LAN: 0 dBFS is the reference level; each capture is continuous. */
+  fsw?: { host: string; referenceLevel: number; captureMs: 20 | 50 | 200 | 1000 };
   gpsContext?: { prn: number; dopplerHz: number };
   serial?: string;
   frequency: number;
@@ -383,6 +386,8 @@ export interface SpectrumData {
   queueDroppedSamples: number;
   /** HackRF M0 overruns: samples lost on the device, count and position unknown. */
   deviceShortfalls?: number;
+  /** Burst receivers (the FSW): samples on the timeline between captures, never received. */
+  sourceGapSamples?: number;
   displaySkipped: number;
   packetQueueDrops: number;
   decoder: Protocol | 'none';
@@ -540,7 +545,7 @@ export interface NativePacket extends GpsMetadata {
   connectionEvent?: number;
 }
 export interface RadioBridge {
-  info(request?: { backend: 'pluto'; uri?: string }): Promise<RadioDeviceInfo>;
+  info(request?: { backend: 'pluto' | 'fsw'; uri?: string }): Promise<RadioDeviceInfo>;
   start(config: RadioConfig): Promise<void>;
   stop(): Promise<void>;
   onPackets(fn: (batch: { packets: NativePacket[]; dropped: number }) => void): () => void;

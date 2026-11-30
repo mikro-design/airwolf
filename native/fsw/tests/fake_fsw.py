@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""airwolf-fsw against a fake R&S FSW on a local socket.
+
+The fake answers the SCPI subset the receiver uses, records every command,
+and serves captures holding one tone at a known power. It checks that the
+receiver identifies the analyzer, works in a channel of its own, reads the
+tone at the right level and bin, reports the time between captures as gap
+samples, and on exit (also when stopped mid-transfer) returns the analyzer
+to the channel it was on and to local control.
+"""
+import json
+import math
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+binary = sys.argv[1]
+TONE_OFFSET_HZ = 2e6
+TONE_DBM = -30.0
+
+
+class Fake:
+    def __init__(self, idn="Rohde&Schwarz,FSW-43,1331.5003K43/102323,6.20SP1", refuse=None, slow_fetch=False, volts=None):
+        # volts: interleaved I,Q floats served in every capture instead of the tone.
+        self.idn, self.refuse, self.slow_fetch, self.volts = idn, refuse, slow_fetch, volts
+        self.log, self.connections = [], 0
+        self.channels = [("IQ", "IQ Analyzer"), ("SANALYZER", "Spectrum"), ("UWB", "UWB")]
+        self.active = "Spectrum"
+        self.errors = []
+        self.settings = {"FREQ:CENT": 1e9, "TRAC:IQ:SRAT": 32e6, "DISP:TRAC:Y:SCAL:RLEV": 0.0, "TRAC:IQ:RLEN": 1001}
+        self.captured = None
+        self.server = socket.socket()
+        self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.server.bind(("127.0.0.1", 0))
+        self.server.listen(4)
+        self.port = self.server.getsockname()[1]
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            try:
+                conn, _ = self.server.accept()
+            except OSError:
+                return
+            self.connections += 1
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+
+    def samples(self):
+        n = int(self.settings["TRAC:IQ:RLEN"])
+        if self.volts is not None:
+            values = list(self.volts[: 2 * n]) + [0.0] * max(0, 2 * n - len(self.volts))
+            return struct.pack("<%df" % len(values), *values)
+        rate = self.settings["TRAC:IQ:SRAT"]
+        amplitude = math.sqrt(50 * 1e-3 * 10 ** (TONE_DBM / 10))
+        values = []
+        for k in range(n):
+            phase = 2 * math.pi * TONE_OFFSET_HZ * k / rate
+            values += (amplitude * math.cos(phase), amplitude * math.sin(phase))
+        return struct.pack("<%df" % len(values), *values)
+
+    def serve(self, conn):
+        f = conn.makefile("rwb")
+        try:
+            for raw in f:
+                for command in raw.decode().strip().split(";"):
+                    self.handle(command.strip(), f)
+                f.flush()
+        except (OSError, ValueError):
+            pass
+        finally:
+            conn.close()
+
+    def handle(self, c, f):
+        self.log.append(c)
+        reply = lambda text: f.write((text + "\n").encode())
+        if c == "*IDN?":
+            reply(self.idn)
+        elif c == "*OPT?":
+            reply("B24,B500,K149")
+        elif c == "*OPC?":
+            reply("1")
+        elif c == "INST?":
+            reply({"SANALYZER": "SAN", "IQ": "IQ", "UWB": "UWB"}[next(t for t, n in self.channels if n == self.active)])
+        elif c == "INST:LIST?":
+            reply(",".join("'%s','%s'" % pair for pair in self.channels))
+        elif c.startswith("INST:CRE IQ,"):
+            self.channels.append(("IQ", c.split(",", 1)[1].strip("'")))
+        elif c.startswith("INST:SEL "):
+            self.active = c[9:].strip("'")
+        elif c.startswith("INST:DEL "):
+            self.channels = [p for p in self.channels if p[1] != c[9:].strip("'")]
+        elif c == "SYST:ERR:ALL?":
+            reply(",".join(self.errors) if self.errors else '0,"No error"')
+            self.errors = []
+        elif c.endswith("?") and c[:-1] in self.settings:
+            reply(repr(self.settings[c[:-1]]))
+        elif c.split(" ")[0] in self.settings:
+            key, value = c.split(" ", 1)
+            if self.refuse and key == self.refuse:
+                self.errors.append('-222,"Data out of range;%s"' % c)
+            else:
+                self.settings[key] = float(value)
+        elif c == "INIT":
+            time.sleep(self.settings["TRAC:IQ:RLEN"] / self.settings["TRAC:IQ:SRAT"])
+            if self.captured is None or len(self.captured) != 8 * int(self.settings["TRAC:IQ:RLEN"]):
+                self.captured = self.samples()
+        elif c.startswith("TRAC:IQ:DATA:MEM? "):
+            offset, count = map(int, c.split(" ")[1].split(","))
+            data = self.captured[8 * offset : 8 * (offset + count)]
+            header = str(len(data)).encode()
+            f.write(b"#" + str(len(header)).encode() + header)
+            if self.slow_fetch:
+                f.write(data[: len(data) // 2])
+                f.flush()
+                time.sleep(30)
+            f.write(data + b"\n")
+
+
+failures = []
+
+
+def check(condition, message):
+    if not condition:
+        failures.append(message)
+        print("FAIL:", message)
+
+
+def wait_for(predicate, seconds=10):
+    end = time.time() + seconds
+    while time.time() < end:
+        if predicate():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def left_as_found(fake, label):
+    wait_for(lambda: fake.log and fake.log[-1] == "*OPC?" and "@LOC" in fake.log)
+    check(fake.active == "Spectrum", f"{label}: the analyzer's own channel is selected again")
+    check(all(n != "Airwolf" for _, n in fake.channels), f"{label}: the receiver's channel is deleted")
+    check("@LOC" in fake.log[-3:], f"{label}: the front panel is returned to local control")
+
+
+# 1. Probe: identity only, no channel created, back to local.
+fake = Fake()
+probe = subprocess.run([binary, "--uri", f"127.0.0.1:{fake.port}", "--probe"], capture_output=True, text=True, timeout=30)
+check(probe.returncode == 0, "probe succeeds: " + probe.stderr)
+info = json.loads(probe.stdout or "{}")
+check(info.get("type") == "device" and "FSW-43" in info.get("description", ""), "probe names the model")
+check(info.get("serial") == "102323" and info.get("validBits") == 16, "probe reports the serial and 16-bit samples")
+check(not any(c.startswith("INST:CRE") for c in fake.log), "a probe creates no channel")
+check("@LOC" in fake.log, "a probe returns the front panel to local control")
+
+# 2. Not an FSW.
+other = Fake(idn="Keysight Technologies,E36312A,MY59003091,2.1.0")
+result = subprocess.run([binary, "--uri", f"127.0.0.1:{other.port}", "--probe"], capture_output=True, text=True, timeout=30)
+check(result.returncode != 0 and "Not an R&S FSW" in result.stderr, "another instrument is refused: " + result.stderr)
+
+# 3. Refused settings are reported with the analyzer's own error.
+refusing = Fake(refuse="DISP:TRAC:Y:SCAL:RLEV")
+live_args = ["--live", "--frequency", "2437000000", "--sample-rate", "20000000", "--reference-level", "-20",
+             "--capture-samples", "262144", "--decoder", "none", "--stop-on-stdin-eof"]
+result = subprocess.run([binary, "--uri", f"127.0.0.1:{refusing.port}", *live_args], input="", capture_output=True, text=True, timeout=30)
+check(result.returncode != 0 and "FSW refused the receiver settings" in result.stderr and "-222" in result.stderr,
+      "refused settings name the FSW error: " + result.stderr)
+left_as_found(refusing, "refused settings")
+
+# 4. Live: level, bin, gaps; then stop.
+fake = Fake()
+child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", *live_args], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+events = []
+deadline = time.time() + 30
+while time.time() < deadline and len(events) < 6:
+    line = child.stdout.readline()
+    if not line:
+        break
+    event = json.loads(line)
+    if event.get("type") == "spectrum":
+        events.append(event)
+child.stdin.write("stop\n")
+child.stdin.flush()
+child.wait(timeout=30)
+check(child.returncode == 0, "live receiver stops cleanly: " + child.stderr.read())
+check(len(events) >= 6, f"spectrum events arrive ({len(events)})")
+if events:
+    last = events[-1]
+    bins = last["bins"]
+    peak = max(range(len(bins)), key=lambda k: bins[k])
+    expected = round(len(bins) / 2 + TONE_OFFSET_HZ / 20e6 * len(bins))
+    check(abs(peak - expected) <= 1, f"the tone lands in bin {expected} (got {peak})")
+    # -30 dBm at a -20 dBm reference level reads -10 dBFS.
+    check(abs(bins[peak] - (TONE_DBM + 20)) < 0.5, f"the tone reads {TONE_DBM + 20} dBFS (got {bins[peak]:.2f})")
+    check(last["sourceGapSamples"] > 0, "the time between captures is reported as gap samples")
+    # Gaps count once the capture after them is processed, so they never
+    # exceed the samples received (the host would reject the event).
+    check(all(e["sourceGapSamples"] < e["samples"] for e in events), "gap samples stay below the samples on the timeline")
+    check(last["adcBits"] == 16 and last["centerFrequencyHz"] == 2437000000, "16-bit samples at the tuned frequency")
+check(f"INST:CRE IQ,'Airwolf'" in fake.log and "INST:SEL 'Airwolf'" in fake.log, "the receiver works in a channel of its own")
+check("FORM REAL,32" in fake.log and "TRAC:IQ:DATA:FORM IQP" in fake.log, "IQ arrives as interleaved 32-bit floats")
+left_as_found(fake, "live")
+
+# 4b. Captures much shorter than their transfer: gaps dominate the timeline.
+fake = Fake()
+short = [x if x != "262144" else "65536" for x in live_args]
+child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", *short], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+events = []
+deadline = time.time() + 30
+while time.time() < deadline and len(events) < 12:
+    line = child.stdout.readline()
+    if not line:
+        break
+    event = json.loads(line)
+    if event.get("type") == "spectrum":
+        events.append(event)
+child.stdin.write("stop\n")
+child.stdin.flush()
+child.wait(timeout=30)
+check(len(events) >= 12 and all(e["sourceGapSamples"] < e["samples"] for e in events),
+      f"short captures: gap samples stay below the samples ({[(e['sourceGapSamples'], e['samples']) for e in events[:4]]})")
+check(events and events[-1]["sourceGapSamples"] > events[-1]["samples"] / 2, "short captures: most of the timeline is gaps")
+left_as_found(fake, "short captures")
+
+# 5. Stopped in the middle of an IQ transfer: restored over a new connection.
+slow = Fake(slow_fetch=True)
+child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{slow.port}", *live_args], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+wait_for(lambda: any(c.startswith("TRAC:IQ:DATA:MEM?") for c in slow.log))
+time.sleep(0.3)
+started = time.time()
+child.stdin.write("stop\n")
+child.stdin.flush()
+child.wait(timeout=30)
+check(time.time() - started < 10, "a stop during a transfer does not wait for the transfer")
+check(slow.connections >= 2, "the analyzer is restored over a new connection")
+left_as_found(slow, "stopped mid-transfer")
+
+# 6. Frames decode through the capture bursts, byte for byte. Waveforms come
+# from the independent generator and the external Wi-Fi fixture, as in the
+# Pluto transport test, sent as the volts an FSW reports.
+import pathlib, tempfile
+import numpy as np
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "native/tests/independent"))
+import gen
+
+REFERENCE_DBM = -20.0
+codes_per_volt = 32767 / math.sqrt(50 * 1e-3 * 10 ** (REFERENCE_DBM / 10))
+
+
+def narrow(wave):
+    # The narrow decoders tune the LO a quarter of the rate above the channel.
+    shifted = wave * np.exp(-0.5j * np.pi * np.arange(len(wave)))
+    return 480 * shifted
+
+
+def volts(codes):
+    out = np.empty(2 * len(codes))
+    out[::2], out[1::2] = codes.real / codes_per_volt, codes.imag / codes_per_volt
+    return out
+
+
+def decode(protocol, frequency, wave, wanted):
+    fake = Fake(volts=volts(wave))
+    args = ["--live", "--frequency", str(frequency), "--sample-rate", "20000000", "--reference-level", str(REFERENCE_DBM),
+            "--capture-samples", "262144", "--decoder", protocol, "--stop-on-stdin-eof"]
+    child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", *args], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    packets = []
+    deadline = time.time() + 30
+    while time.time() < deadline and len(packets) < 3:
+        line = child.stdout.readline()
+        if not line:
+            break
+        event = json.loads(line)
+        if event.get("type") == "packet":
+            packets.append(event)
+    child.stdin.write("stop\n")
+    child.stdin.flush()
+    child.wait(timeout=30)
+    check(len(packets) >= 3, f"{protocol}: a frame in each of three captures ({len(packets)} decoded) {child.stderr.read()}")
+    check(all(bytes(p["bytes"]) == wanted for p in packets), f"{protocol}: frames decode byte for byte")
+    # Each capture holds the frame once, at its start: the frames sit a
+    # capture plus its gap apart on the timeline, never closer.
+    starts = [p["firstSample"] for p in packets]
+    check(all(b - a >= 262144 for a, b in zip(starts, starts[1:])), f"{protocol}: one frame per capture, on the capture timeline")
+    left_as_found(fake, protocol)
+
+
+frame = gen.wpan_frame(bytes.fromhex("61880134127856bc9a0102030405"))
+decode("15p4", 2405000000, narrow(gen.oqpsk(frame, 20000000, 900.37)), frame)
+fixture = ROOT / "native/tests/fixtures/libcrafter-dsss/dsss-110-short-channel_echo-64.cs8"
+raw = np.fromfile(fixture, dtype=np.int8).astype(float) * 16
+with tempfile.TemporaryDirectory(prefix="airwolf-fsw-") as tmp:
+    baseline = pathlib.Path(tmp) / "wifi.ci8"
+    np.fromfile(fixture, dtype=np.int8).tofile(baseline)
+    iq_tool = pathlib.Path(binary).with_name("airwolf-iq")
+    result = subprocess.run([str(iq_tool), "decode", str(baseline), "0", str(len(raw) // 2), "wifi", "20000000", "2412000000",
+                             "2412000000", "1m", str(0x8E89BED6), str(0x555555)], capture_output=True, text=True, check=True)
+    wanted = bytes(json.loads(result.stdout)["packets"][0]["bytes"])
+    decode("wifi", 2412000000, raw[::2] + 1j * raw[1::2], wanted)
+
+    # 7. A recording is one capture of the requested length, never spliced
+    # across a gap: the FSW is asked for all of it at once.
+    # Off the half-codes, where float32 rounding may go either way.
+    codes = np.arange(-4000, 4000) * 0.5 + 0.2
+    fake = Fake(volts=codes / codes_per_volt)
+    destination = pathlib.Path(tmp) / "recording"
+    result = subprocess.run([binary, "--uri", f"127.0.0.1:{fake.port}", "--live", "--frequency", "2402000000", "--sample-rate", "8000000",
+                             "--reference-level", str(REFERENCE_DBM), "--decoder", "none",
+                             "--record-iq", str(destination), "--record-samples", "1500000"], input="", capture_output=True, text=True, timeout=60)
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    recording = next((e for e in events if e["type"] == "iq-recording"), None)
+    check(result.returncode == 0 and recording and recording["samples"] == 1500000 and recording["reason"] == "limit" and not recording["error"],
+          f"a 1.5 M-sample recording completes in one capture: {recording} {result.stderr}")
+    check("TRAC:IQ:RLEN 1500000" in fake.log, "the recording length is the capture length")
+    check(sum(c.startswith("TRAC:IQ:DATA:MEM?") for c in fake.log) == 2, "a long capture is fetched in 1 Mi-sample pieces")
+    recorded = np.fromfile(destination, dtype="<i2") if destination.is_file() else np.array([])
+    check(recorded.size == 3000000 and np.array_equal(recorded[: codes.size], np.rint(codes).astype("<i2")),
+          "recorded codes are the FSW volts at the reference-level scale")
+    left_as_found(fake, "recording")
+
+if failures:
+    sys.exit(f"{len(failures)} FSW receiver check(s) failed")
+print("FSW receiver checks passed")

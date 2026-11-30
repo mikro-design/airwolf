@@ -77,3 +77,7 @@ and other GNSS signals are not implemented.
 ## Pluto+ receivers
 
 Experimental Pluto+ USB/Ethernet reception uses native libiio, preserves the driver’s sample precision in the IQ editor, and uses the existing receive chains. Physical Pluto reception and throughput are not yet verified. See [Pluto+ setup, limits and testing](docs/pluto.md).
+
+## R&S FSW signal analyzers
+
+Experimental reception through an R&S FSW over LAN (SCPI): the FSW captures in bursts and Airwolf decodes each capture with the existing receive chains, with 0 dBFS at the analyzer's reference level. See [FSW setup, levels and limits](docs/fsw.md).

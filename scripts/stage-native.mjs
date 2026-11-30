@@ -25,6 +25,7 @@ const names = [
   'airwolf-iq',
   'airwolf-gps-radio',
   'airwolf-iio',
+  'airwolf-fsw',
 ].map((n) => (process.platform === 'win32' ? `${n}.exe` : n));
 const decoderPrefix = path.join(root, 'native', 'decoder-deps', 'install');
 const binaries = names.map((name) => ({
@@ -162,6 +163,9 @@ if (gps.type !== 'devices') throw new Error('Staged GPS receiver failed enumerat
 const iio = JSON.parse(run(binaries[6].target, ['--list'], { env: cleanEnv }));
 if (iio.type !== 'iio-devices' || !Array.isArray(iio.devices))
   throw new Error('Staged Pluto receiver failed enumeration check');
+const fsw = JSON.parse(run(binaries[7].target, ['--list'], { env: cleanEnv }));
+if (fsw.type !== 'iio-devices' || !Array.isArray(fsw.devices))
+  throw new Error('Staged FSW receiver failed to start');
 const decoder = JSON.parse(run(binaries[1].target, ['--version'], { env: cleanEnv }));
 if (!decoder.available || decoder.engine !== 'native' || decoder.version !== '4.6.9')
   throw new Error('Staged native decoder failed version check');

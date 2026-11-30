@@ -20,6 +20,10 @@ struct Config {
   std::uint32_t sample_rate=4000000,bandwidth=3000000;
   double gain_db=30;
   std::string gain_mode="manual";
+  // Burst sources (an analyzer capturing to memory): the level at 0 dBFS,
+  // and samples per capture (0 = the source's default).
+  double reference_level_dbm=-20;
+  std::uint64_t capture_samples=0;
 };
 // The AD9361 RX synthesizer is fractional-N: with a 40 MHz reference its LO
 // steps by about 4.8 Hz at the VCO (1.2 Hz at 2.4 GHz, 2.4 Hz below 3 GHz
@@ -37,6 +41,9 @@ struct Block {
   std::vector<std::int16_t> iq;
   unsigned valid_bits=12;
   std::uint64_t first_sample=0;
+  // Burst sources: samples on the timeline just before this block that were
+  // never captured (the time between captures). Always 0 for a stream.
+  std::uint64_t gap_before=0;
 };
 class Source {
   struct State;
@@ -47,6 +54,9 @@ public:
   Source(const Source&)=delete;
   Source& operator=(const Source&)=delete;
   static std::vector<std::pair<std::string,std::string>> discover();
+  // "Pluto" or "FSW": names the receiver in errors and bounds its settings.
+  static const char* name();
+  static std::uint64_t max_sample_rate();
   DeviceInfo info() const;
   Config configure(const Config& request);
   void start();

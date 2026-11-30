@@ -313,3 +313,6 @@ option(AIRWOLF_WITH_IIO "Build the Pluto/AD936x native receiver (libiio 1.x)" OF
 if(AIRWOLF_WITH_IIO)
   add_subdirectory(iio)
 endif()
+
+# R&S FSW signal analyzer over LAN: no third-party library, always built.
+add_subdirectory(fsw)

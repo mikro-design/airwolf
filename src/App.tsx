@@ -1,3 +1,4 @@
+import { FswSettings } from './components/FswSettings';
 import { PlutoSettings } from './components/PlutoSettings';
 import { buildRevision } from './lib/build';
 import GpsStatus from './components/GpsStatus';
@@ -269,7 +270,7 @@ export default function App() {
     dissectionRecency.current.clear();
     setFrames(next);
   }
-  const [backend, setBackend] = useState<'hackrf' | 'pluto'>('hackrf');
+  const [backend, setBackend] = useState<'hackrf' | 'pluto' | 'fsw'>('hackrf');
   const backendRef = useRef(backend);
   backendRef.current = backend;
   const [iioSettings, setIioSettings] = useState<NonNullable<RadioConfig['iio']>>({
@@ -279,6 +280,11 @@ export default function App() {
     gainMode: 'manual',
     bandwidth: 0,
     adcBits: 12,
+  });
+  const [fswSettings, setFswSettings] = useState<NonNullable<RadioConfig['fsw']>>({
+    host: '',
+    referenceLevel: -30,
+    captureMs: 50,
   });
   const [deviceSerial, setDeviceSerial] = useState('');
   const [bleFollow, setBleFollow] = useState(false);
@@ -477,6 +483,7 @@ export default function App() {
       serial: backend === 'hackrf' ? deviceSerial || undefined : undefined,
       backend,
       iio: backend === 'pluto' ? iioSettings : undefined,
+      fsw: backend === 'fsw' ? fswSettings : undefined,
     }),
     [
       frequency,
@@ -501,6 +508,7 @@ export default function App() {
       deviceSerial,
       backend,
       iioSettings,
+      fswSettings,
     ],
   );
   desiredTuning.current = {
@@ -515,10 +523,12 @@ export default function App() {
   const needsDeviceSelection =
     backend === 'pluto'
       ? !device?.available || !iioSettings.uri
-      : !device ||
-        (!!device.serials &&
-          ((!deviceSerial && device.serials.length > 1) ||
-            device.serials.filter((serial) => serial === deviceSerial).length > 1));
+      : backend === 'fsw'
+        ? !device?.available || !fswSettings.host
+        : !device ||
+          (!!device.serials &&
+            ((!deviceSerial && device.serials.length > 1) ||
+              device.serials.filter((serial) => serial === deviceSerial).length > 1));
   function applyDeviceInfo(info: RadioDeviceInfo) {
     if (backendRef.current !== 'hackrf') return;
     setDevice(info);
@@ -1158,24 +1168,39 @@ export default function App() {
         <div className="receiver-scroll">
           <fieldset className="receiver-locked" disabled={iqBusy || surveyActive}>
             <div className="sidebar-section-title">
-              <span title={device?.details ?? (backend === 'pluto' ? 'Pluto+' : 'HackRF One')}>
+              <span
+                title={
+                  device?.details ??
+                  (backend === 'pluto' ? 'Pluto+' : backend === 'fsw' ? 'R&S FSW' : 'HackRF One')
+                }
+              >
                 <i className={`dot ${device?.available ? 'green' : ''}`} />{' '}
-                {backend === 'pluto' ? 'PLUTO+' : 'HACKRF ONE'}
+                {backend === 'pluto' ? 'PLUTO+' : backend === 'fsw' ? 'R&S FSW' : 'HACKRF ONE'}
               </span>
               <button
                 className="icon-button"
                 aria-label="Refresh device"
                 title="Refresh device"
                 onClick={() =>
-                  window.radio
-                    ?.info(
-                      backend === 'pluto'
-                        ? { backend: 'pluto', ...(iioSettings.uri ? { uri: iioSettings.uri } : {}) }
-                        : undefined,
-                    )
-                    .then((d) => {
-                      if (backend === 'pluto') {
-                        if (backendRef.current === 'pluto') setDevice(d);
+                  (backend === 'fsw' && !fswSettings.host
+                    ? Promise.resolve({
+                        available: false,
+                        details: 'Enter the FSW address, then Connect.',
+                      })
+                    : window.radio?.info(
+                        backend === 'pluto'
+                          ? {
+                              backend: 'pluto',
+                              ...(iioSettings.uri ? { uri: iioSettings.uri } : {}),
+                            }
+                          : backend === 'fsw'
+                            ? { backend: 'fsw', uri: fswSettings.host }
+                            : undefined,
+                      )
+                  )
+                    ?.then((d) => {
+                      if (backend !== 'hackrf') {
+                        if (backendRef.current === backend) setDevice(d);
                       } else applyDeviceInfo(d);
                       setNotice(d.details);
                     })
@@ -1188,21 +1213,34 @@ export default function App() {
             <label className="control-label">
               Input source
               <select
-                value={mode === 'live' && backend === 'pluto' ? 'pluto' : mode}
+                value={mode === 'live' && backend !== 'hackrf' ? backend : mode}
                 onChange={(e) => {
                   const value = e.target.value;
                   void chooseMode(
-                    value === 'pluto' ? 'live' : (value as typeof mode),
-                    value === 'pluto' ? 'pluto' : value === 'live' ? 'hackrf' : backend,
+                    value === 'pluto' || value === 'fsw' ? 'live' : (value as typeof mode),
+                    value === 'pluto' || value === 'fsw'
+                      ? value
+                      : value === 'live'
+                        ? 'hackrf'
+                        : backend,
                   ).catch((error) => setRadioStatus({ state: 'error', message: error.message }));
                 }}
               >
                 <option value="demo">Demo · synthetic packets</option>
                 <option value="live">HackRF One · USB</option>
                 <option value="pluto">Pluto+ · USB / Ethernet</option>
+                <option value="fsw">R&amp;S FSW · LAN</option>
                 <option value="import">Imported packets</option>
               </select>
             </label>
+            {mode === 'live' && backend === 'fsw' && (
+              <FswSettings
+                initialInfo={device}
+                value={fswSettings}
+                onChange={setFswSettings}
+                onDevice={setDevice}
+              />
+            )}
             {mode === 'live' && backend === 'pluto' && (
               <PlutoSettings
                 initialInfo={device}
@@ -1797,6 +1835,8 @@ export default function App() {
           const current = backendRef.current;
           if (current === 'pluto' && !iioSettings.uri)
             throw new Error('Choose a Pluto receiver before opening this result');
+          if (current === 'fsw' && !fswSettings.host)
+            throw new Error('Connect to the FSW before opening this result');
           // Same receiver: keep the scan's own gain (Find activity sets it per
           // emission). Another receiver: use its sidebar settings.
           const same = (target.config.backend ?? 'hackrf') === current;
@@ -1806,12 +1846,14 @@ export default function App() {
                   ...target.config,
                   serial: current === 'hackrf' ? deviceSerial || undefined : undefined,
                   iio: current === 'pluto' ? iioSettings : undefined,
+                  fsw: current === 'fsw' ? fswSettings : undefined,
                 }
               : {
                   ...target.config,
                   backend: current,
                   serial: current === 'hackrf' ? deviceSerial || undefined : undefined,
                   iio: current === 'pluto' ? iioSettings : undefined,
+                  fsw: current === 'fsw' ? fswSettings : undefined,
                   lna,
                   vga,
                   amp: current === 'hackrf' && amp ? true : undefined,
@@ -2130,7 +2172,9 @@ export default function App() {
             : mode === 'live'
               ? backend === 'pluto'
                 ? 'PLUTO RX'
-                : 'HACKRF RX'
+                : backend === 'fsw'
+                  ? 'FSW RX'
+                  : 'HACKRF RX'
               : 'IMPORTED'}
         </span>
         <strong className="status-file" title={fileName}>

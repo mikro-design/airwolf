@@ -193,7 +193,9 @@ function observationDistance(packet, reference) {
   );
 }
 function sampleFormat(item) {
-  const datatype = item.datatype ?? (item.config?.backend === 'pluto' ? 'ci16_le' : 'ci8');
+  const datatype =
+    item.datatype ??
+    (item.config?.backend === 'pluto' || item.config?.backend === 'fsw' ? 'ci16_le' : 'ci8');
   const bits = item.adcBits ?? item.config?.iio?.adcBits ?? (datatype === 'ci8' ? 8 : 16);
   if (
     !['ci8', 'ci16_le'].includes(datatype) ||
@@ -557,6 +559,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
           ...settings,
           backend: item.config?.backend,
           iio: item.config?.iio,
+          fsw: item.config?.fsw,
           serial: item.config?.serial,
           amp: undefined,
           antennaPower: undefined,
@@ -897,7 +900,9 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
             ? 'Imported IQ'
             : item.config?.backend === 'pluto'
               ? 'Pluto/AD936x'
-              : 'HackRF One',
+              : item.config?.backend === 'fsw'
+                ? 'R&S FSW'
+                : 'HackRF One',
           'core:recorder': 'Airwolf',
           'core:description': description,
           'core:extensions': [{ name: 'airwolf', version: '1.0.0', optional: true }],
