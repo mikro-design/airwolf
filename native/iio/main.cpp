@@ -5,6 +5,7 @@
 #include "live.hpp"
 #include "dsp.hpp"
 #include "sweep.hpp"
+#include "../src/mask_trigger.hpp"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -212,6 +213,10 @@ int main(int argc,char** argv){try{
     else if(arg=="--ble-crc-init"){const auto v=integer(value);if(v>0xffffff)throw std::runtime_error("Invalid BLE CRC initializer");live_options.decode.crc=std::uint32_t(v);}
     else if(arg=="--record-iq")live_options.recording=value;
     else if(arg=="--record-samples")live_options.record_samples=integer(value);
+    else if(arg=="--mask"){parse_mask(value);live_options.mask=value;}
+    else if(arg=="--mask-dir")live_options.mask_dir=value;
+    else if(arg=="--mask-pre-samples")live_options.mask_pre=integer(value);
+    else if(arg=="--mask-post-samples")live_options.mask_post=integer(value);
     else if(arg=="--lora-bandwidth"){const auto v=integer(value);if(v!=125000&&v!=250000&&v!=500000)throw std::runtime_error("Invalid LoRa bandwidth");live_options.decode.lora.bandwidth=std::uint32_t(v);}
     else if(arg=="--lora-sf"){const auto v=integer(value);if(v!=0&&(v<7||v>12))throw std::runtime_error("Invalid LoRa spreading factor");live_options.decode.lora.spreading_factor=unsigned(v);}
     else if(arg=="--lora-sync"){const auto v=integer(value);if(v>255)throw std::runtime_error("Invalid LoRa sync word");live_options.decode.lora.sync_word=unsigned(v);}
@@ -229,6 +234,11 @@ int main(int argc,char** argv){try{
   }
   // A burst source captures a recording in one piece, never across a gap.
   if(!live_options.recording.empty()&&live_options.record_samples)config.capture_samples=std::max(config.capture_samples,live_options.record_samples);
+  if(!live_options.mask.empty()){
+    if(!streaming||live_options.mask_dir.empty()||!live_options.retain||!live_options.recording.empty())
+      throw std::runtime_error("A mask trigger needs live reception, a folder and retained IQ, without a recording");
+    if(live_options.mask_pre>config.sample_rate/4||live_options.mask_post>config.sample_rate/4)throw std::runtime_error("Mask trigger margins are at most 250 ms");
+  }else if(!live_options.mask_dir.empty()||live_options.mask_pre||live_options.mask_post)throw std::runtime_error("Mask trigger options need --mask");
   if(streaming)return iio::live(live_options);
   iio::Source source(config.uri);if(probe){info(source.info());return 0;}return capture(source,config,output,samples);
 }catch(const std::exception& e){std::cerr<<iio::Source::name()<<" receiver: "<<e.what()<<'\n';return 1;}}

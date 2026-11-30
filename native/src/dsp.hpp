@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <optional>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -238,10 +239,25 @@ public:
   }
   // power(), folded straight into running peak and sum (display order, DC
   // centred) without materializing the 8 KiB bin array for every window.
-  template<class Sample> void accumulate(const Sample* iq,std::complex<float> dc,std::complex<float>* weighted,Bins& peak,Bins& sum){
+  // With a threshold (linear power per display bin, +inf where unwatched),
+  // also report the bin of this window that exceeds it most (bin < 0: none).
+  template<class Sample> void accumulate(const Sample* iq,std::complex<float> dc,std::complex<float>* weighted,Bins& peak,Bins& sum,
+      const float* threshold=nullptr,int* hit=nullptr,float* hit_power=nullptr){
     load(iq,dc);execute();
     if(weighted)*weighted=dc+std::complex<float>(float(real_[0]/window_sum_),float(imag_[0]/window_sum_));
     constexpr std::size_t half=fft_size/2;
+    if(threshold){
+      float ratio=1;*hit=-1;
+      for(std::size_t i=0;i<half;++i){
+        const float low=real_[i+half]*real_[i+half]+imag_[i+half]*imag_[i+half];
+        const float high=real_[i]*real_[i]+imag_[i]*imag_[i];
+        peak[i]=std::max(peak[i],low);sum[i]+=low;
+        peak[i+half]=std::max(peak[i+half],high);sum[i+half]+=high;
+        if(low>threshold[i]*ratio){ratio=low/threshold[i];*hit=int(i);*hit_power=low;}
+        if(high>threshold[i+half]*ratio){ratio=high/threshold[i+half];*hit=int(i+half);*hit_power=high;}
+      }
+      return;
+    }
     for(std::size_t i=0;i<half;++i){
       const float low=real_[i+half]*real_[i+half]+imag_[i+half]*imag_[i+half];
       const float high=real_[i]*real_[i]+imag_[i]*imag_[i];
@@ -293,6 +309,12 @@ template<class Sample> class BasicSpectrumStream {
   std::size_t used_=0,primed_windows_=0,since_prime_=0;
   std::uint64_t expected_=0,first_=0,end_=0,windows_=0,warm_first_=0;
   Bins peak_{},sum_{};
+public:
+  // A window whose power exceeded the trigger threshold in some bin.
+  struct Crossing {std::uint64_t first=0,end=0;int bin=-1;float power=0;};
+private:
+  const float* trigger_=nullptr;
+  std::optional<Crossing> crossing_;
   // One window ending at absolute sample index end.
   void run(const Sample* window,std::uint64_t end){
     end_=end;
@@ -300,7 +322,11 @@ template<class Sample> class BasicSpectrumStream {
     // Each window uses the estimate from the windows before it; its own
     // weighted mean (read from the FFT DC bin) then updates the tracker.
     std::complex<float> weighted;
-    fft_.accumulate(window,dc_.value(),&weighted,peak_,sum_);
+    if(trigger_){
+      int bin=-1;float power=0;
+      fft_.accumulate(window,dc_.value(),&weighted,peak_,sum_,trigger_,&bin,&power);
+      if(bin>=0&&!crossing_)crossing_=Crossing{end-fft_size,end,bin,power};
+    }else fft_.accumulate(window,dc_.value(),&weighted,peak_,sum_);
     if(since_prime_++>=primed_windows_)dc_.update(weighted);
     ++windows_;
   }
@@ -342,6 +368,11 @@ template<class Sample> class BasicSpectrumStream {
 public:
   static constexpr std::size_t warmup_windows=16;
   explicit BasicSpectrumStream(float full_scale=128):fft_(full_scale){warm_.reserve(2*((warmup_windows-1)*fft_hop+fft_size));}
+  // Watch every window against per-bin thresholds (linear power, display
+  // order, fft_size values, kept alive by the caller); nullptr stops.
+  void set_trigger(const float* thresholds){trigger_=thresholds;crossing_.reset();}
+  // The first crossing since the last call, if any.
+  std::optional<Crossing> take_crossing(){auto c=crossing_;crossing_.reset();return c;}
   // Count is the number of interleaved scalar values, independent of storage width.
   void consume(const Sample* iq,std::size_t bytes,std::uint64_t first){
     if(bytes%2)throw std::runtime_error("Incomplete spectrum IQ sample");

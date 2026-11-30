@@ -5,6 +5,7 @@
 #include "events.hpp"
 #include <future>
 #include "../src/iq_history.hpp"
+#include "../src/mask_trigger.hpp"
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -139,6 +140,11 @@ int live(const LiveOptions& o){
   // and buffer fill, so every Pluto time read early; like HackRF, re-anchor it
   // to the first block's arrival minus the samples that block holds.
   std::atomic<double> epoch{wall_ms()};
+  std::unique_ptr<MaskTrigger> mask;
+  if(!o.mask.empty()){
+    mask=std::make_unique<MaskTrigger>(parse_mask(o.mask),o.mask_pre,o.mask_post,o.mask_dir,[&events](std::string line){events.reply(std::move(line));},[&epoch]{return epoch.load();});
+    spectrum.set_trigger(mask->thresholds(fft_size,double(lo),double(o.radio.sample_rate)));
+  }
   source->start();
   struct Queue{std::mutex mutex;std::condition_variable ready;std::deque<Block> blocks;std::vector<Block> spare;bool done=false;std::exception_ptr error;} queue;
   std::atomic<bool> stop{false};std::atomic<std::uint64_t> received{0},queue_dropped{0};
@@ -190,6 +196,10 @@ int live(const LiveOptions& o){
       pipeline.consume(block.iq.data(),block.iq.size(),block.first_sample,bits);
       const auto t2=Clock::now();
       spectrum.consume(block.iq.data(),block.iq.size(),block.first_sample);processed+=block.iq.size()/2;
+      if(mask){
+        if(const auto c=spectrum.take_crossing())mask->crossing(c->first,c->end,c->bin,c->power);
+        mask->poll(processed,history.get());
+      }
       const auto t3=Clock::now();
       load.history+=seconds(t0,t1);load.decode+=seconds(t1,t2);load.longest=std::max(load.longest,seconds(t0,t3));load.spectrum+=seconds(t2,t3);load.samples+=block.iq.size()/2;
       // Every consumer copied the block; return its storage to the reader.
@@ -212,6 +222,7 @@ int live(const LiveOptions& o){
     }
     shutdown();pipeline.finish();flush_packets();
   }catch(const std::exception& e){failure=e.what();shutdown();try{pipeline.finish();}catch(...){};}
+  if(mask)mask->finish();
   source.reset(); // Release the USB/network stream before retaining IQ for inspection.
   if(recording){std::string error=failure;try{if(error.empty())recording->save();}catch(const std::exception& e){error=e.what();}
     std::ostringstream out;out<<std::fixed<<std::setprecision(3)<<"{\"version\":1,\"type\":\"iq-recording\",\"synthetic\":false,\"epochMs\":"<<epoch.load()<<",\"firstSample\":"<<recording->first()<<",\"endSample\":"<<recording->end()

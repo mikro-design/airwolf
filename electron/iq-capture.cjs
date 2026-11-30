@@ -226,7 +226,17 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     for (const key of analyses.keys()) cancel(key);
   }
   const lastDecodes = new Map();
+  // Mask trigger recordings: the receiver writes them here (one folder per app
+  // instance), and each becomes a take. Recent live packets are kept so a
+  // take lists the frames decoded inside it.
+  const maskDirectory = path.join(directory, `.mask-${process.pid}`);
+  let maskTakes = 0,
+    maskQueue = Promise.resolve(),
+    maskError = null;
+  const recent = [];
   const state = () => ({
+    maskTakes,
+    ...(maskError ? { maskError } : {}),
     active: active && {
       id: active.id,
       started: active.started,
@@ -318,6 +328,11 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     if (requestedGeneration !== generation)
       throw new Error('IQ capture was cancelled while starting');
     if (active) throw new Error('An IQ take is already recording');
+    // A take records continuously; the mask trigger is a live-reception mode.
+    if (config?.mask !== undefined) {
+      config = { ...config };
+      delete config.mask;
+    }
     validate(config);
     if (config.bleFollow || config.bleAuxFollow || config.blePeriodicFollow)
       throw new Error(
@@ -369,6 +384,8 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     return state();
   }
   function onPacket(packet) {
+    recent.push(packet);
+    if (recent.length > 4096) recent.splice(0, recent.length - 2048);
     if (!active?.armed) return;
     const cost = packet.bytes.length * 4 + 512;
     if (active.packets.length < 4096 && active.packetBytes + cost <= 2 * 1024 * 1024) {
@@ -436,6 +453,96 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         if (active === take) active = null;
         emit({ ...state(), error: take.failure });
       });
+  }
+  // Before a receiver with a mask starts: an empty folder of our own.
+  async function prepareMask() {
+    await ready;
+    // Folders left by Airwolf instances that are no longer running.
+    for (const name of await fs.readdir(directory)) {
+      const pid = /^\.mask-(\d+)$/.exec(name)?.[1];
+      if (!pid || Number(pid) === process.pid) continue;
+      try {
+        process.kill(Number(pid), 0);
+      } catch (error) {
+        if (error.code === 'ESRCH')
+          await fs.rm(path.join(directory, name), { recursive: true, force: true });
+      }
+    }
+    await fs.mkdir(maskDirectory, { recursive: true, mode: 0o700 });
+    for (const name of await fs.readdir(maskDirectory))
+      if (/^mask-\d+\.iq(\.part)?$/.test(name))
+        await fs.rm(path.join(maskDirectory, name), { force: true });
+    maskError = null;
+    recent.length = 0;
+    return maskDirectory;
+  }
+  function onMaskTrigger(event, config) {
+    const at = `${(event.frequencyHz / 1e6).toFixed(3)} MHz`;
+    maskQueue = maskQueue
+      .then(async () => {
+        if (event.error) throw new Error(event.error);
+        const samples = event.endSample - event.firstSample;
+        const bytes = sampleFormat({ config }).bytes;
+        const library = [...takes.values()]
+          .filter((t) => !t.imported)
+          .reduce((n, t) => n + t.samples * sampleFormat(t).bytes, 0);
+        if (library + samples * bytes > 2 * 1024 ** 3) {
+          await fs.rm(event.path, { force: true });
+          throw new Error('the take library has reached 2 GiB; export and remove older takes');
+        }
+        if ((await fs.stat(event.path)).size !== samples * bytes)
+          throw new Error('the recording is incomplete');
+        const id = randomUUID(),
+          dir = captureDir(id),
+          file = path.join(dir, 'samples.iq');
+        await fs.mkdir(dir, { recursive: true });
+        await claim(dir);
+        await fs.rename(event.path, file);
+        const rate = config.sampleRate * 1e6;
+        const time = event.epochMs + (event.triggerFirstSample * 1000) / rate;
+        const item = {
+          id,
+          name: `Mask trigger · ${at} · ${new Date(time).toLocaleTimeString()}`,
+          created: new Date(time).toISOString(),
+          file,
+          imported: false,
+          samples,
+          firstSample: event.firstSample,
+          sampleRateHz: rate,
+          centerFrequencyHz: receiverCenterHz(
+            config.decoder,
+            Math.round(config.frequency * 1e6),
+            rate,
+          ),
+          config: { ...config, mask: undefined },
+          epochMs: event.epochMs,
+          synthetic: false,
+          reason: 'mask',
+          trigger: {
+            firstSample: event.triggerFirstSample - event.firstSample,
+            endSample: event.triggerEndSample - event.firstSample,
+            frequencyHz: event.frequencyHz,
+            levelDb: event.levelDb,
+            maskDb: event.maskDb,
+          },
+          queueDroppedSamples: 0,
+          packetOverflow: 0,
+          packets: recent
+            .filter((p) => p.firstSample >= event.firstSample && p.endSample <= event.endSample)
+            .slice(0, 4096)
+            .map((p) => shiftPacketRange(p, event.firstSample, event.endSample)),
+        };
+        await persist(item);
+        takes.set(id, item);
+        maskTakes++;
+        maskError = null;
+      })
+      .catch(async (error) => {
+        await fs.rm(event.path, { force: true }).catch(() => {});
+        maskError = `Mask trigger at ${at} not kept: ${error.message}`;
+      })
+      .finally(publish);
+    return maskQueue;
   }
   async function stop() {
     generation++;
@@ -1146,6 +1253,8 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     remove,
     onPacket,
     onRecording,
+    onMaskTrigger,
+    prepareMask,
     onStatus,
     isRecording: () => Boolean(active),
     close: cancelAnalysis,

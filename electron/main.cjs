@@ -91,6 +91,7 @@ const radio = createRadio(
     teePublish('sweep', frame);
     if (rendererReady) sweepRelay.offer(frame);
   },
+  (event, config) => iq?.onMaskTrigger(event, config),
 );
 function resetRelays() {
   spectrumRelay.reset();
@@ -212,6 +213,7 @@ app.whenReady().then(() => {
           throw new Error('The display is loading; wait before starting capture.');
         // An IQ take may have been requested while the previous receiver stopped.
         if (iq.isRecording()) throw new Error('Stop the IQ take before changing the receiver');
+        if (config.mask) radio.setMaskDirectory(await iq.prepareMask());
         return radio.start(config);
       },
     ],

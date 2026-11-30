@@ -149,6 +149,7 @@ export default function App() {
     }
   }
   const [iqState, setIqState] = useState<IqState>({ active: null, captures: [] });
+  const [mask, setMask] = useState<RadioConfig['mask'] | null>(null);
   const iqBusy = Boolean(iqState.active);
   useEffect(() => {
     if (!window.iq) return;
@@ -469,8 +470,16 @@ export default function App() {
     !receiverBleAuxFollow &&
     !receiverBlePeriodicFollow;
   const receiverMalformed = malformedFrames && malformedCapable ? true : undefined;
+  const maskUnavailable =
+    mode !== 'live'
+      ? 'The mask trigger records from live reception'
+      : receiverBleFollow || receiverBleAuxFollow || receiverBlePeriodicFollow
+        ? 'The mask trigger needs fixed tuning: turn off following'
+        : undefined;
+  const armedMask = maskUnavailable ? undefined : (mask ?? undefined);
   const iqConfig = useMemo<RadioConfig>(
     () => ({
+      ...(armedMask ? { mask: armedMask } : {}),
       frequency,
       sampleRate,
       lna,
@@ -525,6 +534,7 @@ export default function App() {
       iioSettings,
       fswSettings,
       uwbCapture,
+      armedMask,
     ],
   );
   desiredTuning.current = {
@@ -1935,6 +1945,15 @@ export default function App() {
             data,
             selected: selectedFrame,
             onTune: tune,
+            mask: window.radio
+              ? {
+                  config: armedMask ?? null,
+                  unavailable: maskUnavailable,
+                  takes: iqState.maskTakes ?? 0,
+                  error: iqState.maskError,
+                  onChange: setMask,
+                }
+              : undefined,
           }}
         >
           <PacketSplit expanded={inspectorExpanded} onResize={() => setInspectorExpanded(false)}>

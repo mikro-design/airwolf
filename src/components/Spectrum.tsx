@@ -16,6 +16,7 @@ import {
   type MarkerReadout,
   type SpectrumMarker,
 } from '../lib/spectrum-markers';
+import { MAX_MARGIN_MS, flatMask, learnedMask, maskLevel, type MaskConfig } from '../lib/mask';
 import { PersistenceGrid, persistenceHalfLives } from '../lib/persistence';
 import { averageTrace, channelPower } from '../lib/channel-power';
 
@@ -52,6 +53,15 @@ interface Props {
   data: SpectrumData | null;
   selected?: Frame;
   onTune: (frequency: number) => void;
+  /** Frequency-mask trigger (live reception only). */
+  mask?: {
+    config: MaskConfig | null;
+    /** Why it cannot be armed now, if it cannot. */
+    unavailable?: string;
+    takes: number;
+    error?: string;
+    onChange: (mask: MaskConfig | null) => void;
+  };
   layout: { expanded: boolean; collapsed: boolean; controls: boolean };
   onLayout: (layout: Props['layout']) => void;
 }
@@ -66,6 +76,7 @@ export default function Spectrum({
   data,
   selected,
   onTune,
+  mask,
   layout,
   onLayout,
 }: Props) {
@@ -97,6 +108,14 @@ export default function Spectrum({
     [halfLife, setHalfLife] = useState<number>(3000),
     grid = useRef<PersistenceGrid | null>(null),
     gridCanvas = useRef<HTMLCanvasElement | null>(null);
+  const [maskShape, setMaskShape] = useState<'flat' | 'learn'>('flat'),
+    [maskLevelDb, setMaskLevelDb] = useState(-40),
+    [maskMarginDb, setMaskMarginDb] = useState(10),
+    [maskPre, setMaskPre] = useState(20),
+    [maskPost, setMaskPost] = useState(80),
+    [maskProblem, setMaskProblem] = useState<string | null>(null),
+    [maskOpen, setMaskOpen] = useState(false);
+  const maskPoints = mask?.config?.points ?? null;
   const [markers, setMarkers] = useState<SpectrumMarker[]>([]),
     [activeMarker, setActiveMarker] = useState(0),
     [readouts, setReadouts] = useState<MarkerReadout[]>([]),
@@ -448,6 +467,26 @@ export default function Spectrum({
         }
       }
       setPower((old) => (old === powerText ? old : powerText));
+      if (maskPoints) {
+        // The armed mask, where it lies inside the view.
+        ctx.strokeStyle = '#ff7a6ccc';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        let drawing = false;
+        for (let x = left; x <= right; x += 2) {
+          const level = maskLevel(maskPoints, center + ((x - left) / (right - left) - 0.5) * span);
+          if (level === null) {
+            drawing = false;
+            continue;
+          }
+          if (drawing) ctx.lineTo(x, yOf(level));
+          else ctx.moveTo(x, yOf(level));
+          drawing = true;
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       for (const m of markers) {
         const i = frequencyBin(m.frequency, n, lo, sampleRate);
         if (i < 0 || Math.abs(m.frequency - center) > span / 2) continue;
@@ -556,6 +595,7 @@ export default function Spectrum({
     markers,
     activeMarker,
     hardwareFrequency,
+    maskPoints,
   ]);
   // Place a marker (or move the active one) on bin i of the drawn trace.
   const placeMarker = (i: number, move: boolean) => {
@@ -636,6 +676,26 @@ export default function Spectrum({
                 Add marker
               </button>
             </>
+          )}
+          {mask?.config && (
+            <span
+              className="tag mask-armed"
+              role="status"
+              aria-label="Mask trigger status"
+              title="Every spectrum window above the mask records IQ into a take (IQ panel)."
+            >
+              Mask armed · {mask.takes} {mask.takes === 1 ? 'take' : 'takes'}
+            </span>
+          )}
+          {mask && (
+            <button
+              className={`text-button ${mask.config ? 'active' : ''}`}
+              onClick={() => setMaskOpen(!maskOpen)}
+              aria-expanded={maskOpen}
+              title="Record IQ whenever the spectrum rises above a limit line"
+            >
+              Mask trigger
+            </button>
           )}
           <button
             className="text-button"
@@ -981,6 +1041,114 @@ export default function Spectrum({
           Clear traces
         </button>
       </div>
+      {mask && maskOpen && (
+        <div className="spectrum-controls mask-controls" role="group" aria-label="Mask trigger">
+          <span className="control-label">Mask trigger</span>
+          <label title="Flat: one level across the displayed span. Learn: the Max hold trace plus a margin, across the sampled band.">
+            Shape{' '}
+            <select
+              aria-label="Mask shape"
+              value={maskShape}
+              disabled={!!mask.config}
+              onChange={(e) => setMaskShape(e.target.value as 'flat' | 'learn')}
+            >
+              <option value="flat">Flat · displayed span</option>
+              <option value="learn">Learn from Max hold</option>
+            </select>
+          </label>
+          {maskShape === 'flat' ? (
+            <label>
+              Level{' '}
+              <input
+                type="number"
+                aria-label="Mask level dBFS"
+                value={maskLevelDb}
+                min={-200}
+                max={50}
+                step={1}
+                disabled={!!mask.config}
+                onChange={(e) => setMaskLevelDb(Number(e.target.value))}
+              />{' '}
+              dBFS
+            </label>
+          ) : (
+            <label>
+              Margin{' '}
+              <input
+                type="number"
+                aria-label="Mask margin dB"
+                value={maskMarginDb}
+                min={0}
+                max={60}
+                step={1}
+                disabled={!!mask.config}
+                onChange={(e) => setMaskMarginDb(Number(e.target.value))}
+              />{' '}
+              dB
+            </label>
+          )}
+          <label title="IQ kept before the window that crossed the mask.">
+            Before{' '}
+            <input
+              type="number"
+              aria-label="Mask pre-trigger ms"
+              value={maskPre}
+              min={0}
+              max={MAX_MARGIN_MS}
+              disabled={!!mask.config}
+              onChange={(e) => setMaskPre(Number(e.target.value))}
+            />{' '}
+            ms
+          </label>
+          <label title="IQ kept after the window that crossed the mask. The trigger re-arms after it.">
+            After{' '}
+            <input
+              type="number"
+              aria-label="Mask post-trigger ms"
+              value={maskPost}
+              min={0}
+              max={MAX_MARGIN_MS}
+              disabled={!!mask.config}
+              onChange={(e) => setMaskPost(Number(e.target.value))}
+            />{' '}
+            ms
+          </label>
+          <button
+            className={`text-button ${mask.config ? 'active' : ''}`}
+            aria-pressed={!!mask.config}
+            disabled={!mask.config && !!mask.unavailable}
+            title={mask.unavailable}
+            onClick={() => {
+              setMaskProblem(null);
+              if (mask.config) return mask.onChange(null);
+              try {
+                for (const ms of [maskPre, maskPost])
+                  if (!(ms >= 0 && ms <= MAX_MARGIN_MS))
+                    throw new Error(`Before and after are 0 to ${MAX_MARGIN_MS} ms`);
+                const points =
+                  maskShape === 'flat'
+                    ? flatMask(center - span / 2, center + span / 2, maskLevelDb)
+                    : learnedMask(
+                        hold ? peaks.current : [],
+                        hardwareFrequency,
+                        sampleRate,
+                        maskMarginDb,
+                      );
+                mask.onChange({ points, preMs: maskPre, postMs: maskPost });
+              } catch (e) {
+                setMaskProblem((e as Error).message);
+              }
+            }}
+          >
+            {mask.config ? 'Disarm mask' : 'Arm mask'}
+          </button>
+          {(maskProblem ?? (mask.config ? mask.error : mask.unavailable)) && (
+            <span className="mask-note" role="alert">
+              {maskProblem ?? (mask.config ? mask.error : mask.unavailable)}
+            </span>
+          )}
+        </div>
+      )}
       <div className="spectrum-footer">
         <span>
           {selected && mode === 'demo'

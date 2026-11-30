@@ -18,6 +18,7 @@
 #include "dsrc_packet.hpp"
 #include "dsrc_all.hpp"
 #include "iq_recording.hpp"
+#include "mask_trigger.hpp"
 #include "iq_history.hpp"
 #include "ble_follow.hpp"
 #include "sweep.hpp"
@@ -100,6 +101,9 @@ struct Config {
   std::string serial,decoder="none",ble_phy="1m";
   std::string iq_path;
   std::uint32_t iq_samples=0;
+  // Frequency-mask trigger (mask_trigger.hpp): points, margins, output folder.
+  std::string mask,mask_dir;
+  std::uint32_t mask_pre=0,mask_post=0;
   int channel=0;
   std::uint32_t lora_bandwidth=125000,lora_sf=0,lora_sync=0x34,lora_inverted=0,lora_version=0,lora_beacon=0;
   bool lora_set=false;
@@ -154,6 +158,8 @@ Config parse(int argc,char**argv){
       continue;
     }
     if(key=="--record-iq"){if(value.empty())throw std::runtime_error("Missing IQ recording path");c.iq_path=value;continue;}
+    if(key=="--mask"){parse_mask(value);c.mask=value;continue;}
+    if(key=="--mask-dir"){if(value.empty())throw std::runtime_error("Missing mask trigger folder");c.mask_dir=value;continue;}
     if(key=="--decoder"){if(value!="none"&&value!="custom"&&value!="ble"&&value!="zigbee"&&value!="15p4"&&value!="enocean"&&value!="enocean2"&&value!="wifi"&&value!="esb"&&value!="dsrc"
 #ifdef AIRWOLF_LTE
 &&value!="lte"&&value!="nr"
@@ -182,6 +188,8 @@ Config parse(int argc,char**argv){
       else if(key=="--vga")c.vga=static_cast<std::uint32_t>(n);
       else if(key=="--duration-ms")c.duration_ms=static_cast<std::uint32_t>(n);
       else if(key=="--record-samples")c.iq_samples=static_cast<std::uint32_t>(n);
+      else if(key=="--mask-pre-samples")c.mask_pre=static_cast<std::uint32_t>(n);
+      else if(key=="--mask-post-samples")c.mask_post=static_cast<std::uint32_t>(n);
       else if(key=="--ble-access-address"){c.ble_address=static_cast<std::uint32_t>(n);c.ble_address_set=true;}
       else if(key=="--ble-crc-init"){c.ble_crc_init=static_cast<std::uint32_t>(n);c.ble_crc_set=true;}
       else if(key=="--lora-bandwidth"){c.lora_bandwidth=static_cast<std::uint32_t>(n);c.lora_set=true;}
@@ -197,6 +205,11 @@ Config parse(int argc,char**argv){
   if(c.frequency<1000000||c.frequency>6000000000ULL)throw std::runtime_error("Frequency must be 1 MHz–6 GHz");
   if(c.iq_path.empty()!=(c.iq_samples==0)||c.iq_samples>134217728)throw std::runtime_error("Provide an IQ path and 1..134217728 samples");
   if(!c.iq_path.empty()&&(c.ble_follow||c.ble_aux_follow))throw std::runtime_error("IQ recording requires fixed tuning; disable BLE following");
+  if(!c.mask.empty()){
+    if(c.mask_dir.empty()||!c.retain_iq||!c.iq_path.empty()||c.ble_follow||c.ble_aux_follow||!c.sweep.empty())
+      throw std::runtime_error("A mask trigger needs a folder, retained IQ and fixed tuning, without a recording or sweep");
+    if(c.mask_pre>c.rate/4||c.mask_post>c.rate/4)throw std::runtime_error("Mask trigger margins are at most 250 ms");
+  }else if(!c.mask_dir.empty()||c.mask_pre||c.mask_post)throw std::runtime_error("Mask trigger options need --mask");
   if(c.rate!=8000000&&c.rate!=10000000&&c.rate!=16000000&&c.rate!=20000000)throw std::runtime_error("Sample rate must be 8, 10, 16, or 20 MS/s");
   if(c.lna>40||c.lna%8||c.vga>62||c.vga%2)throw std::runtime_error("Invalid receiver gains");
   if(c.ble_address_set!=c.ble_crc_set||c.ble_crc_init>0xffffff)throw std::runtime_error("Provide both BLE access address and 24-bit CRC init");
@@ -335,6 +348,10 @@ struct Mailbox {
   void reply(std::string value){
     {std::lock_guard<std::mutex> lock(mutex);if(replies.size()>=8)throw std::runtime_error("IQ request queue is full");replies.push_back(std::move(value));}ready.notify_one();
   }
+  // Asynchronous events (mask triggers): never refused, at most 64 queued.
+  void notice(std::string value){
+    {std::lock_guard<std::mutex> lock(mutex);if(replies.size()>=64)return;replies.push_back(std::move(value));}ready.notify_one();
+  }
   void recording(std::string value){
     {std::lock_guard<std::mutex> lock(mutex);iq_event=std::move(value);}ready.notify_one();
   }
@@ -360,6 +377,11 @@ void process(Acquisition& state,Mailbox& output,const Config& config,IqRecording
     output.packet(std::move(packet));
   };
   SpectrumStream spectrum;
+  std::unique_ptr<MaskTrigger> mask;
+  if(!config.mask.empty()){
+    mask=std::make_unique<MaskTrigger>(parse_mask(config.mask),config.mask_pre,config.mask_post,config.mask_dir,[&output](std::string line){output.notice(std::move(line));},[&state]{return state.epoch_ms.load();});
+    spectrum.set_trigger(mask->thresholds(fft_size,double(receiver_center(config.frequency,config.rate,offset_tuned(config))),config.rate));
+  }
   std::unique_ptr<ChannelReceiver> decoder;
   std::unique_ptr<DsrcAllChannels> dsrc_bank;
   if(config.decoder=="dsrc"&&dsrc_all_channels(config.frequency))dsrc_bank=std::make_unique<DsrcAllChannels>(config.rate,deliver);
@@ -441,6 +463,10 @@ void process(Acquisition& state,Mailbox& output,const Config& config,IqRecording
     timing.after_decode();
 #endif
     spectrum.consume(block->iq.data(),block->size,block->first_sample);
+    if(mask){
+      if(const auto c=spectrum.take_crossing())mask->crossing(c->first,c->end,c->bin,c->power);
+      mask->poll(block->first_sample+block->size/2,history);
+    }
 #ifdef AIRWOLF_DSP_TIMING
     timing.after_spectrum();
 #endif
@@ -482,6 +508,7 @@ void process(Acquisition& state,Mailbox& output,const Config& config,IqRecording
   }
   if(decoder)decoder->finish();
   if(dsrc_bank)dsrc_bank->finish();
+  if(mask)mask->finish();
   if(wifi)wifi->finish();
 #ifdef AIRWOLF_LTE
   if(lte)lte->finish();

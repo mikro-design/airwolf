@@ -330,6 +330,12 @@ export interface RadioDeviceInfo {
 }
 export interface RadioConfig {
   backend?: 'hackrf' | 'pluto' | 'fsw';
+  /**
+   * Frequency-mask trigger: [Hz, display dBFS] points in increasing frequency.
+   * Every spectrum window above the mask records IQ from preMs before it to
+   * postMs after it into a take.
+   */
+  mask?: { points: [number, number][]; preMs: number; postMs: number };
   iio?: {
     uri: string;
     channel: number;
@@ -644,6 +650,14 @@ export interface IqTake {
   epochMs?: number;
   synthetic?: boolean;
   reason: string;
+  /** Mask trigger takes: the window that crossed the mask, in take samples. */
+  trigger?: {
+    firstSample: number;
+    endSample: number;
+    frequencyHz: number;
+    levelDb: number;
+    maskDb: number;
+  };
   queueDroppedSamples: number;
   deviceShortfalls?: number;
   packetOverflow: number;
@@ -653,6 +667,10 @@ export interface IqState {
   active: { id: string; started: number; seconds: number; saving: boolean } | null;
   captures: (Omit<IqTake, 'packets'> & { packetCount: number })[];
   error?: string;
+  /** Takes kept by the mask trigger since the app started. */
+  maskTakes?: number;
+  /** Why the last mask trigger was not kept. */
+  maskError?: string;
 }
 export interface IqOverview {
   activity: {

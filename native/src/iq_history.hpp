@@ -100,6 +100,21 @@ public:
     for(const auto& block:item->blocks)if(references_[block.get()]++==0)bytes_+=block->bytes.capacity();
     item->token=++next_;excerpts_.push_back(item);return item->token;
   }
+  // Retain [first, end), clipped to the history held now; first and end
+  // report the span kept. 0 when nothing of it is held or over budget.
+  std::uint64_t retain_span(std::uint64_t first,std::uint64_t end,std::uint64_t& kept_first,std::uint64_t& kept_end){
+    std::uint64_t front=0,back=0,epoch=0;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if(history_.empty())return 0;
+      front=history_.front()->first;back=end_;epoch=epoch_;
+    }
+    first=std::max(first,front);end=std::min(end,back);
+    if(end<=first)return 0;
+    const auto token=retain(first,end,0,epoch);
+    if(token){kept_first=first;kept_end=end;}
+    return token;
+  }
   void seal(){
     std::lock_guard<std::mutex> lock(mutex_);history_.clear();history_bytes_=0;
   }
