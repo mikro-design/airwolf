@@ -142,10 +142,19 @@ export function useLiveReception({
     }
   }
   /** The person (or an agent) starts reception: it then follows setting changes. */
-  function beginReceiver(next: RadioConfig) {
+  // The person's Start button and an agent's start_receiver: a failed start
+  // is shown as an error and leaves the receiver unwanted, so a later setting
+  // change does not start it unasked.
+  async function beginReceiver(next: RadioConfig) {
     receiverWanted.current = true;
     setData(null);
-    return startReceiver(next);
+    try {
+      await startReceiver(next);
+    } catch (e) {
+      receiverWanted.current = false;
+      setRadioStatus({ state: 'error', message: (e as Error).message });
+      throw e;
+    }
   }
   function stopReceiver() {
     receiverWanted.current = false;
