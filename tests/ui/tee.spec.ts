@@ -190,3 +190,62 @@ test('an allowed agent drives the receiver through the window, visibly', async (
   await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeVisible();
   await expect(page.getByText(/An agent stopped the receiver/)).toBeVisible();
 });
+
+test('a failed agent start is shown and does not start the receiver later', async ({ page }) => {
+  await page.addInitScript(() => {
+    const capture = {
+      status: (_s: any) => {},
+      starts: 0,
+      control: null as null | ((r: any) => Promise<unknown>),
+    };
+    (window as any).capture = capture;
+    (window as any).radio = {
+      info: async () => ({ available: true, details: 'Test board' }),
+      start: async () => {
+        capture.starts += 1;
+        throw new Error('HackRF busy');
+      },
+      stop: async () => capture.status({ state: 'idle', message: 'Stopped' }),
+      onSpectrum: () => () => {},
+      onPackets: () => () => {},
+      onStatus: (fn: any) => {
+        capture.status = fn;
+        return () => {};
+      },
+    };
+    const state = { enabled: true, path: '/tmp/a.sock', clients: 1, error: null, control: true };
+    (window as any).tee = {
+      state: async () => ({ ...state }),
+      enable: async () => ({ ...state }),
+      disable: async () => ({ ...state }),
+      finding: async () => {},
+      onState: () => () => {},
+      allowControl: async () => ({ ...state }),
+      onControl: (fn: any) => {
+        capture.control = fn;
+        return () => {};
+      },
+    };
+  });
+  await page.goto('/');
+  const ask = (id: number, action: string, args: object = {}) =>
+    page.evaluate(
+      async ({ request }) => {
+        try {
+          return { result: await (window as any).capture.control(request) };
+        } catch (e) {
+          return { error: (e as Error).message };
+        }
+      },
+      { request: { id, action, args } },
+    );
+  await expect.poll(() => page.evaluate(() => !!(window as any).capture.control)).toBe(true);
+  expect((await ask(1, 'start_receiver')).error).toMatch(/HackRF busy/);
+  await expect(page.getByText('HackRF busy').first()).toBeVisible();
+  expect(await page.evaluate(() => (window as any).capture.starts)).toBe(1);
+  // A later change of settings must not start the receiver unasked.
+  await ask(2, 'set_receiver', { frequency_mhz: 2480 });
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as any).capture.starts)).toBe(1);
+  await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeVisible();
+});

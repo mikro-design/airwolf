@@ -262,6 +262,7 @@ export default function App() {
       if (receiverWanted.current || liveActive) await reception.stopReceiver();
       else await reception.beginReceiver(iqConfig);
     } catch (e) {
+      // beginReceiver has already shown a failed start; a failed stop shows here.
       receiverWanted.current = false;
       reception.setRadioStatus({ state: 'error', message: (e as Error).message });
     }
