@@ -152,10 +152,11 @@ export default function App() {
   const dialogs = useDialogs(filterRef);
   const teeOn = useTeeEnabled();
 
-  function tune(value: number) {
+  // `forProfile`: the profile being chosen, before React has applied it.
+  function tune(value: number, forProfile: Profile = profile) {
     if (iqBusy) return;
     // UWB channels reach 9984 MHz; the FSW receives them.
-    const highest = profile.id === 'uwb' ? 10000 : 6000;
+    const highest = forProfile.id === 'uwb' ? 10000 : 6000;
     if (!Number.isFinite(value) || value < 1 || value > highest) {
       setNotice(`Choose a frequency from 1 to ${highest} MHz.`);
       rx.setFrequencyInput(frequency.toFixed(3));
@@ -165,13 +166,13 @@ export default function App() {
     rx.setFrequencyInput(value.toFixed(3));
     if (value !== frequency) setData(null);
     if (mode === 'demo') {
-      const next = receiverPreset(profile.id, value);
+      const next = receiverPreset(forProfile.id, value);
       const demo = demoDecoder(next);
       if (!demo) setRunning(false);
       session.resetSession({
         frames: demo ? demoFrames(demo, next!.channel) : [],
         nextId: 37,
-        fileName: `${profile.short} ${next?.phy ?? 'spectrum'} sample session`,
+        fileName: `${forProfile.short} ${next?.phy ?? 'spectrum'} sample session`,
       });
     }
   }
@@ -223,7 +224,7 @@ export default function App() {
     }
     rx.setProfile(p);
     dialogs.setCatalog(false);
-    tune(p.frequency);
+    tune(p.frequency, p);
     setRunning(false);
     filters.clearTextFilters();
     if (mode === 'demo') {

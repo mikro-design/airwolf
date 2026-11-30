@@ -31,6 +31,7 @@ const number = (v: unknown, name: string) => {
 export function receiverChange(
   args: Record<string, unknown>,
   backend: 'hackrf' | 'pluto' | 'fsw',
+  currentProtocol?: string,
 ): ReceiverChange {
   only(args, ['protocol', 'frequency_mhz', 'sample_rate_msps', 'lna_db', 'vga_db', 'amp']);
   const out: ReceiverChange = {};
@@ -41,7 +42,8 @@ export function receiverChange(
   }
   if (args.frequency_mhz !== undefined) {
     const f = number(args.frequency_mhz, 'frequency_mhz');
-    const highest = out.protocol === 'uwb' ? 10000 : 6000;
+    // UWB channels reach 9984 MHz: the limit follows the protocol in effect.
+    const highest = (out.protocol ?? currentProtocol) === 'uwb' ? 10000 : 6000;
     if (f < 1 || f > highest) throw new Error(`frequency_mhz must be 1 to ${highest}`);
     out.frequency = f;
   }

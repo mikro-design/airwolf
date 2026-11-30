@@ -16,6 +16,9 @@ describe('agent arguments', () => {
       vga: 20,
       amp: true,
     });
+    // With UWB already chosen, a UWB channel needs no protocol argument.
+    expect(receiverChange({ frequency_mhz: 7987.2 }, 'fsw', 'uwb').frequency).toBe(7987.2);
+    expect(() => receiverChange({ frequency_mhz: 7987.2 }, 'fsw', 'ble')).toThrow(/1 to 6000/);
     expect(receiverChange({ protocol: 'uwb', frequency_mhz: 7987.2 }, 'fsw').frequency).toBe(
       7987.2,
     );
