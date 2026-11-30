@@ -49,6 +49,13 @@ struct Block {
   // never captured (the time between captures). Always 0 for a stream.
   std::uint64_t gap_before=0;
 };
+// One swept spectrum from an analyzer: trace points evenly spaced from the
+// first point's frequency to the last's, in dB relative to the reference
+// level (dBFS on Airwolf's scale), from a positive-peak and an RMS detector.
+struct AnalyzerTrace {
+  double first_hz=0,last_hz=0,rbw_hz=0;
+  std::vector<float> peak,rms;
+};
 class Source {
   struct State;
   std::unique_ptr<State> state_;
@@ -74,5 +81,12 @@ public:
   // loops hand consumed blocks back, so a stream allocates nothing per block.
   void read(Block& block);
   void cancel() noexcept;
+  // Swept spectrum analysis in the instrument itself (FSW); false for a
+  // receiver that streams IQ only (Pluto).
+  static bool analyzer();
+  // `points` trace points from first_hz to last_hz at resolution bandwidth
+  // rbw_hz, 0 dB at reference_dbm. Waits for the sweep to finish; cancel()
+  // aborts it.
+  AnalyzerTrace analyzer_sweep(double first_hz,double last_hz,std::size_t points,double rbw_hz,double reference_dbm);
 };
 }

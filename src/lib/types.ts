@@ -396,6 +396,9 @@ export interface SweepFrame {
   vgaGain: number;
   /** Pluto (stepped) sweeps: AD936x manual gain; lnaGain/vgaGain are 0. */
   gainDb?: number;
+  /** FSW (analyzer) sweeps: 0 dBFS is this level; levels are per rbwHz. */
+  referenceLevelDbm?: number;
+  rbwHz?: number;
   deviceSerial?: string;
   /** peak and mean: base64, one byte per bin, dB = q/2 - 127.5, q = 0 not measured. */
   ranges: { startHz: number; stopHz: number; bins: number; peak: string; mean: string }[];

@@ -120,9 +120,11 @@ const mhz = (hz: number) => (hz / 1e6).toFixed(3);
 
 export function gainLabel(state: Pick<DiscoveryState, 'occupancy' | 'amp'>) {
   const o = state.occupancy;
-  return o.gainDb !== undefined
-    ? `Pluto ${o.gainDb} dB`
-    : `HackRF LNA ${o.lna} VGA ${o.vga}${state.amp ? ' + RF amp' : ''}`;
+  return o.referenceLevelDbm !== undefined
+    ? `FSW reference ${o.referenceLevelDbm} dBm`
+    : o.gainDb !== undefined
+      ? `Pluto ${o.gainDb} dB`
+      : `HackRF LNA ${o.lna} VGA ${o.vga}${state.amp ? ' + RF amp' : ''}`;
 }
 
 /** Every confirmed signal of a run, by a stable identity. BLE advertisers with

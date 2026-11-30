@@ -55,8 +55,6 @@ function validate(config) {
     throw new Error('The FSW trigger level applies to UWB captures');
   if (config.iio !== undefined || config.serial !== undefined)
     throw new Error('Select the FSW by its host, not a Pluto URI or HackRF serial');
-  if (config.sweep !== undefined)
-    throw new Error('Explore sweeps need a HackRF or Pluto; the FSW receives fixed channels');
   if (config.decoder === 'gps')
     throw new Error('GPS needs continuous reception; the FSW receives in bursts');
   if (config.bleFollow || config.bleAuxFollow || config.blePeriodicFollow || config.bleDiscover)
@@ -76,6 +74,19 @@ function arguments_(config) {
     ...(config.fsw.triggerLevel !== undefined
       ? ['--trigger-level', String(config.fsw.triggerLevel)]
       : []),
+  ];
+}
+// Explore sweeps: the FSW sweeps each range itself (Spectrum mode, 10 kHz
+// RBW), with 0 dBFS at the reference level.
+function sweepArguments(config) {
+  return [
+    '--uri',
+    config.fsw.host,
+    '--reference-level',
+    String(config.fsw.referenceLevel),
+    '--sweep',
+    config.sweep.map(([low, high]) => `${low}:${high}`).join(','),
+    '--stop-on-stdin-eof',
   ];
 }
 function info(execFile, request) {
@@ -123,4 +134,12 @@ function info(execFile, request) {
     ),
   );
 }
-module.exports = { executable, validate, info, host, arguments: arguments_, captureMs };
+module.exports = {
+  executable,
+  validate,
+  info,
+  host,
+  arguments: arguments_,
+  sweepArguments,
+  captureMs,
+};

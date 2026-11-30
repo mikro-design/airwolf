@@ -155,6 +155,50 @@ test('a Pluto sweep covers every band once before confirming, at one manual gain
   vi.useRealTimers();
 });
 
+test('an FSW sweeps every band itself, then checks signals with its captures (no GPS)', async () => {
+  vi.useFakeTimers();
+  const f = fakeRadio();
+  // UWB capture settings are replaced by a continuous capture length.
+  const fsw = { host: '10.1.1.207', referenceLevel: -30, captureMs: 1, triggerLevel: -40 };
+  const analyzer = { ...(base as object), backend: 'fsw', fsw, decoder: 'uwb' } as never;
+  const states: DiscoveryState[] = [];
+  const d = new Discovery(f.radio as never, (s) => states.push(s));
+  const run = d
+    .run({ preset: 'full', seconds: 1, verify: true, sensitive: true, base: analyzer })
+    .catch((e) => e);
+  await vi.advanceTimersByTimeAsync(10);
+  const settings = { host: '10.1.1.207', referenceLevel: -30, captureMs: 50 };
+  expect(f.starts[0]).toMatchObject({
+    backend: 'fsw',
+    decoder: 'none',
+    sweep: [[1, 6000]],
+    fsw: settings,
+  });
+  expect(f.starts[0].fsw.triggerLevel).toBeUndefined();
+  expect(f.starts[0].amp).toBeUndefined();
+  f.send({ ...frame(500), passes: 0, referenceLevelDbm: -30, rbwHz: 10000 });
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(states.at(-1)!.phase).toBe('sweeping');
+  f.send({ ...frame(500), passes: 1, referenceLevelDbm: -30, rbwHz: 10000 });
+  await vi.advanceTimersByTimeAsync(200);
+  expect(states.at(-1)!.occupancy).toMatchObject({ referenceLevelDbm: -30, rbwHz: 10000 });
+  const targets = states.at(-1)!.targets;
+  expect(targets.map((t) => t.id)).not.toContain('gps@1575.42');
+  expect(targets.map((t) => t.id)).toContain('ble@2402');
+  // Every check is an FSW capture the receiver accepts: its own settings,
+  // no HackRF serial or front end.
+  const { validate } = await import('../electron/radio.cjs' as string);
+  for (const t of targets) {
+    expect(t.config).toMatchObject({ backend: 'fsw', fsw: settings });
+    expect(t.config.serial).toBeUndefined();
+    expect(t.config.amp).toBeUndefined();
+    expect(() => validate(t.config)).not.toThrow();
+  }
+  await d.stop();
+  await run;
+  vi.useRealTimers();
+});
+
 test('a Pluto that delivers no sweep data fails after 20 s, not 8', async () => {
   vi.useFakeTimers();
   const f = fakeRadio();

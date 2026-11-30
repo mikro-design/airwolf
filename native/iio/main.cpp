@@ -117,13 +117,74 @@ std::vector<SweepRange> sweep_ranges(const std::string& text){
     const auto end=std::min(text.find(',',at),text.size()),colon=text.find(':',at);
     if(colon>=end)throw std::runtime_error("Sweep ranges are START:STOP MHz pairs");
     const auto low=integer(text.substr(at,colon-at).c_str()),high=integer(text.substr(colon+1,end-colon-1).c_str());
-    // LO = f + 7.5 MHz must reach the Pluto's 70 MHz floor.
-    if(low<63||high>6000||high<=low)throw std::runtime_error("Pluto sweeps cover 63-6000 MHz");
+    // LO = f + 7.5 MHz must reach the Pluto's 70 MHz floor; an analyzer
+    // sweeps the bins directly.
+    if(low<(iio::Source::analyzer()?1:63)||high>6000||high<=low)
+      throw std::runtime_error(iio::Source::analyzer()?"Sweeps cover 1-6000 MHz":"Pluto sweeps cover 63-6000 MHz");
     out.push_back({std::uint16_t(low),std::uint16_t(high)});
     if(out.size()>10)throw std::runtime_error("A sweep needs 1 to 10 frequency ranges");
     at=end+1;
   }
   return out;
+}
+// One sweep frame on stdout, as the HackRF sends it. `front` names the gain
+// fields: the Pluto's manual gain, or an analyzer's reference level and RBW.
+bool publish_sweep(SweepSpectrum& spectrum,std::uint64_t blocks,const std::string& front){
+  const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  std::ostringstream out;out<<std::fixed<<std::setprecision(1)
+    <<"{\"version\":1,\"type\":\"sweep\",\"time\":"<<ms<<front<<",\"lnaGain\":0,\"vgaGain\":0"
+    <<",\"passes\":"<<spectrum.passes()<<",\"blocks\":"<<blocks<<",\"rejectedBlocks\":"<<spectrum.rejected()
+    <<",\"binHz\":"<<std::setprecision(4)<<SweepSpectrum::bin_hz<<std::setprecision(1)<<",\"ranges\":[";
+  const auto& taken=spectrum.take();
+  for(std::size_t r=0;r<taken.size();++r)
+    out<<(r?",":"")<<"{\"startHz\":"<<taken[r].start_hz<<",\"stopHz\":"<<taken[r].span.stop_mhz*1e6
+       <<",\"bins\":"<<taken[r].peak.size()<<",\"peak\":\""<<sweep_encode(taken[r].peak)<<"\",\"mean\":\""<<sweep_encode(taken[r].mean)<<"\"}";
+  out<<"]}\n";
+  std::cout<<out.str()<<std::flush;
+  return bool(std::cout);
+}
+// Analyzer sweep (FSW): the instrument sweeps each range itself, in pieces of
+// at most 1,000 MHz, with two trace points per output bin (each point's
+// detector covers half a bin) at 10 kHz RBW, about the 9.77 kHz FFT bin the
+// other receivers' levels refer to. 0 dBFS is the reference level. A frame
+// goes out after each piece.
+int analyzer_sweep(iio::Source& source,const iio::Config& c,const std::vector<SweepRange>& ranges,std::atomic<bool>& stopping){
+  constexpr std::size_t piece_bins=25600;constexpr double rbw=10000;
+  SweepSpectrum spectrum(ranges);
+  std::ostringstream front;front<<std::fixed<<std::setprecision(1)<<",\"referenceLevelDbm\":"<<c.reference_level_dbm<<",\"rbwHz\":"<<rbw;
+  std::uint64_t pieces=0;
+  const double half=SweepSpectrum::bin_hz/2;
+  // A stop aborts the sweep in progress, which may take seconds.
+  std::atomic<bool> done{false};
+  std::thread watcher([&]{
+    while(!done){if(stopping||interrupted){source.cancel();return;}std::this_thread::sleep_for(std::chrono::milliseconds(20));}
+  });
+  struct Join {std::atomic<bool>& done;std::thread& t;~Join(){done=true;t.join();}} join{done,watcher};
+  try{
+  while(!interrupted&&!stopping){
+    for(std::size_t r=0;r<spectrum.ranges().size()&&!interrupted&&!stopping;++r){
+      const auto& range=spectrum.ranges()[r];const std::size_t bins=range.peak.size();
+      for(std::size_t at=0;at<bins&&!interrupted&&!stopping;at+=piece_bins){
+        const std::size_t count=std::min(piece_bins,bins-at);
+        const double low=range.start_hz+double(at)*SweepSpectrum::bin_hz;
+        // Point k at low + (k + 1/2) * half covers [low + k*half, low + (k+1)*half).
+        const auto trace=source.analyzer_sweep(low+half/2,low+(2*double(count)-0.5)*half,2*count,rbw,c.reference_level_dbm);
+        for(std::size_t i=0;i<count;++i){
+          float peak=0;double mean=0;
+          for(std::size_t k=2*i;k<2*i+2;++k){
+            peak=std::max(peak,std::pow(10.f,trace.peak[k]/10));
+            mean+=std::pow(10.0,double(trace.rms[k])/10)/2;
+          }
+          spectrum.measured(r,at+i,peak,mean);
+        }
+        ++pieces;
+        if(r+1==spectrum.ranges().size()&&at+count==bins)spectrum.pass();
+        if(!publish_sweep(spectrum,pieces,front.str()))return 0;
+      }
+    }
+  }
+  }catch(const std::exception&){if(stopping||interrupted)return 0;throw;}
+  return 0;
 }
 int sweep(iio::Source& source,iio::Config c,const std::vector<SweepRange>& ranges,bool stop_on_eof){
   // Count windows per tuning: one block holds 65536 samples (3.3 ms); the
@@ -136,6 +197,7 @@ int sweep(iio::Source& source,iio::Config c,const std::vector<SweepRange>& range
     while(std::getline(std::cin,line)){if(!line.empty()&&line.back()=='\r')line.pop_back();if(line=="stop"||line=="pause")break;}
     stopping=true;
   }).detach();
+  if(iio::Source::analyzer())return analyzer_sweep(source,c,ranges,stopping);
   c.sample_rate=SweepSpectrum::sample_rate;c.bandwidth=18000000;
   SweepSpectrum probe(ranges);const auto tunings=probe.tunings();
   c.frequency=tunings.front()+SweepSpectrum::lo_offset_hz;

@@ -258,6 +258,9 @@ export function localFloor(values: Float32Array, paths?: Uint8Array): Float32Arr
   return out;
 }
 
+const hackrfFrame = (frame: SweepFrame) =>
+  frame.gainDb === undefined && frame.referenceLevelDbm === undefined;
+
 export class Occupancy {
   ranges: OccupancyRange[] = [];
   frames = 0;
@@ -266,6 +269,11 @@ export class Occupancy {
   vga = 0;
   /** Pluto sweeps: the AD936x manual gain, instead of LNA/VGA. */
   gainDb: number | undefined = undefined;
+  /** FSW sweeps: the reference level (0 dBFS) and resolution bandwidth. */
+  referenceLevelDbm: number | undefined = undefined;
+  rbwHz: number | undefined = undefined;
+  /** Whether the frames come from a HackRF (its RF paths and spurs apply). */
+  hackrf = true;
   /** Sweep time (ms) of the first and latest frame. */
   start = NaN;
   time = NaN;
@@ -287,8 +295,9 @@ export class Occupancy {
         firstActive: new Float64Array(r.bins).fill(NaN),
         lastActive: new Float64Array(r.bins).fill(NaN),
         history: heatHistory(r.bins),
-        // The path edges are the HackRF's; a Pluto (gainDb) has its own front end.
-        paths: frame.gainDb === undefined ? hackrfPaths(r.startHz, frame.binHz, r.bins) : undefined,
+        // The path edges are the HackRF's; a Pluto (gainDb) or FSW
+        // (referenceLevelDbm) has its own front end.
+        paths: hackrfFrame(frame) ? hackrfPaths(r.startHz, frame.binHz, r.bins) : undefined,
       }));
     this.frames++;
     if (Number.isNaN(this.start)) this.start = frame.time;
@@ -298,6 +307,9 @@ export class Occupancy {
     this.lna = frame.lnaGain;
     this.vga = frame.vgaGain;
     this.gainDb = frame.gainDb;
+    this.referenceLevelDbm = frame.referenceLevelDbm;
+    this.rbwHz = frame.rbwHz;
+    this.hackrf = hackrfFrame(frame);
     frame.ranges.forEach((wire, index) => {
       const range = this.ranges[index],
         peak = decodeBins(wire.peak, wire.bins),
@@ -404,9 +416,9 @@ const floorOf = (values: Float32Array, paths?: Uint8Array) => {
 export function detect(occupancy: Occupancy, region?: Region): Emission[] {
   floorMemo = new Map();
   lteRegion = region;
-  // The spur pattern is the HackRF's own; a Pluto (stepped, gainDb) sweep has
-  // other spurs, and a real carrier at whole megahertz must not be hidden.
-  hackrfSpurs = occupancy.gainDb === undefined;
+  // The spur pattern is the HackRF's own; a Pluto or FSW sweep has other
+  // spurs, and a real carrier at whole megahertz must not be hidden.
+  hackrfSpurs = occupancy.hackrf;
   try {
     return detectEmissions(occupancy);
   } finally {
@@ -987,11 +999,15 @@ export function verificationTargets(
         dwell: dwells[candidate.protocol] ?? 2,
         config: {
           backend: base.backend,
-          serial: base.serial,
+          ...(base.backend === 'fsw' ? {} : { serial: base.serial }),
           lna: base.lna,
           vga: base.vga,
-          ...(sweep && base.backend !== 'pluto' ? decoderFrontEnd(e.peak, sweep) : {}),
+          // Per-emission gain is the HackRF's; the Pluto and FSW keep their own.
+          ...(sweep && (base.backend ?? 'hackrf') === 'hackrf'
+            ? decoderFrontEnd(e.peak, sweep)
+            : {}),
           ...(base.backend === 'pluto' && base.iio ? { iio: { ...base.iio } } : {}),
+          ...(base.backend === 'fsw' && base.fsw ? { fsw: { ...base.fsw } } : {}),
           frequency: candidate.frequency,
           sampleRate: 8,
           ...candidate.config,

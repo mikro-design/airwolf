@@ -1,4 +1,5 @@
 // Test-only source. Linked instead of libiio; never included in a shipped worker.
+#include <stdexcept>
 #include "../source.hpp"
 #include <algorithm>
 #include <cmath>
@@ -86,4 +87,7 @@ void Source::read(Block& b){
   s.samples+=65536;
 }
 void Source::cancel()noexcept{state_->cancelled.store(true);}
+// The fake is a Pluto: no analyzer sweep.
+bool Source::analyzer(){return false;}
+AnalyzerTrace Source::analyzer_sweep(double,double,std::size_t,double,double){throw std::runtime_error("The Pluto has no analyzer sweep");}
 }

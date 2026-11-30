@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createRadio, validate, eventReader } = require('../electron/radio.cjs');
+const { createRadio, validate, eventReader, validateSweepEvent } = require('../electron/radio.cjs');
 
 function setup() {
   const children: any[] = [],
@@ -108,6 +108,34 @@ test('a Pluto sweep launches the Pluto worker with its URI, channel and manual g
     '--stop-on-stdin-eof',
   ]);
   await radio.stop();
+});
+
+test('an FSW sweep runs the FSW worker at its reference level, and its frames pass', async () => {
+  const { radio, children, sweeps } = setup();
+  const fsw = { host: '10.1.1.207', referenceLevel: -30, captureMs: 50 };
+  await radio.start({ ...base, backend: 'fsw', fsw, sweep: [[100, 6000]] });
+  expect(children[0].bin).toMatch(/airwolf-fsw(\.exe)?$/);
+  expect(children[0].args).toEqual([
+    '--uri',
+    '10.1.1.207',
+    '--reference-level',
+    '-30',
+    '--sweep',
+    '100:6000',
+    '--stop-on-stdin-eof',
+  ]);
+  // A frame before the first pass ends carries the reference level and RBW.
+  const early = { ...frame(), passes: 0, referenceLevelDbm: -30, rbwHz: 10000 };
+  children[0].stdout.write(JSON.stringify(early) + '\n');
+  await new Promise((r) => setTimeout(r, 0));
+  expect(sweeps).toEqual([early]);
+  await radio.stop();
+  // Without them, a frame before a whole pass is refused; so is a bad RBW.
+  for (const bad of [
+    { ...frame(), passes: 0 },
+    { ...frame(), passes: 0, referenceLevelDbm: -30, rbwHz: 0 },
+  ])
+    expect(() => validateSweepEvent(bad)).toThrow();
 });
 
 test('sweep frames go to the sweep channel, never to the live spectrum', async () => {

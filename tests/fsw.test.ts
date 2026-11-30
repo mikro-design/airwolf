@@ -73,13 +73,11 @@ test('FSW settings are checked before a worker starts', () => {
     /bursts/,
   );
   expect(() => validate({ ...config, decoder: 'ble', bleFollow: true })).toThrow(/continuous/);
-  expect(() =>
-    validate({
-      ...config,
-      decoder: 'none',
-      sweep: [[2400, 2500]],
-    }),
-  ).toThrow(/Explore/);
+  // Explore sweeps run as the FSW's own swept spectrum: power only.
+  expect(() => validate({ ...config, decoder: 'none', sweep: [[1, 6000]] })).not.toThrow();
+  expect(() => validate({ ...config, decoder: 'ble', sweep: [[2400, 2500]] })).toThrow(
+    /power only/,
+  );
 });
 
 test('the FSW worker gets its address, reference level and capture length in samples', async () => {
