@@ -1137,7 +1137,9 @@ export default memo(function IqCapture({
                     ? 'Duration reached · '
                     : take.reason === 'stopped'
                       ? 'Stopped manually · '
-                      : ''}
+                      : take.trigger
+                        ? `Mask trigger: ${take.trigger.levelDb.toFixed(1)} dBFS over a ${take.trigger.maskDb.toFixed(1)} dBFS mask at ${(take.trigger.frequencyHz / 1e6).toFixed(3)} MHz, ${((take.trigger.firstSample / take.sampleRateHz) * 1000).toFixed(1)} ms in · `
+                        : ''}
                 {packets.length} captured frames ·{' '}
                 {plot?.envelope.reduce((n, e) => n + e[7], 0).toLocaleString() ?? '…'} clipped
                 samples in view{take.synthetic ? ' · generated fixture' : ''}

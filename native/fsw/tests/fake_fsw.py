@@ -378,6 +378,53 @@ with tempfile.TemporaryDirectory(prefix="airwolf-fsw-") as tmp:
           "recorded codes are the FSW volts at the reference-level scale")
     left_as_found(fake, "recording")
 
+# 8. Frequency-mask trigger in the shared live loop (the Pluto's too): each
+# capture holds one strong 1 ms burst at +1 MHz; every capture triggers once,
+# and each recording is exactly the served codes around its burst.
+with tempfile.TemporaryDirectory(prefix="airwolf-fsw-mask-") as tmp:
+    rate, capture, burst = 8000000, 1000000, (500000, 508000)
+    rng = np.random.default_rng(11)
+    codes = rng.integers(-3, 4, size=capture) + 1j * rng.integers(-3, 4, size=capture) + (0.2 + 0.2j)
+    t = np.arange(*burst) / rate
+    codes[burst[0]:burst[1]] += np.rint(3000 * np.exp(2j * np.pi * 1e6 * t))
+    expected = np.empty(2 * capture, dtype="<i2")
+    expected[::2], expected[1::2] = np.rint(codes.real), np.rint(codes.imag)
+    fake = Fake(volts=volts(codes))
+    folder = pathlib.Path(tmp) / "takes"
+    folder.mkdir()
+    pre = post = rate // 50  # 20 ms
+    child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", "--live", "--frequency", "2402000000", "--sample-rate", str(rate),
+                              "--reference-level", str(REFERENCE_DBM), "--capture-samples", str(capture), "--decoder", "none",
+                              "--retain-iq", "--stop-on-stdin-eof", "--mask", "2402500000:-50,2403500000:-50", "--mask-dir", str(folder),
+                              "--mask-pre-samples", str(pre), "--mask-post-samples", str(post)],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    triggers, deadline = [], time.time() + 30
+    while time.time() < deadline and len(triggers) < 3:
+        line = child.stdout.readline()
+        if not line:
+            break
+        event = json.loads(line)
+        if event.get("type") == "mask-trigger":
+            triggers.append(event)
+    child.stdin.write("stop\n")
+    child.stdin.flush()
+    child.wait(timeout=30)
+    check(len(triggers) == 3 and all(not e["error"] for e in triggers), f"mask: one trigger per capture ({triggers}) {child.stderr.read()[-300:]}")
+    for e in triggers:
+        data = np.fromfile(e["path"], dtype="<i2") if e["path"] else np.array([], dtype="<i2")
+        n = data.size // 2
+        # Where in the capture the recording starts: the unique offset at
+        # which its first samples match the served codes.
+        starts = [k for k in range(capture - 64) if np.array_equal(expected[2 * k:2 * k + 128], data[:128])] if n >= 64 else []
+        k = starts[0] if len(starts) == 1 else -1
+        check(n == e["endSample"] - e["firstSample"] and k >= 0 and np.array_equal(data, expected[2 * k:2 * (k + n)]),
+              f"mask: recording {e['trigger']} is the served codes exactly (offset {starts[:3]})")
+        # Post-trigger time runs from the trigger (the burst's first window).
+        check(k >= 0 and k <= burst[0] - pre and k + n >= burst[0] + post and k + n >= burst[1],
+              f"mask: recording {e['trigger']} holds the burst, 20 ms before and after its start ({k}..{k + n})")
+        check(abs(e["frequencyHz"] - 2403000000) <= 8000, f"mask: trigger {e['trigger']} at the burst frequency ({e['frequencyHz']})")
+    left_as_found(fake, "mask trigger")
+
 if failures:
     sys.exit(f"{len(failures)} FSW receiver check(s) failed")
 print("FSW receiver checks passed")

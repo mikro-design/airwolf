@@ -4080,3 +4080,19 @@ td.packet-number {
 .nav-count.tee-on {
   color: #7ee2a8;
 }
+.mask-controls .control-label {
+  color: #ffb3aa;
+}
+.mask-controls input[type='number'] {
+  width: 58px;
+  padding: 2px 4px;
+  font: 9px var(--mono);
+}
+.mask-note {
+  color: #f0a39a;
+  font-size: 9px;
+}
+.tag.mask-armed {
+  color: #ffb3aa;
+  border-color: #ff7a6c88;
+}

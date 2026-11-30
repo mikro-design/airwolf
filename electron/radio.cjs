@@ -129,8 +129,82 @@ function validateSweep(config) {
   }
   if ((config.decoder ?? 'none') !== 'none') throw new Error('A sweep measures power only');
 }
+// Frequency-mask trigger: points [Hz, dB] in increasing frequency (whole
+// hertz), and pre-/post-trigger margins. The receiver records around every
+// spectrum window that rises above the mask.
+function validateMask(config) {
+  const m = config.mask;
+  if (!m || typeof m !== 'object' || !Array.isArray(m.points))
+    throw new Error('Invalid mask trigger');
+  if (m.points.length < 2 || m.points.length > 1024) throw new Error('A mask has 2 to 1024 points');
+  let last = -1;
+  for (const p of m.points) {
+    if (
+      !Array.isArray(p) ||
+      p.length !== 2 ||
+      !Number.isSafeInteger(p[0]) ||
+      p[0] <= last ||
+      p[0] > 7e9 ||
+      !Number.isFinite(p[1]) ||
+      p[1] < -200 ||
+      p[1] > 50
+    )
+      throw new Error('Invalid mask point');
+    last = p[0];
+  }
+  for (const key of ['preMs', 'postMs'])
+    if (!Number.isFinite(m[key]) || m[key] < 0 || m[key] > 250)
+      throw new Error('Mask trigger margins are 0 to 250 ms');
+  if (config.sweep || config.bleFollow || config.bleAuxFollow || config.blePeriodicFollow)
+    throw new Error('A mask trigger needs fixed tuning: turn off following');
+}
+function maskArguments(config, directory) {
+  if (!config.mask) return [];
+  if (typeof directory !== 'string' || !directory)
+    throw new Error('No folder for mask trigger takes');
+  const samples = (ms) => String(Math.round((ms / 1000) * config.sampleRate * 1e6));
+  return [
+    '--mask',
+    config.mask.points.map(([hz, db]) => `${hz}:${db.toFixed(2)}`).join(','),
+    '--mask-dir',
+    directory,
+    '--mask-pre-samples',
+    samples(config.mask.preMs),
+    '--mask-post-samples',
+    samples(config.mask.postMs),
+  ];
+}
+function validateMaskTrigger(event, directory) {
+  const ints = [
+    'trigger',
+    'firstSample',
+    'endSample',
+    'triggerFirstSample',
+    'triggerEndSample',
+    'frequencyHz',
+  ];
+  if (
+    event.version !== 1 ||
+    event.type !== 'mask-trigger' ||
+    !ints.every((k) => Number.isSafeInteger(event[k]) && event[k] >= 0) ||
+    !['levelDb', 'maskDb', 'epochMs'].every((k) => Number.isFinite(event[k])) ||
+    typeof event.path !== 'string' ||
+    typeof event.error !== 'string' ||
+    event.error.length > 4096 ||
+    event.triggerEndSample <= event.triggerFirstSample ||
+    (!event.error &&
+      (event.endSample <= event.firstSample ||
+        event.endSample - event.firstSample > 134217728 ||
+        // The receiver writes only into the folder it was given.
+        path.dirname(event.path) !== directory ||
+        !/^mask-\d+\.iq$/.test(path.basename(event.path))))
+  )
+    throw new Error('Invalid native mask trigger event');
+  return event;
+}
 function validate(config) {
   if (!config || typeof config !== 'object') throw new Error('Invalid radio settings');
+  if (config.mask !== undefined) validateMask(config);
   fsw.validate(config);
   if (config.sweep !== undefined) validateSweep(config);
   for (const key of ['amp', 'antennaPower'])
@@ -1057,9 +1131,11 @@ function eventReader(onEvent, onInvalid) {
                 ? validateSnapshot(event)
                 : event.type === 'iq-recording'
                   ? validateRecording(event)
-                  : event.type === 'sweep'
-                    ? validateSweepEvent(event)
-                    : validateSpectrum(event);
+                  : event.type === 'mask-trigger'
+                    ? event
+                    : event.type === 'sweep'
+                      ? validateSweepEvent(event)
+                      : validateSpectrum(event);
   };
   return (chunk) => {
     pending += decoder.write(chunk);
@@ -1119,7 +1195,7 @@ function sweepArguments(config) {
     ...(config.serial !== undefined ? ['--serial', config.serial] : []),
   ];
 }
-function receiverArguments(config, recording) {
+function receiverArguments(config, recording, maskDirectory) {
   const args = [
     '--frequency',
     String(Math.round(config.frequency * 1e6)),
@@ -1192,6 +1268,10 @@ function receiverArguments(config, recording) {
       throw new Error('Invalid IQ recording request');
     args.push('--record-iq', recording.path, '--record-samples', String(recording.samples));
   }
+  if (config.mask) {
+    if (recording) throw new Error('Disarm the mask trigger before recording an IQ take');
+    args.push(...maskArguments(config, maskDirectory));
+  }
   return args;
 }
 
@@ -1202,9 +1282,11 @@ function createRadio(
   sendPacket = () => {},
   sendRecording = () => {},
   sendSweep = () => {},
+  sendMaskTrigger = () => {},
 ) {
   let processHandle = null,
-    stopping = null;
+    stopping = null,
+    maskDirectory = null;
   function info(request) {
     if (request?.backend === 'fsw') return fsw.info(dependencies.execFile, request);
     if (request !== undefined) return iio.info(dependencies.execFile, request);
@@ -1287,7 +1369,9 @@ function createRadio(
             : 'Opening native libhackrf receiver…',
     });
     if (config.sweep && recording) throw new Error('A sweep cannot record IQ');
-    const args = config.sweep ? sweepArguments(config) : receiverArguments(config, recording);
+    const args = config.sweep
+      ? sweepArguments(config)
+      : receiverArguments(config, recording, maskDirectory);
     const child = dependencies.spawn(
       config.backend === 'fsw'
         ? fsw.executable()
@@ -1338,6 +1422,11 @@ function createRadio(
         }
         if (event.type === 'iq-snapshot') {
           child.iqPending?.finish(event.error ? new Error(event.error) : null, event);
+          return;
+        }
+        if (event.type === 'mask-trigger') {
+          if (!config.mask) throw new Error('Unexpected mask trigger');
+          sendMaskTrigger(validateMaskTrigger(event, maskDirectory), child.iqConfig);
           return;
         }
         if (event.type === 'iq-recording') {
@@ -1564,6 +1653,10 @@ function createRadio(
   };
   return {
     info,
+    // Where the receiver writes mask trigger recordings (the app's own folder).
+    setMaskDirectory: (directory) => {
+      maskDirectory = directory;
+    },
     pause: () => enqueue(pause),
     snapshot: (reference, destination) => enqueue(() => snapshot(reference, destination)),
     start: (config, recording) => enqueue(() => start(config, recording)),
@@ -1580,4 +1673,6 @@ module.exports = {
   validateAuxFollow,
   validatePeriodicFollow,
   validateRecording,
+  validateMask,
+  validateMaskTrigger,
 };

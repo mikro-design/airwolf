@@ -78,6 +78,10 @@ and other GNSS signals are not implemented.
 
 Experimental Pluto+ USB/Ethernet reception uses native libiio, preserves the driver’s sample precision in the IQ editor, and uses the existing receive chains. Physical Pluto reception and throughput are not yet verified. See [Pluto+ setup, limits and testing](docs/pluto.md).
 
+## Frequency-mask trigger
+
+Draw a limit line over the live spectrum, flat or learned from Max hold plus a margin, and every FFT window that rises above it records IQ from a chosen time before to a time after into the take library, where it can be replayed, inspected and exported. See [Frequency-mask trigger](docs/user-guide.md#frequency-mask-trigger).
+
 ## Data tee and MCP
 
 Turn on **Data tee** to stream decoded packets, receiver status, Discovery findings and (on request) spectrum and sweep frames from every mode to local programs over a private socket, one JSON object per line. A bundled MCP server gives agents such as Claude Code read-only access to them, including IQ export from takes. See [Data tee and MCP server](docs/data-tee.md).
