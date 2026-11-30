@@ -105,6 +105,17 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
   callbacks.current = { onBegin, onEnd, onOpen };
   const running = !!runner.current && (state?.phase === 'sweeping' || state?.phase === 'verifying');
 
+  // Data tee: the report as it develops, at most every 2 s, and when the
+  // phase changes (a finished or stopped run is always sent).
+  const teeSent = useRef({ at: 0, phase: '' });
+  useEffect(() => {
+    if (!state || !window.tee) return;
+    const now = Date.now();
+    const last = teeSent.current;
+    if (state.phase === last.phase && now - last.at < 2000) return;
+    teeSent.current = { at: now, phase: state.phase };
+    window.tee.finding(activityReport(state, region)).catch(() => {});
+  }, [state, region]);
   const finish = useCallback(() => runner.current?.finish(), []);
   const stop = useCallback(async () => {
     await runner.current?.stop();
@@ -558,8 +569,17 @@ function download(blob: Blob, name: string) {
 // Everything measured, for the case file: the emissions with their candidate
 // protocols, and each decoder tuning with its frame counts.
 function save(state: DiscoveryState, region: Region) {
-  const report = {
+  download(
+    new Blob([JSON.stringify(activityReport(state, region), null, 2)], {
+      type: 'application/json',
+    }),
+    `airwolf-activity-${Date.now()}.json`,
+  );
+}
+export function activityReport(state: DiscoveryState, region: Region) {
+  return {
     recordedAt: new Date().toISOString(),
+    phase: state.phase,
     ranges: state.ranges,
     sweptSeconds: state.swept,
     passes: state.occupancy.passes,
@@ -596,10 +616,6 @@ function save(state: DiscoveryState, region: Region) {
       error: r.error,
     })),
   };
-  download(
-    new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
-    `airwolf-activity-${Date.now()}.json`,
-  );
 }
 
 function verdict(results: SurveyResult[], confirmed: boolean) {

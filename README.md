@@ -78,6 +78,10 @@ and other GNSS signals are not implemented.
 
 Experimental Pluto+ USB/Ethernet reception uses native libiio, preserves the driver’s sample precision in the IQ editor, and uses the existing receive chains. Physical Pluto reception and throughput are not yet verified. See [Pluto+ setup, limits and testing](docs/pluto.md).
 
+## Data tee and MCP
+
+Turn on **Data tee** to stream decoded packets, receiver status, Discovery findings and (on request) spectrum and sweep frames from every mode to local programs over a private socket, one JSON object per line. A bundled MCP server gives agents such as Claude Code read-only access to them, including IQ export from takes. See [Data tee and MCP server](docs/data-tee.md).
+
 ## R&S FSW signal analyzers
 
 Experimental reception through an R&S FSW over LAN (SCPI): the FSW captures in bursts and Airwolf decodes each capture with the existing receive chains, with 0 dBFS at the analyzer's reference level. With an FSW, Airwolf also receives IEEE 802.15.4 HRP UWB (802.15.4a/z BPRF and 15.6 MHz PRF) from 998.4 MS/s triggered captures; it is tested with generated signals, not yet on air. See [FSW setup, levels and limits](docs/fsw.md).

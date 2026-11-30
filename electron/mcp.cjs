@@ -1,0 +1,483 @@
+#!/usr/bin/env node
+// Airwolf MCP server: gives an MCP client (Claude Code, for one) read-only
+// access to what a running Airwolf receives, through the app's data tee.
+// Speaks MCP over stdio (newline-delimited JSON-RPC 2.0) and needs nothing
+// but Node: run it with the app's own runtime,
+//   ELECTRON_RUN_AS_NODE=1 /Applications/Airwolf.app/Contents/MacOS/Airwolf \
+//     /Applications/Airwolf.app/Contents/Resources/app.asar/electron/mcp.cjs
+// or with `node electron/mcp.cjs` from a checkout. --socket PATH (or
+// AIRWOLF_TEE_SOCKET) overrides where the tee is looked for.
+'use strict';
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+
+const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const RING = 5000;
+
+function defaultSocket(platform = process.platform, home = os.homedir()) {
+  if (platform === 'win32') return `\\\\.\\pipe\\airwolf-tee-${os.userInfo().username}`;
+  const userData =
+    platform === 'darwin'
+      ? path.join(home, 'Library', 'Application Support', 'Airwolf')
+      : path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Airwolf');
+  return path.join(userData, 'tee', 'airwolf.sock');
+}
+
+const hex = (bytes) => Buffer.from(bytes ?? []).toString('hex');
+// An address as typed (00:12:4B:…, 0x1234, aabbcc) matched against the frame
+// bytes in either byte order: 802.15.4 and BLE carry addresses little-endian.
+function addressPattern(text) {
+  const clean = String(text)
+    .toLowerCase()
+    .replace(/^0x/, '')
+    .replace(/[^0-9a-f]/g, '');
+  if (clean.length < 4 || clean.length % 2) return null;
+  const reversed = clean.match(/../g).reverse().join('');
+  return [clean, reversed];
+}
+
+function createState() {
+  return {
+    connected: false,
+    error: null,
+    hello: null,
+    status: null,
+    packets: [],
+    dropped: 0,
+    spectrum: null,
+    sweep: null,
+    finding: null,
+    iq: null,
+    waiters: new Set(),
+  };
+}
+
+function matches(entry, { protocol, address, validOnly, source }) {
+  const p = entry.data;
+  if (protocol && p.protocol !== protocol) return false;
+  if (source && entry.source !== source) return false;
+  if (validOnly && p.integrity !== 'valid') return false;
+  if (address) {
+    const h = hex(p.bytes);
+    if (!address.some((a) => h.includes(a))) return false;
+  }
+  return true;
+}
+
+function packetView(entry) {
+  const { bytes, ...metadata } = entry.data;
+  return {
+    seq: entry.seq,
+    time: entry.time,
+    source: entry.source,
+    ...(entry.take ? { take: entry.take } : {}),
+    ...metadata,
+    length: bytes?.length ?? 0,
+    hex: hex(bytes),
+  };
+}
+
+// Bins as [frequencyHz, dB]: a live spectrum's dBFS bins across its capture,
+// or a sweep frame's peak-hold ranges (base64, dB = q/2 - 127.5, q = 0 not
+// measured).
+function binsOf(frame, source) {
+  if (!frame) return [];
+  if (source === 'sweep') {
+    const out = [];
+    for (const r of frame.ranges ?? []) {
+      const q = Buffer.from(r.peak, 'base64');
+      const step = (r.stopHz - r.startHz) / r.bins;
+      for (let i = 0; i < q.length; i++)
+        if (q[i]) out.push([r.startHz + (i + 0.5) * step, q[i] / 2 - 127.5]);
+    }
+    return out;
+  }
+  const bins = frame.bins;
+  if (!Array.isArray(bins)) return [];
+  const low = frame.centerFrequencyHz - frame.sampleRateHz / 2;
+  const step = frame.sampleRateHz / bins.length;
+  return bins.map((v, i) => [low + (i + 0.5) * step, v]);
+}
+// The strongest bins at least 6 dB above the median, at least three bins'
+// width apart.
+function peaks(frame, count, source = 'spectrum') {
+  const bins = binsOf(frame, source);
+  if (!bins.length) return null;
+  const sorted = bins.map((b) => b[1]).sort((a, b) => a - b);
+  const floor = sorted[Math.floor(sorted.length / 2)];
+  const width = bins.length > 1 ? Math.abs(bins[1][0] - bins[0][0]) : 0;
+  const chosen = [];
+  for (const [hz, db] of [...bins].sort((a, b) => b[1] - a[1])) {
+    if (db < floor + 6 || chosen.length >= count) break;
+    if (chosen.some((c) => Math.abs(c.frequencyHz - hz) < 3 * width)) continue;
+    chosen.push({ frequencyHz: Math.round(hz), db: +db.toFixed(1) });
+  }
+  return {
+    unit: source === 'sweep' ? 'dB (sweep peak hold)' : 'dBFS',
+    lowHz: Math.round(bins[0][0] - width / 2),
+    highHz: Math.round(bins.at(-1)[0] + width / 2),
+    floor: +floor.toFixed(1),
+    peaks: chosen,
+  };
+}
+
+const TOOLS = [
+  {
+    name: 'status',
+    description:
+      'Whether Airwolf is reachable, what the receiver is doing (state, message), and counts of what the tee has delivered.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'recent_packets',
+    description:
+      'Packets Airwolf decoded recently (live, or replayed from IQ), newest last: protocol, channel, frequency, integrity, PHY metadata and the frame bytes in hex.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        protocol: { type: 'string', description: 'e.g. ble, zigbee, 15p4, wifi, lte, uwb' },
+        address: {
+          type: 'string',
+          description: 'Bytes to find in the frame, either byte order (00:12:4B:…, 0x1234)',
+        },
+        since_seq: { type: 'integer', description: 'Only packets after this seq' },
+        valid_only: { type: 'boolean', description: 'Only frames whose checksum passed' },
+        source: { type: 'string', enum: ['live', 'replay'] },
+        limit: { type: 'integer', minimum: 1, maximum: 500, default: 50 },
+      },
+    },
+  },
+  {
+    name: 'wait_for_packets',
+    description:
+      'Wait until Airwolf decodes packets matching the filter (or the timeout passes) and return them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        protocol: { type: 'string' },
+        address: { type: 'string' },
+        valid_only: { type: 'boolean' },
+        count: { type: 'integer', minimum: 1, maximum: 100, default: 1 },
+        timeout_s: { type: 'number', minimum: 0.1, maximum: 120, default: 30 },
+      },
+    },
+  },
+  {
+    name: 'spectrum_peaks',
+    description:
+      'The strongest signals in the latest live spectrum, or in the latest Explore/Discovery sweep frame, with the noise floor.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        source: { type: 'string', enum: ['spectrum', 'sweep'], default: 'spectrum' },
+        count: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
+      },
+    },
+  },
+  {
+    name: 'findings',
+    description:
+      'The latest Discovery report: emissions found by the sweep, likely uses, and what each decoder confirmed.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'iq_takes',
+    description: 'IQ recordings (takes) Airwolf holds, with their sample counts and settings.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'export_iq',
+    description:
+      'Export samples [first, end) of an IQ take as a SigMF file pair in Airwolf’s tee-exports folder; returns the path.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        take: { type: 'string' },
+        first: { type: 'integer', minimum: 0 },
+        end: { type: 'integer', minimum: 1 },
+      },
+      required: ['take', 'first', 'end'],
+    },
+  },
+];
+
+function createServer({ socketPath, write, connect = net.connect, retryMs = 2000 }) {
+  const state = createState();
+  let socket = null;
+  let buffer = '';
+  let requestId = 0;
+  let closed = false;
+  let retry = null;
+  const pending = new Map();
+
+  function onEvent(event) {
+    switch (event.kind) {
+      case 'hello':
+        state.hello = event.data;
+        state.status = event.data.status ?? state.status;
+        break;
+      case 'status':
+        state.status = event.data;
+        break;
+      case 'packet': {
+        const entry = {
+          seq: event.seq,
+          time: event.time,
+          source: event.source,
+          take: event.take,
+          data: event.data,
+        };
+        state.packets.push(entry);
+        if (state.packets.length > RING) state.packets.splice(0, state.packets.length - RING);
+        for (const waiter of state.waiters) waiter(entry);
+        break;
+      }
+      case 'dropped':
+        state.dropped += event.packets;
+        break;
+      case 'spectrum':
+      case 'sweep':
+      case 'finding':
+      case 'iq':
+        state[event.kind] = event.data;
+        break;
+      case 'response': {
+        const p = pending.get(event.id);
+        if (!p) break;
+        pending.delete(event.id);
+        if (event.error) p.reject(new Error(event.error));
+        else p.resolve(event.result);
+        break;
+      }
+    }
+  }
+
+  function open() {
+    if (closed || socket) return;
+    const s = connect(socketPath);
+    socket = s;
+    s.setEncoding('utf8');
+    s.on('connect', () => {
+      state.connected = true;
+      state.error = null;
+      s.write(
+        JSON.stringify({
+          subscribe: ['status', 'packet', 'spectrum', 'sweep', 'finding', 'iq'],
+          spectrumHz: 1,
+        }) + '\n',
+      );
+    });
+    s.on('data', (chunk) => {
+      buffer += chunk;
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        const text = buffer.slice(0, index);
+        buffer = buffer.slice(index + 1);
+        try {
+          onEvent(JSON.parse(text));
+        } catch {
+          /* A malformed line is skipped. */
+        }
+      }
+    });
+    s.on('error', (e) => {
+      state.error =
+        e.code === 'ENOENT' || e.code === 'ECONNREFUSED'
+          ? 'Airwolf is not running, or its data tee is off'
+          : e.message;
+    });
+    s.on('close', () => {
+      state.connected = false;
+      socket = null;
+      buffer = '';
+      for (const p of pending.values()) p.reject(new Error('Airwolf disconnected'));
+      pending.clear();
+      if (!closed) retry = setTimeout(open, retryMs);
+    });
+  }
+
+  function request(name, fields = {}) {
+    if (!socket || !state.connected)
+      return Promise.reject(new Error(state.error ?? 'Not connected to Airwolf'));
+    const id = ++requestId;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      socket.write(JSON.stringify({ id, request: name, ...fields }) + '\n');
+    });
+  }
+
+  function need() {
+    if (!state.connected) throw new Error(state.error ?? 'Not connected to Airwolf');
+  }
+
+  async function call(name, args = {}) {
+    switch (name) {
+      case 'status':
+        return {
+          connected: state.connected,
+          socket: socketPath,
+          ...(state.error && !state.connected ? { error: state.error } : {}),
+          app: state.hello && { name: state.hello.app, version: state.hello.version },
+          receiver: state.status,
+          packetsBuffered: state.packets.length,
+          lastPacketSeq: state.packets.at(-1)?.seq ?? null,
+          packetsDroppedByTee: state.dropped,
+          spectrum: state.spectrum
+            ? {
+                centerFrequencyHz: state.spectrum.centerFrequencyHz,
+                sampleRateHz: state.spectrum.sampleRateHz,
+              }
+            : null,
+        };
+      case 'recent_packets': {
+        need();
+        const address = args.address ? addressPattern(args.address) : null;
+        if (args.address && !address) throw new Error('address must be whole bytes in hex');
+        const filter = {
+          protocol: args.protocol,
+          address,
+          validOnly: args.valid_only,
+          source: args.source,
+        };
+        const limit = Math.min(500, Math.max(1, args.limit ?? 50));
+        const since = args.since_seq ?? -Infinity;
+        const found = state.packets.filter((e) => e.seq > since && matches(e, filter));
+        return { packets: found.slice(-limit).map(packetView), matched: found.length };
+      }
+      case 'wait_for_packets': {
+        need();
+        const address = args.address ? addressPattern(args.address) : null;
+        if (args.address && !address) throw new Error('address must be whole bytes in hex');
+        const filter = { protocol: args.protocol, address, validOnly: args.valid_only };
+        const count = Math.min(100, Math.max(1, args.count ?? 1));
+        const timeout = Math.min(120, Math.max(0.1, args.timeout_s ?? 30)) * 1000;
+        const got = [];
+        await new Promise((resolve) => {
+          const waiter = (entry) => {
+            if (!matches(entry, filter)) return;
+            got.push(entry);
+            if (got.length >= count) done();
+          };
+          const timer = setTimeout(() => done(), timeout);
+          function done() {
+            clearTimeout(timer);
+            state.waiters.delete(waiter);
+            resolve();
+          }
+          state.waiters.add(waiter);
+        });
+        return { packets: got.map(packetView), timedOut: got.length < count };
+      }
+      case 'spectrum_peaks': {
+        need();
+        const source = args.source === 'sweep' ? 'sweep' : 'spectrum';
+        const result = peaks(state[source], Math.min(50, Math.max(1, args.count ?? 10)), source);
+        if (!result)
+          throw new Error(
+            source === 'sweep'
+              ? 'No sweep frame yet: run Explore or Discovery'
+              : 'No spectrum yet: start the receiver',
+          );
+        return result;
+      }
+      case 'findings':
+        need();
+        if (!state.finding) throw new Error('No Discovery report yet: run Discovery in Airwolf');
+        return state.finding;
+      case 'iq_takes':
+        return { takes: await request('iq_takes') };
+      case 'export_iq':
+        return await request('iq_export', { take: args.take, first: args.first, end: args.end });
+      default:
+        throw new Error(`Unknown tool ${name}`);
+    }
+  }
+
+  async function handle(message) {
+    const { id, method, params } = message;
+    const reply = (result) => id !== undefined && write({ jsonrpc: '2.0', id, result });
+    const fail = (code, text) =>
+      id !== undefined && write({ jsonrpc: '2.0', id, error: { code, message: text } });
+    switch (method) {
+      case 'initialize': {
+        const asked = params?.protocolVersion;
+        return reply({
+          protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+          capabilities: { tools: {} },
+          serverInfo: { name: 'airwolf', version: '1.0.0' },
+          instructions:
+            'Read-only access to a running Airwolf SDR receiver: decoded packets, spectrum peaks, Discovery findings and IQ takes. Airwolf must be running with Data tee (in its sidebar) turned on.',
+        });
+      }
+      case 'ping':
+        return reply({});
+      case 'tools/list':
+        return reply({ tools: TOOLS });
+      case 'tools/call':
+        try {
+          const result = await call(params?.name, params?.arguments ?? {});
+          return reply({
+            content: [{ type: 'text', text: JSON.stringify(result) }],
+            structuredContent: result,
+          });
+        } catch (e) {
+          return reply({ content: [{ type: 'text', text: e.message }], isError: true });
+        }
+      default:
+        if (method?.startsWith('notifications/')) return;
+        return fail(-32601, `Method not found: ${method}`);
+    }
+  }
+
+  function close() {
+    closed = true;
+    clearTimeout(retry);
+    socket?.destroy();
+  }
+
+  open();
+  return { handle, close, state, call };
+}
+
+function main() {
+  const index = process.argv.indexOf('--socket');
+  const socketPath =
+    (index > 0 && process.argv[index + 1]) || process.env.AIRWOLF_TEE_SOCKET || defaultSocket();
+  const server = createServer({
+    socketPath,
+    write: (message) => process.stdout.write(JSON.stringify(message) + '\n'),
+  });
+  let buffer = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    buffer += chunk;
+    let i;
+    while ((i = buffer.indexOf('\n')) >= 0) {
+      const text = buffer.slice(0, i).trim();
+      buffer = buffer.slice(i + 1);
+      if (!text) continue;
+      let message;
+      try {
+        message = JSON.parse(text);
+      } catch {
+        process.stdout.write(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: null,
+            error: { code: -32700, message: 'Parse error' },
+          }) + '\n',
+        );
+        continue;
+      }
+      void server.handle(message);
+    }
+  });
+  process.stdin.on('end', () => {
+    server.close();
+    process.exit(0);
+  });
+}
+
+if (require.main === module) main();
+module.exports = { createServer, defaultSocket, addressPattern, peaks, TOOLS };

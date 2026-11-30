@@ -1,4 +1,5 @@
 import { FswSettings, type UwbCapture } from './components/FswSettings';
+import DataTee from './components/DataTee';
 import { UWB_DEFAULT_TRIGGER_DBM, UWB_SAMPLE_RATE } from './lib/uwb';
 import { PlutoSettings } from './components/PlutoSettings';
 import { buildRevision } from './lib/build';
@@ -37,6 +38,7 @@ import {
   FolderOpen,
   Layers,
   ListFilter,
+  Share2,
   Pause,
   Play,
   Radio,
@@ -320,6 +322,8 @@ export default function App() {
   const contextFrames = useRef(frames);
   contextFrames.current = frames;
   const [catalog, setCatalog] = useState(false),
+    [teeOpen, setTeeOpen] = useState(false),
+    [teeOn, setTeeOn] = useState(false),
     [help, setHelp] = useState(false),
     [hexModal, setHexModal] = useState(false),
     [hexInput, setHexInput] = useState(''),
@@ -812,6 +816,7 @@ export default function App() {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setCatalog(false);
+        setTeeOpen(false);
         setHexModal(false);
         setHelp(false);
       }
@@ -824,7 +829,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', key);
   }, []);
   useEffect(() => {
-    if (!catalog && !hexModal && !help) return;
+    if (!catalog && !hexModal && !help && !teeOpen) return;
     const regions = document.querySelectorAll<HTMLElement>('.sidebar, .workspace, .statusbar');
     regions.forEach((region) => (region.inert = true));
     const dialog = document.querySelector<HTMLElement>('[role=dialog]');
@@ -852,7 +857,17 @@ export default function App() {
       regions.forEach((region) => (region.inert = false));
       document.removeEventListener('keydown', trap);
     };
-  }, [catalog, hexModal, help]);
+  }, [catalog, hexModal, help, teeOpen]);
+  useEffect(() => {
+    const bridge = window.tee;
+    if (!bridge) return;
+    const off = bridge.onState((state) => setTeeOn(state.enabled));
+    bridge.state().then(
+      (state) => setTeeOn(state.enabled),
+      () => {},
+    );
+    return off;
+  }, []);
   function tune(value: number) {
     if (iqBusy) return;
     // UWB channels reach 9984 MHz; the FSW receives them.
@@ -1186,6 +1201,12 @@ export default function App() {
         <button className="nav-item" onClick={() => setCatalog(true)}>
           <Layers size={17} /> Protocol catalog <span className="nav-count">{profiles.length}</span>
         </button>
+        {window.tee && (
+          <button className="nav-item" onClick={() => setTeeOpen(true)}>
+            <Share2 size={17} /> Data tee{' '}
+            <span className={`nav-count${teeOn ? ' tee-on' : ''}`}>{teeOn ? 'On' : 'Off'}</span>
+          </button>
+        )}
         <div className="receiver-scroll">
           <fieldset className="receiver-locked" disabled={iqBusy || surveyActive}>
             <div className="sidebar-section-title">
@@ -2281,6 +2302,7 @@ export default function App() {
           </button>
         </div>
       )}
+      {teeOpen && <DataTee onClose={() => setTeeOpen(false)} />}
       {catalog && (
         <Catalog onClose={() => setCatalog(false)} onSelect={(p) => void chooseProfile(p)} />
       )}

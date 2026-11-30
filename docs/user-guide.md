@@ -644,6 +644,12 @@ Select **Pluto+ · USB / Ethernet** as the input source, discover a USB receiver
 
 This integration is experimental: physical Pluto+ reception and sustained transport rates have not yet been verified. One RX input runs at a time; timed BLE following remains HackRF-only. See the [Pluto+ setup and limitations](pluto.md) for driver setup, supported rates, sample-format details and tests.
 
+## Data tee and MCP server
+
+**Data tee** in the sidebar streams what Airwolf receives to other programs on this computer while it runs: every decoded packet (live from any radio and protocol, and from IQ replay), receiver status, IQ take changes and Discovery reports, and on request spectrum and sweep frames. Programs connect to a socket only your account can open; the panel shows its path. They cannot control the radio, and decrypted payloads and keys are never sent. A program that falls behind loses packets (and is told how many) without slowing the receiver.
+
+The panel also shows the command that registers Airwolf's MCP server with Claude Code. The agent can then list recent packets, wait for new ones, read spectrum peaks and Discovery findings, and export IQ from takes. The setting is remembered across restarts. See [Data tee and MCP server](data-tee.md) for the format and the tools.
+
 ## R&S FSW signal analyzer
 
 Select **R&S FSW · LAN** as the input source, enter the analyzer's IP address and click **Connect**. **Reference level** (0 dBFS on the plot) and **Capture length** replace the HackRF controls. The FSW captures in bursts: each capture is continuous, and the spectrum footer shows how much of the air time the captures cover. GPS, BLE channel following and Explore sweeps need continuous reception and stay with the HackRF and Pluto. While receiving, the FSW is in remote mode in a channel of its own; stopping returns it to the channel it was on and to local control. With the FSW selected, **UWB** appears under Protocol: it receives IEEE 802.15.4 HRP UWB at 998.4 MS/s, with captures started by the FSW's IF power trigger (**Trigger level**) and **Capture length** of 0.25 to 5 ms. See [FSW setup, levels and limits](fsw.md).

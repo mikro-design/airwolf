@@ -76,3 +76,10 @@ contextBridge.exposeInMainWorld('lorawanKeys', {
   add: (entry) => ipcRenderer.invoke('lorawan-keys:add', entry),
   remove: (id) => ipcRenderer.invoke('lorawan-keys:remove', id),
 });
+contextBridge.exposeInMainWorld('tee', {
+  state: () => ipcRenderer.invoke('tee:state'),
+  enable: () => ipcRenderer.invoke('tee:enable'),
+  disable: () => ipcRenderer.invoke('tee:disable'),
+  finding: (report) => ipcRenderer.invoke('tee:finding', report),
+  onState: (fn) => subscribe('tee:state', fn),
+});

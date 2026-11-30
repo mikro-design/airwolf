@@ -1,0 +1,86 @@
+# Data tee and MCP server
+
+The data tee streams what Airwolf receives to other programs on the same computer while the app runs: scripts, logging tools, and AI agents through the bundled MCP server. It is read-only: clients cannot tune, start or stop the radio.
+
+Turn it on with **Data tee** in the sidebar. It stays on across restarts until turned off; turning it off disconnects every client and removes the socket.
+
+## What is sent
+
+| Kind       | When                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `packet`   | Every decoded packet: live from any radio (HackRF, Pluto+, R&S FSW) and any protocol, and packets decoded when replaying an IQ selection |
+| `status`   | Receiver state changes (`streaming`, `idle`, `error`, with the message the app shows)                                                    |
+| `finding`  | The Discovery report as it develops (at most every 2 s, and on each phase change), the same object **Save JSON** writes                  |
+| `iq`       | IQ take list changes (a take started, saved, opened or removed)                                                                          |
+| `spectrum` | Live spectrum frames, opt-in, at most `spectrumHz` per second (default 1), newest only                                                   |
+| `sweep`    | Explore and Discovery sweep frames, opt-in, as for `spectrum`                                                                            |
+
+A packet event carries the same fields the app receives from its native receiver: protocol, bytes, channel, frequency, sample positions and the protocol's PHY metadata (BLE PHY, Wi-Fi rate, LTE cell, UWB code and RMARKER, …). `integrity` is the receiver's own checksum verdict when it gives one; otherwise the tee checks the FCS or CRC as Discovery does (802.15.4, Zigbee, UWB, Wi-Fi, BLE advertising and followed connections) and says `unchecked` where the frame alone cannot be checked. `source` is `live` or `replay` (with the take id).
+
+Not sent: decrypted payloads, Zigbee or LoRaWAN keys, the display's field dissection, demo-mode frames and raw IQ. IQ is available as a file through an `iq_export` request.
+
+## Socket
+
+- macOS: `~/Library/Application Support/Airwolf/tee/airwolf.sock`
+- Linux: `~/.config/Airwolf/tee/airwolf.sock`
+- Windows: the named pipe `\\.\pipe\airwolf-tee-<user name>`
+
+The folder is readable only by your user account (0700) and the socket by you alone (0600). The exact path is shown in the Data tee panel. Up to eight clients can connect at once. If another Airwolf instance is already serving the tee, turning it on reports that instead of taking the socket over; a socket left behind by a crash is replaced.
+
+### Protocol
+
+One JSON object per line in each direction. Every server line has `v` (1), `seq` (rising across all events), `time` (Unix seconds) and `kind`. On connect the server sends `hello` with the app version, the kinds, the requests it answers and the last receiver status.
+
+```json
+{"v":1,"seq":1,"time":1764500000.1,"kind":"hello","data":{"app":"Airwolf","version":"0.1.0-preview.2","kinds":["status","packet","spectrum","sweep","finding","iq"],"subscribed":["status","packet","finding","iq"],"requests":["iq_takes","iq_export"],"status":null}}
+{"v":1,"seq":7,"time":1764500001.4,"kind":"packet","source":"live","data":{"protocol":"zigbee","bytes":[65,136,...],"channel":15,"frequencyHz":2425000000,"integrity":"valid",...}}
+```
+
+A client may change what it receives at any time:
+
+```json
+{ "subscribe": ["packet", "status", "spectrum"], "protocols": ["ble", "zigbee"], "spectrumHz": 2 }
+```
+
+`protocols: null` means all. Requests carry an `id` the response echoes:
+
+```json
+{"id":1,"request":"iq_takes"}
+{"id":2,"request":"iq_export","take":"<take id>","first":0,"end":1000000}
+```
+
+`iq_export` writes samples `[first, end)` of the take as a SigMF pair in Airwolf's `tee-exports` folder (in the app data folder) and answers with its path, sample count and SHA-512. Errors come back as `{"kind":"response","id":…,"error":"…"}`; a malformed line gets a response with `id: null`.
+
+A client that does not read fast enough never slows the receiver: once about 1 MiB is queued for it, packets are dropped and a `{"kind":"dropped","packets":N}` event reports how many as soon as it catches up; spectrum and sweep frames are replaced by newer ones. A client 8 MiB behind is disconnected.
+
+Example, from a terminal on macOS:
+
+```sh
+nc -U ~/Library/Application\ Support/Airwolf/tee/airwolf.sock
+```
+
+## MCP server
+
+`electron/mcp.cjs` is an MCP server (stdio) that connects to the tee and keeps the latest 5,000 packets. It runs on the app's own runtime, so nothing else needs installing. The Data tee panel shows the exact command to register it with Claude Code; for an installed app on macOS it is:
+
+```sh
+claude mcp add airwolf -e ELECTRON_RUN_AS_NODE=1 -- /Applications/Airwolf.app/Contents/MacOS/Airwolf /Applications/Airwolf.app/Contents/Resources/app.asar/electron/mcp.cjs
+```
+
+From a source checkout, `node electron/mcp.cjs` works too. `--socket PATH` or `AIRWOLF_TEE_SOCKET` points it at another socket. The server starts even when Airwolf is not running and connects (or reconnects) when the tee comes up.
+
+| Tool               | What it returns                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`           | Connection, app version, receiver state, packets buffered, packets the tee dropped                                                     |
+| `recent_packets`   | Buffered packets, newest last, filtered by `protocol`, `address` (hex bytes in either byte order), `valid_only`, `source`, `since_seq` |
+| `wait_for_packets` | Packets matching a filter that arrive after the call, up to `count`, or when `timeout_s` (≤ 120) passes                                |
+| `spectrum_peaks`   | The strongest signals at least 6 dB above the median in the latest live spectrum (dBFS) or sweep frame (peak hold), with the floor     |
+| `findings`         | The latest Discovery report                                                                                                            |
+| `iq_takes`         | IQ takes Airwolf holds                                                                                                                 |
+| `export_iq`        | Exports a sample range of a take to SigMF and returns its path                                                                         |
+
+Address matching is a byte search over the frame, not a dissection: `0x1234` matches a frame containing `12 34` or `34 12` anywhere.
+
+## Testing
+
+`tests/tee.test.ts` drives the socket server and the MCP server over real sockets: subscriptions and protocol filters, rate-limited spectrum, requests, malformed input, a client that stops reading (drops counted, publishing not slowed), stale and live sockets, the MCP tools, and the MCP script over stdio. `tests/desktop/tee.mjs` turns the tee on in the running app, receives Zigbee from the production native receiver on a simulated HackRF, reads the packets from the socket and through the MCP server started with the app's runtime, and checks the setting across restarts.
