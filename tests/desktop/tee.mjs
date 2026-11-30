@@ -146,6 +146,10 @@ try {
     const first = recent.structuredContent.packets[0];
     assert.equal(first.hex, Buffer.from(packets[0].data.bytes).toString('hex'));
     assert.equal(first.integrity, 'valid');
+    // The agent's help sees the running receiver and the packets.
+    const help = (await call(id++, 'help')).structuredContent;
+    assert.match(help.next[0], /^The receiver is streaming/);
+    assert.match(help.next[1], /live packets buffered .*protocols: zigbee/);
     await page.getByRole('button', { name: 'Stop receiver', exact: true }).click();
     // Once the receiver has stopped, MCP holds exactly what the socket got.
     await page.waitForTimeout(1000);

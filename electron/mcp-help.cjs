@@ -1,0 +1,123 @@
+// Help for agents using the Airwolf MCP server: what Airwolf is, what each
+// tool is for, what the fields mean, and what to do when nothing comes back.
+// Served by the `help` tool (by topic, with a diagnosis of the current state)
+// and as the resource airwolf://help.
+'use strict';
+
+const INSTRUCTIONS = `Airwolf is a desktop software-defined-radio (SDR) app. A person runs it with a radio (HackRF One, Pluto+ or an R&S FSW analyzer) and it decodes wireless traffic: BLE, Zigbee/IEEE 802.15.4, Wi-Fi, LTE/5G NR cell broadcasts, LoRa, GPS, EnOcean, Nordic ESB, DSRC tolling, UWB and custom formats. This server gives you READ-ONLY access to what the running app receives.
+
+You cannot tune, start or stop the radio, choose protocols or record. The person does that in the Airwolf window. When you need a different channel or protocol, tell the person exactly what to set.
+
+Start with the help tool. With no topic it reports what is happening now and what to do next. Then:
+- See what is on the air: spectrum_peaks (live spectrum), or findings (after the person runs Discovery).
+- Get decoded traffic: recent_packets (what already arrived), or wait_for_packets (block until something matching arrives). Filter by protocol, address or valid_only.
+- Raw radio samples: iq_takes lists recordings, including "mask trigger" takes recorded automatically when a signal crossed a limit line. export_iq writes a slice as SigMF.
+
+Rules of thumb:
+- Trust only integrity="valid" frames as correct bytes. "invalid" means the checksum failed; "unchecked" means the protocol has no checksum.
+- Levels are dBFS (relative to the radio's full scale), not calibrated dBm.
+- Never claim a channel is empty or that decoding is complete because nothing arrived. You only see the one channel the receiver is tuned to, and only protocols that receiver decodes.`;
+
+const TOPICS = {
+  overview: INSTRUCTIONS,
+
+  setup: `Connecting
+1. Airwolf must be running on this computer, and Data tee must be ON. Ask the person to click "Data tee" in Airwolf's left sidebar and turn on the switch. It stays on across restarts.
+2. This MCP server finds the tee's socket by itself. It reconnects every 2 s, so it works once the tee is on, with no restart needed.
+3. Packets arrive only while the receiver runs. The person picks the radio, protocol (left-side buttons such as BLE, Zigbee, Wi-Fi), channel and sample rate, then presses "Start receiver".
+4. Replays count too: when the person replays IQ in Airwolf's IQ panel, those packets arrive with source="replay" and the take id.
+
+status tells you: connected (true/false), the error if not, and receiver.state:
+- "idle": not receiving. Ask the person to press Start receiver.
+- "starting": wait a few seconds.
+- "streaming": receiving; receiver.message says what it is doing.
+- "error": receiver.message explains the problem. Relay it to the person.`,
+
+  packets: `Packets (recent_packets, wait_for_packets)
+Each packet has:
+- seq: increasing number, unique for this session. Pass the last seq you saw as since_seq to get only newer ones.
+- time: seconds since 1970 (host clock) when the tee sent it.
+- source: "live" (from the radio now) or "replay" (decoded from a stored IQ take; take = its id).
+- protocol: ble | zigbee | 15p4 | wifi | lte | nr | lora | gps | enocean | enocean2 | esb | dsrc | custom | uwb.
+- integrity: "valid" (checksum passed: the bytes are right), "invalid" (checksum failed: corrupted or misdecoded), "unchecked" (the protocol has no checksum).
+- hex: the frame bytes as received. BLE: from the access address through the CRC. 802.15.4/Zigbee: the MAC frame including the FCS. Wi-Fi: the 802.11 MAC frame. Addresses inside are mostly little-endian.
+- length: byte count. channel, frequencyHz: where it was received. sampleRateHz, firstSample, endSample: its position in the receiver's sample stream.
+- Protocol extras when present, for example phy (BLE 1m/2m/coded), wifiRateMbps, wifiPhy, ltePci, lteSfn, lora {sf, bandwidth, …}, uwb {code, prfMhz, …}, malformed (why a frame looked wrong), bleDiscovered.
+
+Filters: protocol; address (hex bytes in any format such as 00:12:4B:00:01, 0x1234 or aabbcc, matched in either byte order anywhere in the frame); valid_only; source.
+The server keeps the last 5,000 packets. If status.packetsDroppedByTee > 0, some packets were dropped before reaching you, because the server could not keep up.
+
+Patterns:
+- "What devices are around on this channel?" Use recent_packets(valid_only=true, limit=500) and group by addresses in hex.
+- "Tell me when X transmits." Use wait_for_packets(address="X", count=1, timeout_s=60).
+- "Watch continuously." Loop recent_packets(since_seq=last).`,
+
+  spectrum: `Spectrum and sweeps (spectrum_peaks)
+- source="spectrum" (the default): the live FFT across the receiver's sampled band, centered on the hardware's center frequency. It reports the strongest bins, at least 6 dB above the median floor and three bins apart, in dBFS. It only exists while the receiver runs.
+- source="sweep": the latest frame of an Explore/Discovery wideband sweep. It gives peak-hold dB, comparable within one sweep only.
+A peak is energy, not an identification. Map frequencies to likely users, for example 2402/2426/2480 MHz for BLE advertising, 2405 + 5·(k−11) MHz for 802.15.4 channel k, and 2412 + 5·(n−1) MHz for Wi-Fi channel n. Then ask the person to tune there with the matching protocol to confirm by decoding.`,
+
+  discovery: `Discovery (findings)
+Discovery is Airwolf's "what is around me" mode. It sweeps wide, finds emissions, then tries the matching decoders. findings returns the latest report: each emission's frequency and level, likely uses, and what each decoder confirmed (decoded packets, valid checksums). Only the person can start Discovery, in Airwolf's Discovery view. If findings says there is no report yet, ask them to run it. Treat "likely use" as a hypothesis unless a decoder confirmed it.`,
+
+  iq: `IQ takes (iq_takes, export_iq)
+A take is a stored recording of raw radio samples (interleaved I/Q). Fields: id, name, created, samples, sampleRateHz, centerFrequencyHz (the hardware's center frequency, which can differ from the channel), datatype (ci8 for HackRF, ci16_le for Pluto/FSW), reason, packetCount, config (receiver settings).
+- reason "limit" / "stopped" / "gap": a manual recording that reached its length, was stopped, or ended at a sample gap.
+- reason "mask": recorded automatically by the frequency-mask trigger. trigger = {firstSample, endSample (the FFT window that crossed the mask, in samples within this take), frequencyHz, levelDb, maskDb}. The burst that caused it starts near trigger.firstSample.
+export_iq(take, first, end) writes samples [first, end) (end exclusive, in samples within the take) as a SigMF pair (.sigmf-data + .sigmf-meta, with SHA-512) into Airwolf's tee-exports folder. It returns the paths. To export around a mask trigger: first = max(0, trigger.firstSample − margin), end = min(samples, trigger.endSample + margin).`,
+
+  troubleshooting: `When things come back empty
+- "Airwolf is not running, or its data tee is off": ask the person to open Airwolf and turn on Data tee (left sidebar).
+- connected but receiver.state is "idle": ask them to press Start receiver.
+- Streaming but no packets:
+  1. Call spectrum_peaks. A flat floor means nothing is on this channel right now: ask for a busier channel or more gain (LNA/VGA).
+  2. Strong peaks but no packets: probably the wrong protocol or channel for that signal, or a format this receiver does not decode (for example Wi-Fi 802.11ac/ax, which is counted but not decoded).
+  3. Only integrity="invalid" packets: the signal is weak or overloaded. Suggest adjusting gain or moving the antenna.
+- "No spectrum yet": the receiver is not running.
+- "No Discovery report yet": ask them to run Discovery.
+- export_iq failed: check the take id from iq_takes and that 0 ≤ first < end ≤ samples.
+Report what you checked and observed. Absence of packets is not proof that nothing is transmitting.`,
+};
+
+const ORDER = ['overview', 'setup', 'packets', 'spectrum', 'discovery', 'iq', 'troubleshooting'];
+const GUIDE = ORDER.map((t) => `## ${t}\n\n${TOPICS[t]}`).join('\n\n');
+
+// What to do next, from what the server can see now.
+function diagnose(state) {
+  if (!state.connected)
+    return [
+      `Not connected: ${state.error ?? 'still connecting to Airwolf'}. This server reconnects by itself every 2 s; call help or status again once the person has turned on Data tee.`,
+    ];
+  const r = state.status;
+  const next = [];
+  if (!r || r.state === 'idle')
+    next.push(
+      'Connected, but the receiver is not running. Ask the person to choose a protocol and channel in Airwolf and press "Start receiver". Until then, only iq_takes, export_iq and findings (if Discovery ran) have anything.',
+    );
+  else if (r.state === 'starting')
+    next.push('The receiver is starting; try again in a few seconds.');
+  else if (r.state === 'error')
+    next.push(`The receiver reported an error: "${r.message}". Relay it to the person.`);
+  else {
+    const live = state.packets.filter((e) => e.source === 'live');
+    const protocols = [...new Set(live.map((e) => e.data.protocol))];
+    const valid = live.filter((e) => e.data.integrity === 'valid').length;
+    next.push(`The receiver is streaming: "${r.message}".`);
+    if (live.length)
+      next.push(
+        `${live.length} live packets buffered (${valid} with valid checksums; protocols: ${protocols.join(', ')}). Use recent_packets, or wait_for_packets for new ones.`,
+      );
+    else
+      next.push(
+        'No live packets yet. Use wait_for_packets to wait, or spectrum_peaks to see whether anything is on the air (see help topic "troubleshooting").',
+      );
+  }
+  if (state.finding) next.push('A Discovery report is available: call findings.');
+  if (state.dropped)
+    next.push(
+      `${state.dropped} packets were dropped before reaching this server (it could not keep up).`,
+    );
+  return next;
+}
+
+module.exports = { INSTRUCTIONS, TOPICS, ORDER, GUIDE, diagnose };
