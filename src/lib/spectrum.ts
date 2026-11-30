@@ -76,3 +76,31 @@ export function spectrumPixels(
   }
   return output;
 }
+
+/** The demo's synthetic 512-bin spectrum (dBFS) at an animation phase. */
+export function syntheticSpectrum(phase: number) {
+  return Array.from({ length: 512 }, (_, i) => {
+    const x = i / 511,
+      noise = Math.sin(i * 78.13 + phase * 2.3) * Math.sin(i * 31.1 + phase) * 5;
+    const signal = Math.exp(-Math.pow((x - 0.5) / 0.087, 8)) * (35 + Math.sin(phase * 0.34) * 12);
+    const side =
+      Math.exp(-Math.pow((x - 0.19) / 0.018, 2)) * 17 +
+      Math.exp(-Math.pow((x - 0.83) / 0.032, 4)) * (16 + Math.sin(phase * 0.13) * 8);
+    return -96 + noise + signal + side;
+  });
+}
+
+/**
+ * Exponential smoothing in linear power: `smoothing` is the new trace's
+ * weight (1 shows the new trace unchanged).
+ */
+export function smoothSpectrum(previous: number[], next: number[], smoothing: number) {
+  return smoothing === 1
+    ? next
+    : next.map((value, i) => {
+        const before = previous[i] ?? value;
+        return (
+          10 * Math.log10((1 - smoothing) * 10 ** (before / 10) + smoothing * 10 ** (value / 10))
+        );
+      });
+}

@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Maximize2, Waves } from 'lucide-react';
 import type { BlePhy, Frame, SpectrumData } from '../lib/types';
 import type { ChannelGuide } from '../lib/wideband';
-import { spectrumChannelGuide, spectrumPixels, spectrumViewport } from '../lib/spectrum';
+import {
+  smoothSpectrum,
+  spectrumChannelGuide,
+  spectrumPixels,
+  spectrumViewport,
+  syntheticSpectrum,
+} from '../lib/spectrum';
 import {
   binFrequency,
   findPeaks,
@@ -223,36 +229,18 @@ export default function Spectrum({
         return;
       }
       const t = tick.current;
-      const synthetic = (phase: number) =>
-        Array.from({ length: 512 }, (_, i) => {
-          const x = i / 511,
-            noise = Math.sin(i * 78.13 + phase * 2.3) * Math.sin(i * 31.1 + phase) * 5;
-          const signal =
-            Math.exp(-Math.pow((x - 0.5) / 0.087, 8)) * (35 + Math.sin(phase * 0.34) * 12);
-          const side =
-            Math.exp(-Math.pow((x - 0.19) / 0.018, 2)) * 17 +
-            Math.exp(-Math.pow((x - 0.83) / 0.032, 4)) * (16 + Math.sin(phase * 0.13) * 8);
-          return -96 + noise + signal + side;
-        });
       const rawBins =
-        mode === 'live' && data ? (detector === 'mean' ? data.meanBins! : data.bins) : synthetic(t);
+        mode === 'live' && data
+          ? detector === 'mean'
+            ? data.meanBins!
+            : data.bins
+          : syntheticSpectrum(t);
       const fresh = mode === 'demo' ? running : data !== lastData.current;
       if (fresh || !averaged.current.length)
-        averaged.current =
-          smoothing === 1
-            ? rawBins
-            : rawBins.map((value, i) => {
-                const previous = averaged.current[i] ?? value;
-                return (
-                  10 *
-                  Math.log10(
-                    (1 - smoothing) * 10 ** (previous / 10) + smoothing * 10 ** (value / 10),
-                  )
-                );
-              });
+        averaged.current = smoothSpectrum(averaged.current, rawBins, smoothing);
       const bins = averaged.current;
       if (!history.current.length && mode === 'demo') {
-        history.current = Array.from({ length: 90 }, (_, i) => synthetic(t - i));
+        history.current = Array.from({ length: 90 }, (_, i) => syntheticSpectrum(t - i));
         historyTimes.current = history.current.map((_, i) => now - i * 90);
       }
       const newFrame =
