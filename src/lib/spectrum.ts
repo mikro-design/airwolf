@@ -1,10 +1,12 @@
 import type { BlePhy } from './types';
 import { receiverPreset } from './receiver';
 
-// Center on the wanted RF channel without wrapping or inventing FFT bins.
-// Offset reception captures an asymmetric band around that channel, so only
-// its symmetric intersection can be displayed with the channel in the middle.
-// `pan` (MHz) moves the view off that center, kept within the sampled band.
+// The center frequency is the plot center, as on a spectrum analyzer.
+// Offset reception captures an asymmetric band around that channel: the
+// spans of the zoom steps are its symmetric intersection, and Full capture
+// widens the view until it holds the whole sampled band, leaving the side
+// beyond it empty rather than inventing FFT bins. `pan` (MHz) moves the view
+// off the center frequency, never past the sampled band.
 export const SPECTRUM_ZOOMS = ['capture', 1, 2, 4, 8, 16, 32] as const;
 export type SpectrumZoom = (typeof SPECTRUM_ZOOMS)[number];
 
@@ -16,9 +18,11 @@ export function spectrumViewport(
   pan = 0,
 ) {
   const maxSpan = Math.max(0, sampleRate - 2 * Math.abs(lo - frequency));
-  const span = zoom === 'capture' ? sampleRate : maxSpan / zoom;
-  const home = zoom === 'capture' ? lo : frequency;
-  const room = Math.max(0, (sampleRate - span) / 2);
+  const span = zoom === 'capture' ? sampleRate + 2 * Math.abs(lo - frequency) : maxSpan / zoom;
+  const home = frequency;
+  // A view narrower than the band stays inside it; a wider one keeps the
+  // whole band in view.
+  const room = Math.abs(sampleRate - span) / 2;
   const center = Math.min(lo + room, Math.max(lo - room, home + pan));
   return {
     maxSpan,
@@ -73,6 +77,11 @@ export function spectrumPixels(
   for (let col = 0; col < columns; col++) {
     const left = (start + (width * col) / columns) * values.length;
     const right = (start + (width * (col + 1)) / columns) * values.length;
+    // Outside the sampled band (a Full capture view wider than it): no data.
+    if (right <= 1e-9 || left >= values.length - 1e-9) {
+      output[col] = NaN;
+      continue;
+    }
     const first = Math.max(0, Math.min(values.length - 1, Math.ceil(left - 1e-9)));
     const end = Math.max(first + 1, Math.min(values.length, Math.ceil(right - 1e-9)));
     let peak = -120,

@@ -90,16 +90,11 @@ export default function Spectrum({
     pan,
   );
   const panned = Math.abs(view.pan) > 1e-9;
-  const home = (zoom: typeof display.zoom) => (zoom === 'capture' ? hardwareFrequency : frequency);
-  /** One zoom step in (+1) or out (-1), keeping `anchor` (MHz) where it is on screen. */
-  const zoomAt = (step: 1 | -1, anchor: number) => {
+  /** One zoom step in (+1) or out (-1); the plot center stays where it is. */
+  const zoomStep = (step: 1 | -1) => {
     const index = SPECTRUM_ZOOMS.indexOf(display.zoom as (typeof SPECTRUM_ZOOMS)[number]);
     const next = SPECTRUM_ZOOMS[Math.max(0, Math.min(SPECTRUM_ZOOMS.length - 1, index + step))];
-    if (next === display.zoom) return;
-    const nextSpan = spectrumViewport(frequency, sampleRate, hardwareFrequency, next).span;
-    const ratio = span ? (anchor - center) / span : 0;
-    change({ zoom: next });
-    setPan(anchor - ratio * nextSpan - home(next));
+    if (next !== display.zoom) change({ zoom: next });
   };
   const guide = useMemo<ChannelGuide | null>(
     () =>
@@ -142,7 +137,8 @@ export default function Spectrum({
         </span>
         {display.zoom === 'capture' && (
           <span className="muted" aria-label="Full capture view">
-            Full capture · Plot center {center.toFixed(3)} MHz
+            Full capture · sampled {(hardwareFrequency - sampleRate / 2).toFixed(3)}–
+            {(hardwareFrequency + sampleRate / 2).toFixed(3)} MHz
           </span>
         )}
         {panned && (
@@ -198,8 +194,8 @@ export default function Spectrum({
         setActiveMarker={markers.setActiveMarker}
         placeMarker={markers.placeMarker}
         onTune={onTune}
-        onPan={(nextCenter) => setPan(nextCenter - home(display.zoom))}
-        onZoom={zoomAt}
+        onPan={(nextCenter) => setPan(nextCenter - frequency)}
+        onZoom={zoomStep}
       />
       <DisplayControls
         hidden={!controls}
@@ -222,8 +218,8 @@ export default function Spectrum({
       <MaskControls
         open={maskOpen}
         mask={mask}
-        low={center - span / 2}
-        high={center + span / 2}
+        low={Math.max(center - span / 2, hardwareFrequency - sampleRate / 2)}
+        high={Math.min(center + span / 2, hardwareFrequency + sampleRate / 2)}
         heldTrace={() => (display.hold ? traces.peaks : [])}
         hardwareFrequency={hardwareFrequency}
         sampleRate={sampleRate}
