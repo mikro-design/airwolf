@@ -1,6 +1,7 @@
 // HackRF sweep blocks -> wideband peak/mean bins, on synthetic firmware blocks.
 #include "sweep.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -80,6 +81,32 @@ int main() {
     const auto far = (bin + r.peak.size() / 2) % r.peak.size();
     check(r.peak[far] < r.peak[bin] - 30, "the floor stays well below the tone");
     check(s.passes() == 1, "a pass is counted when the first tuning returns");
+  }
+
+  // Receiver DC (LO leakage, I/Q bias) comes off before the FFT: a block
+  // with a strong DC offset reports the same bins as the same block without
+  // it (the offset only moves the int8 codes; nothing clips at +-40).
+  {
+    SweepSpectrum clean({{2400, 2440}}), biased({{2400, 2440}});
+    for (int p = 0; p < 2; ++p)
+      for (std::uint64_t f : {2400000000ULL, 2405000000ULL, 2420000000ULL, 2425000000ULL}) {
+        const auto b = block(f, 2402.3e6, 40, 7 + p);
+        auto d = b;
+        for (std::size_t k = SweepSpectrum::header_bytes; k < d.size(); k += 2) {
+          d[k] = static_cast<std::uint8_t>(static_cast<std::int8_t>(d[k]) + 37);
+          d[k + 1] = static_cast<std::uint8_t>(static_cast<std::int8_t>(d[k + 1]) - 29);
+        }
+        clean.consume(b.data());
+        biased.consume(d.data());
+      }
+    const auto a = clean.take().front();
+    const auto& b = biased.take().front();
+    float worst = 0;
+    for (std::size_t i = 0; i < a.peak.size(); ++i)
+      worst = std::max({worst, std::abs(a.peak[i] - b.peak[i]), std::abs(a.mean[i] - b.mean[i])});
+    char what[96];
+    std::snprintf(what, sizeof what, "a DC offset leaves every sweep bin unchanged (worst %.4f dB)", worst);
+    check(worst < 0.01f, what);
   }
 
   // Blocks without a header, or tuned outside the plan, are rejected.

@@ -114,7 +114,15 @@ public:
     }
     if(index==ranges_.size()||at%5000000){++rejected_;return false;}
     peak_fine_.fill(0);sum_fine_.fill(0);
-    for(std::size_t w=0;w<count;++w)fft_.accumulate(iq+2*w*fft_size,{},nullptr,peak_fine_,sum_fine_);
+    // The receiver's DC (LO leakage, I/Q bias) comes off before the FFT: each
+    // window's own Hann-weighted mean, so its DC bin is exactly zero and the
+    // bias cannot leak through the window into the kept slices. A window is
+    // all one tuning, and the slices kept lie 2.5-7.5 MHz from the LO, so a
+    // carrier at the LO the mean also removes is never shown anyway.
+    for(std::size_t w=0;w<count;++w){
+      const auto* window=iq+2*w*fft_size;
+      fft_.accumulate(window,fft_.weighted_mean(window),nullptr,peak_fine_,sum_fine_);
+    }
     // DC-centered FFT bin k lies at LO + (k - N/2) * fft_bin_hz, LO = f + 7.5 MHz.
     place(index,at,fft_size/8,count);              // [f, f+5) MHz
     place(index,at+10000000,5*fft_size/8,count);   // [f+10, f+15) MHz
