@@ -4,19 +4,28 @@ import { receiverPreset } from './receiver';
 // Center on the wanted RF channel without wrapping or inventing FFT bins.
 // Offset reception captures an asymmetric band around that channel, so only
 // its symmetric intersection can be displayed with the channel in the middle.
+// `pan` (MHz) moves the view off that center, kept within the sampled band.
+export const SPECTRUM_ZOOMS = ['capture', 1, 2, 4, 8, 16, 32] as const;
+export type SpectrumZoom = (typeof SPECTRUM_ZOOMS)[number];
+
 export function spectrumViewport(
   frequency: number,
   sampleRate: number,
   lo: number,
   zoom: number | 'capture' = 1,
+  pan = 0,
 ) {
   const maxSpan = Math.max(0, sampleRate - 2 * Math.abs(lo - frequency));
   const span = zoom === 'capture' ? sampleRate : maxSpan / zoom;
-  const center = zoom === 'capture' ? lo : frequency;
+  const home = zoom === 'capture' ? lo : frequency;
+  const room = Math.max(0, (sampleRate - span) / 2);
+  const center = Math.min(lo + room, Math.max(lo - room, home + pan));
   return {
     maxSpan,
     span,
     center,
+    /** How far the view sits from its home center, after clamping. */
+    pan: center - home,
     cropStart: (center - span / 2 - lo) / sampleRate + 0.5,
     cropWidth: span / sampleRate,
   };

@@ -631,6 +631,16 @@ input[type='range'] {
   color: #d1baa1;
   font-size: 11px;
 }
+.spectrum-meta .link-button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8fc1df;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .spectrum-hint {
   margin-left: auto;
   display: flex;

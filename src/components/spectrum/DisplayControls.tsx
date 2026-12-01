@@ -84,7 +84,7 @@ export default function DisplayControls({
             onChange({ zoom: e.target.value === 'capture' ? 'capture' : Number(e.target.value) })
           }
         >
-          {[1, 2, 4, 8].map((n) => (
+          {[1, 2, 4, 8, 16, 32].map((n) => (
             <option key={n} value={n}>
               {maxSpan / n} MHz
             </option>
