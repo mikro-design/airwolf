@@ -541,8 +541,10 @@ test('offset spectrum centers the channel at every rate and zoom without moving 
       await page.getByLabel('FFT detector').selectOption('peak');
       await expect(page.locator('.spectrum-panel .panel-heading')).toContainText('PEAK');
       await page.getByLabel('Displayed spectrum span').selectOption('capture');
+      // The center frequency stays the plot center; the view widens to 1.5x
+      // the rate so the whole band sampled around the offset LO is shown.
       await expect(page.getByLabel('Full capture view')).toContainText(
-        `Plot center ${(frequency + rate / 4).toFixed(3)} MHz`,
+        `sampled ${(frequency - rate / 4).toFixed(3)}–${(frequency + (3 * rate) / 4).toFixed(3)} MHz`,
       );
       await expect(page.locator('.spectrum-meta')).toContainText(
         `RX center ${frequency.toFixed(3)}`,
@@ -550,28 +552,35 @@ test('offset spectrum centers the channel at every rate and zoom without moving 
       await expect
         .poll(labels)
         .toEqual(
-          Array.from({ length: 9 }, (_, i) => (frequency - rate / 4 + (rate * i) / 8).toFixed(2)),
+          Array.from({ length: 9 }, (_, i) =>
+            (frequency - 0.75 * rate + (1.5 * rate * i) / 8).toFixed(2),
+          ),
         );
-      // Full capture must reveal the formerly hidden upper-band tone in the waterfall.
+      // Full capture must reveal the formerly hidden upper-band tone (FFT bin
+      // 1793) in the waterfall, at its RF place in the wider view.
+      const tone = frequency + rate / 4 - rate / 2 + (1793.5 / 2048) * rate;
+      const toneX = 0.5 + (tone - frequency) / (1.5 * rate);
       await expect
         .poll(() =>
-          canvas.evaluate((el) => {
+          canvas.evaluate((el, toneX) => {
             const canvas = el as HTMLCanvasElement;
             const rect = canvas.getBoundingClientRect(),
               dpr = canvas.width / rect.width;
+            // A single FFT bin is under a pixel wide here: look within 3 px.
             const p = canvas
               .getContext('2d')!
               .getImageData(
-                Math.round((45 + (rect.width - 60) * (224.5 / 256)) * dpr),
+                Math.round((45 + (rect.width - 60) * toneX - 3) * dpr),
                 Math.floor((rect.height * 0.48 + 7.5) * dpr),
-                1,
+                Math.round(6 * dpr) + 1,
                 1,
               ).data;
-            return p[0] > 200 && p[1] > 180;
-          }),
+            for (let i = 0; i < p.length; i += 4) if (p[i] > 200 && p[i + 1] > 180) return true;
+            return false;
+          }, toneX),
         )
         .toBe(true);
-      await canvas.click({ position: { x: 45 + (box.width - 60) / 4, y: 30 } });
+      await canvas.click({ position: { x: 45 + (box.width - 60) / 2, y: 30 } });
       await expect(page.getByLabel('Center frequency MHz')).toHaveValue(frequency.toFixed(3));
       await page.getByLabel('Displayed spectrum span').selectOption('1');
       await expect(page.getByLabel('Full capture view')).toHaveCount(0);
@@ -582,8 +591,14 @@ test('offset spectrum centers the channel at every rate and zoom without moving 
   }
   await page.getByLabel('Displayed spectrum span').selectOption('capture');
   const box = (await canvas.boundingBox())!;
-  await canvas.click({ position: { x: 45 + (3 * (box.width - 60)) / 4, y: 30 } });
-  await expect(page.getByLabel('Center frequency MHz')).toHaveValue('2490.000');
+  // 2480 MHz at 20 MS/s: the view spans 2465-2495 MHz; 5/6 across is 2490 MHz.
+  await canvas.click({ position: { x: 45 + (5 * (box.width - 60)) / 6, y: 30 } });
+  // Within one pixel of the 30 MHz view.
+  await expect
+    .poll(async () =>
+      Math.abs(Number(await page.getByLabel('Center frequency MHz').inputValue()) - 2490),
+    )
+    .toBeLessThan(30 / (box.width - 60) + 0.001);
   await expect(page.getByLabel('Spectrum channel guide')).toHaveCount(0);
 });
 

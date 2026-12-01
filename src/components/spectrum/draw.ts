@@ -70,6 +70,9 @@ export interface FrameReadouts {
   readouts: MarkerReadout[];
 }
 
+// Waterfall pixels outside the sampled band (#101317, the panel background).
+const noData = [16, 19, 23, 255];
+
 /** The plot's layout in CSS pixels and its frequency and level axes. */
 export interface Plot extends Viewport {
   ctx: CanvasRenderingContext2D;
@@ -446,12 +449,19 @@ function drawWaterfall(
       const values = history[row];
       if (!values) continue;
       const powers = spectrumPixels(values, cropStart, cropWidth, columns, detector);
-      for (let col = 0; col < columns; col++)
+      for (let col = 0; col < columns; col++) {
+        const offset = (row * columns + col) * 4;
+        // Beyond the sampled band: the plot background, not a level.
+        if (Number.isNaN(powers[col])) {
+          pixels.data.set(noData, offset);
+          continue;
+        }
         waterfallPixel(
           pixels.data,
-          (row * columns + col) * 4,
+          offset,
           Math.max(0, Math.min(1, (powers[col] - waterfallFloor) / waterfallRange)),
         );
+      }
     }
     bitmap.putImageData(pixels, 0, 0);
     cache.waterfallKey = key;

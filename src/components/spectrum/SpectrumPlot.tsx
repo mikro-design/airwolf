@@ -36,8 +36,8 @@ interface Props {
   onTune: (frequency: number) => void;
   /** Move the view so its center is at this frequency (MHz). */
   onPan: (center: number) => void;
-  /** Zoom one step in (+1) or out (-1) around a frequency (MHz). */
-  onZoom: (step: 1 | -1, anchor: number) => void;
+  /** Zoom one step in (+1) or out (-1), keeping the plot center. */
+  onZoom: (step: 1 | -1) => void;
 }
 
 // Pointer travel (px) before a press becomes a drag rather than a click.
@@ -150,7 +150,7 @@ export default function SpectrumPlot({
       const point = at(e.clientX - canvas.getBoundingClientRect().left);
       if (!point || !e.deltaY) return;
       e.preventDefault();
-      zoomRef.current(e.deltaY < 0 ? 1 : -1, point.frequency);
+      zoomRef.current(e.deltaY < 0 ? 1 : -1);
     };
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => canvas.removeEventListener('wheel', wheel);

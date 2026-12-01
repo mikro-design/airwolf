@@ -123,14 +123,16 @@ test('live channel centers stay aligned with FFT tones across profiles, rates an
       );
       for (const zoom of [1, 2, 4, 8, 'capture'] as const) {
         await page.getByLabel('Displayed spectrum span').selectOption(String(zoom));
-        const span = zoom === 'capture' ? rate : (rate - 2 * offset) / zoom;
-        const center = zoom === 'capture' ? frequency + offset : frequency;
+        // The center frequency is the plot center in every view; Full capture
+        // widens until the whole sampled band is in view.
+        const span = zoom === 'capture' ? rate + 2 * offset : (rate - 2 * offset) / zoom;
+        const center = frequency;
         await expect
           .poll(() => page.evaluate(() => (window as any).centering.labels))
           .toEqual(
             Array.from({ length: 9 }, (_, i) => (center - span / 2 + (i * span) / 8).toFixed(2)),
           );
-        const expected = zoom === 'capture' ? 0.5 - offset / rate : 0.5;
+        const expected = 0.5;
         for (const key of ['toneX', 'markerX'])
           await expect
             .poll(() => page.evaluate((key) => (window as any).centering[key], key), {
