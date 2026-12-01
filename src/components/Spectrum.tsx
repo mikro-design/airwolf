@@ -1,11 +1,11 @@
 // The spectrum panel: toolbar, receiver line, plot, display settings, mask
 // trigger and footer. It owns the display settings and markers; the plot
 // draws each live frame from the store without rendering the rest.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import type { BlePhy, Frame } from '../lib/types';
 import type { ChannelGuide } from '../lib/wideband';
-import { spectrumChannelGuide, spectrumViewport } from '../lib/spectrum';
+import { SPECTRUM_ZOOMS, spectrumChannelGuide, spectrumViewport } from '../lib/spectrum';
 import { useSpectrum, type SpectrumStore } from '../lib/spectrum-store';
 import { SpectrumTraces } from '../lib/spectrum-traces';
 import { useSpectrumMarkers } from '../hooks/useSpectrumMarkers';
@@ -78,12 +78,29 @@ export default function Spectrum({
   const liveCenterHz = useSpectrum(store, (data) => data?.centerFrequencyHz);
   const overlapping = useSpectrum(store, (data) => data?.spectrumHopSamples === 1024);
   const hardwareFrequency = mode === 'live' && liveCenterHz ? liveCenterHz / 1e6 : frequency;
-  const { span, maxSpan, center, cropStart, cropWidth } = spectrumViewport(
+  // Dragging pans the view within the sampled band without retuning; the
+  // wheel zooms around the cursor. Retuning or a new rate re-centres.
+  const [pan, setPan] = useState(0);
+  useEffect(() => setPan(0), [frequency, sampleRate, hardwareFrequency]);
+  const { span, maxSpan, center, cropStart, cropWidth, ...view } = spectrumViewport(
     frequency,
     sampleRate,
     hardwareFrequency,
     display.zoom,
+    pan,
   );
+  const panned = Math.abs(view.pan) > 1e-9;
+  const home = (zoom: typeof display.zoom) => (zoom === 'capture' ? hardwareFrequency : frequency);
+  /** One zoom step in (+1) or out (-1), keeping `anchor` (MHz) where it is on screen. */
+  const zoomAt = (step: 1 | -1, anchor: number) => {
+    const index = SPECTRUM_ZOOMS.indexOf(display.zoom as (typeof SPECTRUM_ZOOMS)[number]);
+    const next = SPECTRUM_ZOOMS[Math.max(0, Math.min(SPECTRUM_ZOOMS.length - 1, index + step))];
+    if (next === display.zoom) return;
+    const nextSpan = spectrumViewport(frequency, sampleRate, hardwareFrequency, next).span;
+    const ratio = span ? (anchor - center) / span : 0;
+    change({ zoom: next });
+    setPan(anchor - ratio * nextSpan - home(next));
+  };
   const guide = useMemo<ChannelGuide | null>(
     () =>
       mode === 'import' ? null : (channelGuide ?? spectrumChannelGuide(profile, frequency, blePhy)),
@@ -128,6 +145,14 @@ export default function Spectrum({
             Full capture · Plot center {center.toFixed(3)} MHz
           </span>
         )}
+        {panned && (
+          <span className="muted" aria-label="Panned view">
+            Plot center {center.toFixed(3)} MHz{' '}
+            <button type="button" className="link-button" onClick={() => setPan(0)}>
+              Re-centre
+            </button>
+          </span>
+        )}
         {guide && (
           <span
             className="spectrum-channel-guide"
@@ -150,7 +175,8 @@ export default function Spectrum({
           <span className="divider-text">|</span> Power dBFS/bin
         </span>
         <span className="spectrum-hint">
-          <Crosshair size={12} /> Click to tune · right-click for a marker
+          <Crosshair size={12} /> Drag to pan · wheel to zoom · click to tune · right-click for a
+          marker
         </span>
       </div>
       <SpectrumPlot
@@ -172,11 +198,16 @@ export default function Spectrum({
         setActiveMarker={markers.setActiveMarker}
         placeMarker={markers.placeMarker}
         onTune={onTune}
+        onPan={(nextCenter) => setPan(nextCenter - home(display.zoom))}
+        onZoom={zoomAt}
       />
       <DisplayControls
         hidden={!controls}
         display={display}
-        onChange={change}
+        onChange={(patch) => {
+          change(patch);
+          if (patch.zoom !== undefined) setPan(0);
+        }}
         maxSpan={maxSpan}
         sampleRate={sampleRate}
         onSmoothing={(smoothing) => {
