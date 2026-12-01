@@ -2,7 +2,23 @@
 // CSV for a spreadsheet or case file. Sweep times are milliseconds since the
 // epoch; NaN means only the accumulated averages showed the emission.
 import { likelyUses, type Region } from './bandplan';
+import type { DiscoveryState } from './discovery';
 import type { Emission } from './sweep';
+
+export const mhz = (hz: number) => (hz / 1e6).toFixed(3);
+export const widthText = (hz: number) =>
+  hz >= 1e6 ? `${(hz / 1e6).toFixed(1)} MHz` : `${Math.round(hz / 1e3)} kHz`;
+// Sweep times relative to the latest frame: within one 500 ms frame is "now".
+export const seenAgo = (ms: number, latest: number) => {
+  if (Number.isNaN(ms)) return '—';
+  const s = Math.max(0, (latest - ms) / 1000);
+  if (s < 1) return 'now';
+  if (s < 90) return `${Math.round(s)} s ago`;
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  return `${(s / 3600).toFixed(1)} h ago`;
+};
+export const elapsedText = (s: number) =>
+  s < 60 ? `${s.toFixed(0)} s` : `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
 
 export type ReportSort = 'frequency' | 'lastSeen' | 'peak' | 'activity';
 export const reportSorts: { value: ReportSort; label: string }[] = [
@@ -83,4 +99,48 @@ export function activityCsv(emissions: Emission[], confirmed: Set<string>, regio
     ].map(field);
   });
   return [header, ...rows].map((r) => r.join(',')).join('\r\n') + '\r\n';
+}
+
+// Everything measured, for the case file and the data tee: the emissions with
+// their candidate protocols, and each decoder tuning with its frame counts.
+export function activityReport(state: DiscoveryState, region: Region) {
+  return {
+    recordedAt: new Date().toISOString(),
+    phase: state.phase,
+    ranges: state.ranges,
+    sweptSeconds: state.swept,
+    passes: state.occupancy.passes,
+    lnaGain: state.occupancy.lna,
+    vgaGain: state.occupancy.vga,
+    bandPlan: region,
+    emissions: state.emissions.map((e) => ({
+      lowHz: e.lowHz,
+      highHz: e.highHz,
+      peakDbfs: e.peak,
+      meanDbfs: e.mean,
+      aboveFloorDb: e.excess,
+      activity: e.activity,
+      firstSeen: Number.isNaN(e.firstSeen) ? null : new Date(e.firstSeen).toISOString(),
+      lastSeen: Number.isNaN(e.lastSeen) ? null : new Date(e.lastSeen).toISOString(),
+      likelySpur: e.spur,
+      likelyUses: e.spur ? [] : likelyUses(e.centerHz, region).map((u) => u.label),
+      candidates: e.candidates.map((c) => ({
+        label: c.label,
+        frequencyMHz: c.frequency,
+        confirmed: state.confirmed.has(c.group),
+      })),
+    })),
+    decoding: [...state.results.values()].map((r) => ({
+      label: r.label,
+      frequencyMHz: r.config.frequency,
+      decoder: r.config.decoder,
+      packets: r.packets,
+      valid: r.valid,
+      invalid: r.invalid,
+      cells: r.cells,
+      cellQuality: r.cellQuality,
+      state: r.state,
+      error: r.error,
+    })),
+  };
 }
