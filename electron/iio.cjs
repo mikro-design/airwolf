@@ -1,14 +1,5 @@
-const path = require('node:path');
-const { existsSync } = require('node:fs');
-function executable() {
-  if (process.env.AIRWOLF_IIO_PATH) return process.env.AIRWOLF_IIO_PATH;
-  const binary = process.platform === 'win32' ? 'airwolf-iio.exe' : 'airwolf-iio';
-  const paths = [
-    process.resourcesPath && path.join(process.resourcesPath, 'native', binary),
-    path.join(__dirname, '..', 'native', 'build', 'bin', binary),
-  ].filter(Boolean);
-  return paths.find(existsSync) || paths.at(-1);
-}
+const { nativeBinary } = require('./native-binary.cjs');
+const executable = () => nativeBinary('airwolf-iio', process.env.AIRWOLF_IIO_PATH);
 function uri(value) {
   if (
     typeof value !== 'string' ||

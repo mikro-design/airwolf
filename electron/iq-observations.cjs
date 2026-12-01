@@ -1,33 +1,14 @@
 // IQ take helpers: native tool lookup, sample formats, sample ranges and the
 // packets observed in a take.
-const path = require('node:path');
-const { existsSync } = require('node:fs');
+const { nativeBinary } = require('./native-binary.cjs');
 const { validatePacket } = require('./radio-packet.cjs');
 const MAX_SAMPLES = 134217728;
+// The IQ analysis program; GPS, LTE/NR and LoRa decode with their receivers.
 function executable(decoder = '') {
-  const name =
-    (decoder === 'gps'
-      ? 'airwolf-gps-radio'
-      : decoder === 'lte' || decoder === 'nr'
-        ? 'airwolf-lte-radio'
-        : decoder === 'lora'
-          ? 'airwolf-lora-radio'
-          : 'airwolf-iq') + (process.platform === 'win32' ? '.exe' : '');
-  return (
-    (decoder === 'gps'
-      ? process.env.AIRWOLF_GPS_RADIO_PATH
-      : decoder === 'lte' || decoder === 'nr'
-        ? process.env.AIRWOLF_LTE_RADIO_PATH
-        : decoder === 'lora'
-          ? process.env.AIRWOLF_LORA_RADIO_PATH
-          : process.env.AIRWOLF_IQ_PATH) ||
-    [
-      process.resourcesPath && path.join(process.resourcesPath, 'native', name),
-      path.join(__dirname, '../native/build/bin', name),
-    ]
-      .filter(Boolean)
-      .find(existsSync)
-  );
+  const own = { gps: 'gps', lte: 'lte', nr: 'lte', lora: 'lora' }[decoder];
+  return own
+    ? nativeBinary(`airwolf-${own}-radio`, process.env[`AIRWOLF_${own.toUpperCase()}_RADIO_PATH`])
+    : nativeBinary('airwolf-iq', process.env.AIRWOLF_IQ_PATH);
 }
 function range(capture, first, end) {
   if (

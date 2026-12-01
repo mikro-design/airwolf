@@ -108,7 +108,6 @@ function validate(config) {
     }
   iio.validate(config);
   if (
-    !config ||
     !Number.isFinite(config.frequency) ||
     config.frequency < 1 ||
     config.frequency > (config.decoder === 'uwb' ? 10000 : 6000)

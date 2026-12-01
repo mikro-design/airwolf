@@ -1,18 +1,9 @@
 // R&S FSW signal analyzer over LAN (SCPI raw socket). The native worker
 // captures to the analyzer's memory in bursts and fetches each one; the
 // decoders are the Pluto worker's, so settings mirror its checks.
-const path = require('node:path');
-const { existsSync } = require('node:fs');
+const { nativeBinary } = require('./native-binary.cjs');
 const uwb = require('./uwb.cjs');
-function executable() {
-  if (process.env.AIRWOLF_FSW_PATH) return process.env.AIRWOLF_FSW_PATH;
-  const binary = process.platform === 'win32' ? 'airwolf-fsw.exe' : 'airwolf-fsw';
-  const paths = [
-    process.resourcesPath && path.join(process.resourcesPath, 'native', binary),
-    path.join(__dirname, '..', 'native', 'build', 'bin', binary),
-  ].filter(Boolean);
-  return paths.find(existsSync) || paths.at(-1);
-}
+const executable = () => nativeBinary('airwolf-fsw', process.env.AIRWOLF_FSW_PATH);
 // A host name, IPv4 address or bracketed IPv6 address, with an optional port.
 function host(value) {
   if (

@@ -1,35 +1,22 @@
 // Native receiver executables and their command lines, per backend.
-const { existsSync } = require('node:fs');
-const path = require('node:path');
+const { nativeBinary } = require('./native-binary.cjs');
 const fsw = require('./fsw.cjs');
 const { loraArguments } = require('./lora-context.cjs');
 const { esbArguments } = require('./esb-context.cjs');
 const { customArguments } = require('./custom-context.cjs');
+// The receiver program for a decoder; GPS, LTE/NR and LoRa have their own.
 function executable(decoder) {
-  if (decoder === 'gps' && process.env.AIRWOLF_GPS_RADIO_PATH)
-    return process.env.AIRWOLF_GPS_RADIO_PATH;
-  if ((decoder === 'lte' || decoder === 'nr') && process.env.AIRWOLF_LTE_RADIO_PATH)
-    return process.env.AIRWOLF_LTE_RADIO_PATH;
-  if (decoder === 'lora' && process.env.AIRWOLF_LORA_RADIO_PATH)
-    return process.env.AIRWOLF_LORA_RADIO_PATH;
-  const name =
-    decoder === 'gps'
-      ? 'airwolf-gps-radio'
-      : decoder === 'lte' || decoder === 'nr'
-        ? 'airwolf-lte-radio'
-        : decoder === 'lora'
-          ? 'airwolf-lora-radio'
-          : 'airwolf-radio';
-  const binary = process.platform === 'win32' ? `${name}.exe` : name;
-  if (!['lte', 'nr', 'lora', 'gps'].includes(decoder) && process.env.AIRWOLF_RADIO_PATH)
-    return process.env.AIRWOLF_RADIO_PATH;
-  if (!['lte', 'nr', 'lora', 'gps'].includes(decoder) && process.env.AIRFRAME_RADIO_PATH)
-    return process.env.AIRFRAME_RADIO_PATH; // Previous app name.
-  const candidates = [
-    process.resourcesPath && path.join(process.resourcesPath, 'native', binary),
-    path.join(__dirname, '..', 'native', 'build', 'bin', binary),
-  ].filter(Boolean);
-  return candidates.find((p) => existsSync(p)) || candidates[candidates.length - 1];
+  const own = { gps: 'gps', lte: 'lte', nr: 'lte', lora: 'lora' }[decoder];
+  if (own)
+    return nativeBinary(
+      `airwolf-${own}-radio`,
+      process.env[`AIRWOLF_${own.toUpperCase()}_RADIO_PATH`],
+    );
+  // AIRFRAME_RADIO_PATH: the previous app name.
+  return nativeBinary(
+    'airwolf-radio',
+    process.env.AIRWOLF_RADIO_PATH || process.env.AIRFRAME_RADIO_PATH,
+  );
 }
 function maskArguments(config, directory) {
   if (!config.mask) return [];
