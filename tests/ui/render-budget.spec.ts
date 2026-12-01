@@ -111,11 +111,16 @@ test('a live spectrum frame re-renders the spectrum, not the whole window', asyn
   );
   console.log(`RENDER-BUDGET top ${JSON.stringify(top)}`);
   // Before the spectrum store, every frame re-rendered about 87 components,
-  // App and the whole sidebar included. Now the spectrum view and its
-  // toolbar render per frame (about 9); App only when a shown value changes.
-  expect(counts.LiveSpectrum).toBe(FRAMES);
+  // App and the whole sidebar included; with the store, the spectrum panel
+  // and its toolbar icons still did (about 9). Now only the plot renders per
+  // frame, once; the rest (about 1.5 per frame here) are one-off renders
+  // when reception starts. App renders only when a shown value changes.
+  expect(counts.SpectrumPlot).toBe(FRAMES);
+  expect(counts.Spectrum ?? 0).toBeLessThanOrEqual(2);
+  expect(counts.SpectrumToolbar ?? 0).toBeLessThanOrEqual(2);
   expect(counts.App ?? 0).toBeLessThanOrEqual(2);
   expect(counts.PacketPanel ?? 0).toBeLessThanOrEqual(2);
   expect(counts.SidebarNav ?? 0).toBeLessThanOrEqual(2);
-  expect(total / FRAMES).toBeLessThan(15);
+  expect(commits).toBeLessThanOrEqual(FRAMES + 2);
+  expect(total / FRAMES).toBeLessThan(3);
 });
