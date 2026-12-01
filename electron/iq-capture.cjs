@@ -118,8 +118,6 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     if (key) cancel(key);
     return new Promise((resolve, reject) => {
       const binary = executable(args[0] === 'decode' ? args[4] : '');
-      if (!binary)
-        return reject(new Error('Native IQ tools are missing. Rebuild or reinstall Airwolf.'));
       const child = execFile(
         binary,
         args.map(String),
@@ -127,7 +125,14 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         (error, stdout, stderr) => {
           if (key && analyses.get(key) === child) analyses.delete(key);
           track?.delete(child);
-          if (error) return reject(new Error(stderr.trim() || error.message));
+          if (error)
+            return reject(
+              new Error(
+                error.code === 'ENOENT'
+                  ? 'Native IQ tools are missing. Rebuild or reinstall Airwolf.'
+                  : stderr.trim() || error.message,
+              ),
+            );
           try {
             resolve(JSON.parse(stdout));
           } catch {

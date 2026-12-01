@@ -1,3 +1,4 @@
+const { nativeBinary } = require('./native-binary.cjs');
 const { envelope: secretEnvelope } = require('./zigbee-secrets.cjs');
 const { lorawanEnvelope } = require('./lorawan-secrets.cjs');
 const { periodicAddress } = require('./ble-periodic.cjs');
@@ -5,7 +6,6 @@ const { loraContext } = require('./lora-context.cjs');
 const { spawn } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const { StringDecoder } = require('node:string_decoder');
-const path = require('node:path');
 // Wi-Fi frame limit: a non-aggregated HT MPDU with a 7935-octet A-MSDU.
 // Every other family keeps its 4096-byte limit.
 const MAX_FRAME_BYTES = 8192;
@@ -36,15 +36,7 @@ const BLE_CONTEXT_SIZE = 20;
 const BLE_PHYS = ['unknown', '1m', '2m', 'coded-s2', 'coded-s8'];
 const BLE_AUX_TYPES = ['aux-adv', 'aux-chain', 'aux-sync', 'aux-scan-response'];
 const isEnOcean = (frame) => frame?.protocol === 'enocean' || frame?.protocol === 'enocean2';
-function executable() {
-  if (process.env.AIRWOLF_DECODER_PATH) return process.env.AIRWOLF_DECODER_PATH;
-  const name = process.platform === 'win32' ? 'airwolf-decode.exe' : 'airwolf-decode';
-  const candidates = [
-    process.resourcesPath && path.join(process.resourcesPath, 'native', name),
-    path.join(__dirname, '..', 'native', 'build', 'bin', name),
-  ].filter(Boolean);
-  return candidates.find(existsSync) || candidates.at(-1);
-}
+const executable = () => nativeBinary('airwolf-decode', process.env.AIRWOLF_DECODER_PATH);
 function familyOf(frame) {
   return frame.protocol === 'lte' || frame.protocol === 'nr'
     ? 252
