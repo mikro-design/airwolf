@@ -73,7 +73,10 @@ export function useDiscovery({
   const completion = useRef<Promise<unknown> | null>(null);
   const callbacks = useRef({ onBegin, onEnd, onOpen });
   callbacks.current = { onBegin, onEnd, onOpen };
-  const running = !!runner.current && (state?.phase === 'sweeping' || state?.phase === 'verifying');
+  // Whether a run is in progress, as state: the runner ref alone does not
+  // re-render when a run ends.
+  const [active, setActive] = useState(false);
+  const running = active && (state?.phase === 'sweeping' || state?.phase === 'verifying');
 
   // Data tee: the report as it develops, at most every 2 s, and when the
   // phase changes (a finished or stopped run is always sent).
@@ -99,6 +102,7 @@ export function useDiscovery({
     }
     const discovery = new Runner(window.radio, setState);
     runner.current = discovery;
+    setActive(true);
     setError('');
     setState(null);
     completion.current = (async () => {
@@ -119,6 +123,7 @@ export function useDiscovery({
         await discovery.stop().catch(() => {});
       } finally {
         runner.current = null;
+        setActive(false);
         callbacks.current.onEnd();
       }
     })();
