@@ -165,7 +165,7 @@ export default function Spectrum({
         )}
         <span
           className="muted"
-          title={`Hann noise bandwidth ${((1.5 * sampleRate * 1e3) / 2047).toFixed(2)} kHz${overlapping ? '; 50% overlapping windows' : ''}. Receiver DC offset removed before the FFT. Tone-normalized power per FFT bin, not calibrated dBm or power/Hz.`}
+          title={`Hann noise bandwidth ${((1.5 * sampleRate * 1e3) / 2047).toFixed(2)} kHz${overlapping ? '; 50% overlapping windows' : ''}. Receiver DC (LO leakage and its drift) removed before the FFT by a 1.5 kHz DC blocker: a carrier within about 1.5 kHz of the hardware LO is attenuated (-3 dB at 1.5 kHz). Tone-normalized power per FFT bin, not calibrated dBm or power/Hz.`}
         >
           Span {span} MHz · Bins {((sampleRate * 1e3) / 2048).toFixed(2)} kHz{' '}
           <span className="divider-text">|</span> Power dBFS/bin

@@ -1,6 +1,7 @@
 #include "dsp.hpp"
 #include "ring.hpp"
 #include <chrono>
+#include <cstdio>
 #include <iostream>
 #include <memory>
 #include <random>
@@ -32,13 +33,13 @@ int main() {
         clean[2*i+1]=static_cast<std::int8_t>(std::lround(31*std::sin(2*pi*bin*i/fft_size)));
         biased[2*i]=static_cast<std::int8_t>(clean[2*i]+41);biased[2*i+1]=static_cast<std::int8_t>(clean[2*i+1]-27);
       }
-      SpectrumStream a,b;a.consume(clean.data(),clean.size(),0);b.consume(biased.data(),biased.size(),0);
+      SpectrumStream a{8e6},b{8e6};a.consume(clean.data(),clean.size(),0);b.consume(biased.data(),biased.size(),0);
       const auto unbiased_bins=a.take(),biased_bins=b.take();
       for(std::size_t k=0;k<fft_size;++k)
         check(std::abs(biased_bins[k]-unbiased_bins[k])<(unbiased_bins[k]>-100?.01:.08),"DC correction changed a nearby RF tone");
     }
     for (std::size_t i=0;i<fft_size;++i) { tone[2*i]=41; tone[2*i+1]=-27; }
-    SpectrumStream dc_stream;
+    SpectrumStream dc_stream{8e6};
     for(unsigned i=0;i<5;++i)dc_stream.consume(tone.data(),tone.size(),i*fft_size);
     Bins dc_mean{};
     for(float value:dc_stream.take(&dc_mean))check(value==-120,"DC spike remains in peak/waterfall input");
@@ -56,7 +57,7 @@ int main() {
       // First display interval converges the estimate; judge the next one
       // against the same windows without any DC removal.
       const auto half=strong.size()/2;
-      SpectrumStream s;s.consume(strong.data(),half,0);s.take();
+      SpectrumStream s{8e6};s.consume(strong.data(),half,0);s.take();
       s.consume(strong.data()+half,half,half/2);
       Bins mean_bins{};s.take(&mean_bins);
       double raw_lo=0;unsigned raw_windows=0;
@@ -64,16 +65,23 @@ int main() {
       const auto raw=10*std::log10(raw_lo/raw_windows+1e-12);
       check(mean_bins[fft_size/2]<raw+3,"DC tracking created a spur at the LO from an off-bin tone");
     }
-    for (double offset : {0.25, 0.5}) {
+    // The DC blocker's deliberate cost: a carrier f from the LO loses
+    // 10 log10(f^2/(f^2+fc^2)) dB, and nothing more. Whole-bin offsets avoid
+    // Hann scalloping; a quarter bin adds its own (about 0.23 dB) loss.
+    for (double offset : {0.25, 1.0, 2.0, 4.0, -1.0}) {
       std::vector<std::int8_t> near(fft_size*2*400);
       for (std::size_t i=0;i<near.size()/2;++i) {
         near[2*i]=static_cast<std::int8_t>(std::lround(64*std::cos(2*pi*offset*i/fft_size)));
         near[2*i+1]=static_cast<std::int8_t>(std::lround(64*std::sin(2*pi*offset*i/fft_size)));
       }
-      SpectrumStream s;s.consume(near.data(),near.size(),0);
+      SpectrumStream s{8e6};s.consume(near.data(),near.size(),0);
       Bins mean_bins{};s.take(&mean_bins);
       const auto top=*std::max_element(mean_bins.begin(),mean_bins.end());
-      check(top>-6.0206-1.5,"DC tracking cancelled a real carrier near the LO");
+      const double f=offset*8e6/fft_size,design=10*std::log10(f*f/(f*f+dc_corner_hz*dc_corner_hz));
+      const double scallop=offset==0.25?-0.23:0,expected=-6.0206+design+scallop;
+      char what[120];
+      std::snprintf(what,sizeof what,"carrier %.2f bins from the LO: %.2f dBFS, blocker design %.2f",offset,top,expected);
+      check(std::abs(top-expected)<(offset==0.25?.15:.05),what);
     }
     // Independent O(N^2) double-precision DFT of quantized, off-bin mixed IQ.
     // This checks every bin, sign, Hann gain and dBFS, not just the peak index.
@@ -102,7 +110,7 @@ int main() {
     for(std::size_t n=0;n<fft_size;++n){tone[2*n]=static_cast<std::int8_t>(std::round(64*std::cos(-pi*n/2)));tone[2*n+1]=static_cast<std::int8_t>(std::round(64*std::sin(-pi*n/2)));}
     std::vector<std::int8_t> burst(fft_size*2*260,0);
     std::copy(tone.begin(),tone.end(),burst.begin()+fft_size*2*119);
-    SpectrumStream stream;
+    SpectrumStream stream{8e6};
     for(std::size_t n=0;n<burst.size();n+=1018)stream.consume(burst.data()+n,std::min<std::size_t>(1018,burst.size()-n),n/2);
     check(stream.windows()==519&&stream.first()==0&&stream.end()==fft_size*260,"Spectrum coverage/sample bounds lost across chunks");
     Bins mean{};
@@ -124,7 +132,7 @@ int main() {
     std::mt19937 random(24601);std::uniform_int_distribution<int> noise(-31,31);
     const double expected_noise=(2.*31*32/3)/(128*128)*1.5/(fft_size-1);
     for(unsigned windows:{10U,260U,700U}){
-      SpectrumStream noise_stream;
+      SpectrumStream noise_stream{8e6};
       for(unsigned w=0;w<windows;++w){
         for(auto& v:tone)v=static_cast<std::int8_t>(noise(random));
         noise_stream.consume(tone.data(),tone.size(),w*fft_size);

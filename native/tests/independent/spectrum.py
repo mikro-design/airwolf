@@ -1,9 +1,9 @@
 """Independent FFT/PSD/Parseval oracle, plus burst position and chunk invariance.
 
 Uses NumPy FFT and SciPy periodogram, not the production FFT or generator.
-Two layers: an estimator-free bound against the raw periodogram (valid for
-any DC estimate that averages window means) plus DC removal of a steady
-offset, and a bin-exact model of the receiver's DC estimator.
+Two layers: away from the LO the raw periodogram itself (the DC blocker
+leaves those bins alone), plus DC removal of a steady offset; and a
+bin-exact model of the receiver's DC blocker (SciPy lfilter).
 No hardware calibration is implied by agreement in normalized digital units.
 """
 import pathlib
@@ -11,10 +11,16 @@ import subprocess
 import sys
 import tempfile
 import numpy as np
-from scipy.signal import periodogram
+from scipy.signal import lfilter, periodogram
 
 binary = sys.argv[1]
 n, hop = 2048, 1024
+rate = 8e6
+# The receiver's DC blocker (native dsp.hpp): corner 1.5 kHz, primed with the
+# Hann-weighted mean of the first 16 windows' samples.
+corner = 1500
+a = 1 - np.exp(-2 * np.pi * corner / rate)
+warm = (16 - 1) * hop + n
 window = np.hanning(n)
 enbw_bins = n * np.sum(window**2) / np.sum(window)**2
 rng = np.random.default_rng(441)
@@ -29,7 +35,7 @@ with tempfile.TemporaryDirectory() as directory:
     def run(x, chunk=1018):
         iq = np.column_stack((np.round(x.real), np.round(x.imag))).clip(-128, 127).astype(np.int8)
         path.write_bytes(iq.tobytes())
-        lines = subprocess.check_output([binary, str(path), str(chunk)], text=True).splitlines()
+        lines = subprocess.check_output([binary, str(path), str(chunk), str(int(rate))], text=True).splitlines()
         bounds = list(map(int, lines[0].split()))
         quantized = (iq[:, 0].astype(float) + 1j * iq[:, 1]) / 128
         actual = np.loadtxt(lines[1:])
@@ -48,37 +54,35 @@ with tempfile.TemporaryDirectory() as directory:
     for index, x in enumerate(signals):
         quantized, bounds, actual = run(x)
         frames = np.lib.stride_tricks.sliding_window_view(quantized, n)[::hop]
-        # Estimator-free bound. Whatever constant c the receiver removes from
-        # a window is a convex combination of Hann-weighted window means, so
-        # |c| <= C. By linearity each bin amplitude moves by at most C |W(k)|;
-        # this holds for the per-bin maximum (1-Lipschitz) and the mean power
-        # (Minkowski). The plain periodogram of the raw windows is the oracle.
+        # Away from the LO the blocker removes nothing that matters: at 8 bins
+        # (31 kHz) it costs 0.01 dB. There the plain periodogram of the raw
+        # windows is the oracle.
         raw = np.abs(np.fft.fftshift(np.fft.fft(frames*window, axis=1), axes=1))**2 / window.sum()**2
-        bound = np.abs((frames*window).sum(axis=1) / window.sum()).max() * leak
         native_amplitude = np.sqrt(10**(actual/10))
-        for column, reference in enumerate((raw.max(axis=0), raw.mean(axis=0))):
-            # 0.3% amplitude is 0.026 dB; 2e-6 (-114 dBFS) covers the -120 dBFS output floor and float rounding.
-            slack = bound + 3e-3*np.sqrt(reference) + 2e-6
-            excess = np.abs(native_amplitude[:, column] - np.sqrt(reference)) - slack
+        far = np.abs(np.arange(n) - n//2) >= 8
+        removed = np.abs((frames*window).sum(axis=1) / window.sum()).max() * leak
+        # Not for the fixture with a carrier one bin from the LO: the blocker
+        # takes 0.6 dB off that carrier (by design), and so off its leakage
+        # into far bins too. The bin-exact model below covers it.
+        for column, reference in enumerate((raw.max(axis=0), raw.mean(axis=0)) if index != 2 else ()):
+            # 0.5% amplitude is 0.04 dB; 2e-6 (-114 dBFS) covers the -120 dBFS output floor and float rounding.
+            # Plus the side-lobes of the window's DC, which the blocker removes.
+            slack = removed + 5e-3*np.sqrt(reference) + 2e-6
+            excess = (np.abs(native_amplitude[:, column] - np.sqrt(reference)) - slack)[far]
             assert np.all(excess <= 0), (index, column, int(np.argmax(excess)), float(excess.max()))
         if index == 1:
             # A steady DC offset is removed from the LO bin.
             assert actual[n//2, 1] <= -100, actual[n//2]
-        # Receiver DC model: Hann-weighted window means; the first (up to) 16
-        # windows share their joint mean; each later window uses the estimate
-        # of the windows before it (a running mean that becomes exponential
-        # after 256 windows). Not a per-window mean, which would move off-bin
-        # tone leakage onto the LO bin.
-        weighted = (frames * window).sum(axis=1) / window.sum()
-        primed = min(16, len(frames))
-        dc = np.empty(len(frames), complex)
-        estimate, count = weighted[:primed].mean(), primed
-        dc[:primed] = estimate
-        for k in range(primed, len(frames)):
-            dc[k] = estimate
-            count = min(count + 1, 256)
-            estimate += (weighted[k] - estimate) / count
-        centered = frames - dc[:, None]
+        # Receiver DC model: y[k] = (1 - a/2)(x[k] - m[k-1]),
+        # m[k] = m[k-1] + a (x[k] - m[k-1]), m[-1] the Hann-weighted mean of
+        # the first `warm` samples.
+        head = quantized[:min(warm, len(quantized))]
+        taper = np.hanning(len(head))
+        prime = (head * taper).sum() / taper.sum()
+        m, _ = lfilter([a], [1, -(1 - a)], quantized, zi=[(1 - a) * prime])
+        before = np.concatenate(([prime], m[:-1]))
+        blocked = (1 - a/2) * (quantized - before)
+        centered = np.lib.stride_tricks.sliding_window_view(blocked, n)[::hop]
         power = np.abs(np.fft.fftshift(np.fft.fft(centered*window, axis=1), axes=1))**2 / window.sum()**2
         expected = np.column_stack((power.max(axis=0), power.mean(axis=0)))
         expected_db = np.maximum(-120, 10*np.log10(expected+1e-12))
@@ -94,10 +98,10 @@ with tempfile.TemporaryDirectory() as directory:
         integrated = expected[:, 1].sum()/enbw_bins
         weighted_time_power = np.mean(np.sum(np.abs(centered*window)**2, axis=1)/np.sum(window**2))
         assert np.isclose(integrated, weighted_time_power, rtol=1e-12, atol=1e-15)
-        for rate in [8000000, 10000000, 16000000, 20000000]:
-            _, psd = periodogram(centered, rate, window=window, detrend=False,
+        for psd_rate in [8000000, 10000000, 16000000, 20000000]:
+            _, psd = periodogram(centered, psd_rate, window=window, detrend=False,
                                  return_onesided=False, scaling='density', axis=1)
-            native_density = np.maximum(0, 10**(actual[:, 1]/10)-1e-12)/(enbw_bins*rate/n)
+            native_density = np.maximum(0, 10**(actual[:, 1]/10)-1e-12)/(enbw_bins*psd_rate/n)
             reference = np.fft.fftshift(psd.mean(axis=0))
             assert np.max(np.abs(native_density-reference)) < max(1e-15, reference.max()*1e-5)
 

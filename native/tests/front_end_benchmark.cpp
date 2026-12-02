@@ -22,7 +22,7 @@ int main() {
   for (std::uint32_t rate : {8000000U, 10000000U, 16000000U, 20000000U}) {
     for (const std::string stage : {"lte-front-end", "lte-front-and-spectrum"}) {
       LteFrontEnd front(rate);
-      SpectrumStream spectrum;
+      SpectrumStream spectrum{double(rate)};
       std::vector<std::complex<float>> block;
       std::uint64_t first = 0, outputs = 0, next_display = 0;
       double sum = 0;

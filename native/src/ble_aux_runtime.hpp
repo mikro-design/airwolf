@@ -103,7 +103,7 @@ int run_aux_follow(Device& device, const Config& config) {
         if (history) packet.packet.iq_token = history->retain(packet.packet.first_sample, packet.packet.end_sample, config.rate / 10000, epoch);
         received.push(std::move(packet));
       }, true, phy,periodic_role);
-      SpectrumStream spectrum;
+      SpectrumStream spectrum{double(config.rate)};
       while (!input->input_done.load() || input->ring.front()) {
         const auto* block = input->ring.front();
         if (!block) { std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }

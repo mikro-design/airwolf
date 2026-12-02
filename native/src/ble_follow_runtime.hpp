@@ -123,7 +123,7 @@ int run_follow(Device& device,const Config& config){
           lock.lock();job=nullptr;turn.notify_all();
         }
       });
-      SpectrumStream spectrum;
+      SpectrumStream spectrum{double(config.rate)};
       while(!input->input_done.load()||input->ring.front()){
         const auto* block=input->ring.front();if(!block){std::this_thread::sleep_for(std::chrono::microseconds(500));continue;}
         decoder.before_input(block->first_sample);

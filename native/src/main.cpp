@@ -376,7 +376,7 @@ void process(Acquisition& state,Mailbox& output,const Config& config,IqRecording
     if(history)packet.iq_token=history->retain(packet.first_sample,packet.protocol=="lora"?packet.lora_replay_end_sample:packet.end_sample,packet.protocol=="lte"?config.rate/4:packet.protocol=="nr"?config.rate/50:config.rate/10000);
     output.packet(std::move(packet));
   };
-  SpectrumStream spectrum;
+  SpectrumStream spectrum{double(config.rate)};
   std::unique_ptr<MaskTrigger> mask;
   if(!config.mask.empty()){
     mask=std::make_unique<MaskTrigger>(parse_mask(config.mask),config.mask_pre,config.mask_post,config.mask_dir,[&output](std::string line){output.notice(std::move(line));},[&state]{return state.epoch_ms.load();});

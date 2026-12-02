@@ -134,7 +134,7 @@ int live(const LiveOptions& o){
     if(history)packet.iq_token=history->retain(packet.first_sample,packet.protocol=="lora"?packet.lora_replay_end_sample:packet.end_sample,packet.protocol=="lte"?o.radio.sample_rate/4:packet.protocol=="nr"?o.radio.sample_rate/50:o.radio.sample_rate/10000);
     std::lock_guard<std::mutex> lock(packet_mutex);if(packets.size()==2000){packets.pop_front();++packet_drops;}packets.push_back(std::move(packet));
   });
-  BasicSpectrumStream<std::int16_t> spectrum{float(1U<<(bits-1))};Events events;Commands commands;
+  BasicSpectrumStream<std::int16_t> spectrum{double(o.radio.sample_rate),float(1U<<(bits-1))};Events events;Commands commands;
   const auto wall_ms=[]{return std::chrono::duration<double,std::milli>(std::chrono::system_clock::now().time_since_epoch()).count();};
   // Sample zero's wall time. Taken before start() it included stream setup
   // and buffer fill, so every Pluto time read early; like HackRF, re-anchor it

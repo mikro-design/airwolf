@@ -3,10 +3,10 @@
 #include <iostream>
 #include <vector>
 int main(int argc,char** argv){try{
-  if(argc!=3)return 2;
+  if(argc!=4)return 2;
   const auto chunk=std::stoul(argv[2]);if(!chunk||chunk>1048576||chunk%2)return 2;
   auto* input=std::fopen(argv[1],"rb");if(!input)return 2;
-  airwolf::SpectrumStream stream;std::vector<std::int8_t> buffer(chunk);
+  airwolf::SpectrumStream stream{std::stod(argv[3])};std::vector<std::int8_t> buffer(chunk);
   std::uint64_t first=0;std::size_t count;
   while((count=std::fread(buffer.data(),1,buffer.size(),input))){stream.consume(buffer.data(),count,first);first+=count/2;}
   std::fclose(input);
