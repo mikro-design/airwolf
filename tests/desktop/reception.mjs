@@ -65,8 +65,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.getByLabel('Input source').selectOption(pluto ? 'pluto' : 'live');
   if (pluto) {
-    await page.getByLabel('Pluto receiver URI').fill('usb:1.2.3');
-    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    // The fake Pluto on USB is found and connected without an address.
     await expect(page.getByText('Pluto test source', { exact: true })).toBeVisible();
   }
   for (const [protocol, label] of [

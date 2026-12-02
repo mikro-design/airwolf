@@ -50,7 +50,7 @@ export default function ReceiverSource({
         >
           <option value="demo">Demo · synthetic packets</option>
           <option value="live">HackRF One · USB</option>
-          <option value="pluto">Pluto+ · USB / Ethernet</option>
+          <option value="pluto">Pluto+ · USB</option>
           <option value="fsw">R&amp;S FSW · LAN</option>
           <option value="import">Imported packets</option>
         </select>
