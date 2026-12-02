@@ -12,78 +12,88 @@ export function PlutoSettings({
   onChange: (settings: Settings) => void;
   onDevice: (info: RadioDeviceInfo) => void;
 }) {
+  // The Pluto is used over USB. Its USB address changes when it is plugged
+  // in again, so the panel finds it each time it opens (and on Rescan) and
+  // connects by itself; with several Plutos plugged in, one is picked here.
   const [uri, setUri] = useState(value.uri),
-    [info, setInfo] = useState<RadioDeviceInfo | null>(initialInfo);
+    [info, setInfo] = useState<RadioDeviceInfo | null>(initialInfo),
+    [found, setFound] = useState<{ uri: string; description: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
   const current = useRef(value);
   current.current = value;
-  useEffect(
-    () => () => {
-      ++sequence.current;
-    },
-    [],
-  );
-  function editUri(next: string) {
-    ++sequence.current;
-    setBusy(false);
-    setUri(next);
-    setInfo(null);
-    onDevice({ available: false, details: 'Connect to apply the receiver URI.' });
-  }
-  async function query(connect: boolean) {
-    const id = ++sequence.current;
+  async function connect(next: string, id = ++sequence.current) {
     setBusy(true);
+    setUri(next);
     try {
-      const result = await window.radio!.info({
-        backend: 'pluto',
-        ...(connect ? { uri: uri.trim() } : {}),
-      });
+      const result = await window.radio!.info({ backend: 'pluto', uri: next });
       if (id !== sequence.current) return;
       setInfo(result);
-      if (connect) {
-        onDevice(result);
-        if (result.available && result.iio)
-          onChange({
-            ...current.current,
-            uri: result.iio.uri,
-            adcBits: result.iio.adcBits,
-            channel: current.current.channel < result.iio.channels ? current.current.channel : 0,
-          });
-      } else if (result.iioDevices?.length === 1) setUri(result.iioDevices[0].uri);
+      onDevice(result);
+      if (result.available && result.iio)
+        onChange({
+          ...current.current,
+          uri: result.iio.uri,
+          adcBits: result.iio.adcBits,
+          channel: current.current.channel < result.iio.channels ? current.current.channel : 0,
+        });
     } catch (e) {
-      if (id === sequence.current) {
-        const failed = { available: false, details: (e as Error).message };
-        setInfo(failed);
-        if (connect) onDevice(failed);
-      }
+      if (id !== sequence.current) return;
+      const failed = { available: false, details: (e as Error).message };
+      setInfo(failed);
+      onDevice(failed);
     } finally {
       if (id === sequence.current) setBusy(false);
     }
   }
+  async function scan() {
+    const id = ++sequence.current;
+    setBusy(true);
+    try {
+      const result = await window.radio!.info({ backend: 'pluto' });
+      if (id !== sequence.current) return;
+      const usb = (result.iioDevices ?? []).filter((d) => d.uri.startsWith('usb:'));
+      setFound(usb);
+      // The one plugged in, or the one used last if it is still there.
+      const pick = usb.length === 1 ? usb[0] : usb.find((d) => d.uri === current.current.uri);
+      if (pick) return void (await connect(pick.uri, id));
+      setUri('');
+      const missing = {
+        available: false,
+        details: usb.length
+          ? `${usb.length} Plutos on USB: choose one.`
+          : 'No Pluto found on USB. Plug it in, then Rescan.',
+      };
+      setInfo(missing);
+      onDevice(missing);
+    } catch (e) {
+      if (id !== sequence.current) return;
+      const failed = { available: false, details: (e as Error).message };
+      setInfo(failed);
+      onDevice(failed);
+    } finally {
+      if (id === sequence.current) setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void scan();
+    return () => {
+      ++sequence.current;
+    };
+    // Once per opening of the panel.
+  }, []);
   return (
     <div className="pluto-settings">
-      <label className="control-label">
-        Receiver URI
-        <input
-          aria-label="Pluto receiver URI"
-          value={uri}
-          placeholder="ip:hostname or usb:bus.address.interface"
-          maxLength={256}
-          spellCheck={false}
-          onChange={(e) => editUri(e.target.value)}
-        />
-      </label>
-      {!!info?.iioDevices?.length && (
+      {found.length > 1 && (
         <label className="control-label">
-          Discovered receivers
+          Pluto on USB
           <select
-            aria-label="Discovered Pluto receivers"
+            aria-label="Pluto on USB"
             value={uri}
-            onChange={(e) => editUri(e.target.value)}
+            onChange={(e) => e.target.value && void connect(e.target.value)}
           >
-            <option value="">Select receiver</option>
-            {info.iioDevices.map((d) => (
+            <option value="">Choose a Pluto</option>
+            {found.map((d) => (
               <option key={d.uri} value={d.uri}>
                 {d.description} · {d.uri}
               </option>
@@ -92,21 +102,8 @@ export function PlutoSettings({
         </label>
       )}
       <div className="pluto-actions">
-        <button
-          type="button"
-          className="button subtle"
-          disabled={busy}
-          onClick={() => void query(false)}
-        >
-          Discover
-        </button>
-        <button
-          type="button"
-          className="button subtle"
-          disabled={busy || !uri.trim()}
-          onClick={() => void query(true)}
-        >
-          {busy ? 'Checking…' : 'Connect'}
+        <button type="button" className="button subtle" disabled={busy} onClick={() => void scan()}>
+          {busy ? 'Looking for the Pluto…' : 'Rescan USB'}
         </button>
       </div>
       {info && (

@@ -32,8 +32,7 @@ try {
   const page = await app.firstWindow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByLabel('Input source').selectOption('pluto');
-  await page.getByLabel('Pluto receiver URI').fill('usb:1.2.3');
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  // The fake Pluto on USB is found and connected without an address.
   await expect(page.getByText('Pluto test source', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Discovery', exact: true }).click();
   await expect(page.locator('.forensics-note')).toContainText('The Pluto steps through');

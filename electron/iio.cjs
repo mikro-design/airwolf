@@ -29,7 +29,7 @@ function validate(config) {
     return;
   }
   const s = config.iio;
-  if (!s || typeof s !== 'object') throw new Error('Choose a Pluto USB or Ethernet receiver');
+  if (!s || typeof s !== 'object') throw new Error('Plug in the Pluto over USB');
   uri(s.uri);
   if (
     ![0, 1].includes(s.channel) ||

@@ -47,12 +47,12 @@ test('Pluto has separate native receiver controls and preserves its settings int
   });
   await page.goto('/');
   await page.getByLabel('Input source').selectOption('pluto');
-  await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeDisabled();
+  // The Pluto on USB is found and connected without typing an address.
+  await expect(page.getByLabel('Pluto receiver URI')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto test receiver' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeEnabled();
   await expect(page.getByLabel('LNA gain')).toHaveCount(0);
   await expect(page.getByLabel('VGA gain')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Discover', exact: true }).click();
-  await expect(page.getByLabel('Pluto receiver URI')).toHaveValue('usb:1.2.3');
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByLabel('Pluto RX input').selectOption('1');
   await page.getByLabel('Pluto RX gain').fill('35');
   await page.getByRole('button', { name: 'Start receiver', exact: true }).click();
@@ -65,9 +65,6 @@ test('Pluto has separate native receiver controls and preserves its settings int
   await page.getByLabel('Input source').selectOption('demo');
   await page.getByLabel('Input source').selectOption('pluto');
   await expect(page.getByLabel('Pluto RX input')).toHaveValue('1');
-  await page.getByLabel('Pluto receiver URI').fill('ip:192.0.2.10');
-  await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'BLE', exact: true }).click();
   await expect(page.getByLabel('Follow new connection')).toHaveCount(0);
@@ -81,7 +78,7 @@ test('Pluto has separate native receiver controls and preserves its settings int
       backend: 'pluto',
       decoder: 'none',
       sampleRate: 20,
-      iio: { uri: 'ip:192.0.2.10', channel: 1, gain: 55, gainMode: 'manual' },
+      iio: { uri: 'usb:1.2.3', channel: 1, gain: 55, gainMode: 'manual' },
     });
   expect(
     await page.evaluate(() => (window as any).plutoStarts.at(-1).sweep.length),
@@ -115,12 +112,80 @@ test('a late Pluto capability query cannot replace the selected HackRF device', 
     };
   });
   await page.goto('/');
+  // Choosing the Pluto starts a USB scan that answers only later.
   await page.getByLabel('Input source').selectOption('pluto');
-  await page.getByLabel('Pluto receiver URI').fill('usb:1.2.3');
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByLabel('Input source').selectOption('live');
   await expect(page.getByLabel('HackRF device').locator('option')).toHaveCount(3);
   await page.evaluate(() => (window as any).finishPluto());
   await expect(page.getByLabel('HackRF device').locator('option')).toHaveCount(3);
   await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeDisabled();
+});
+
+test('the Pluto is found on USB each time: none, several, or replugged at a new address', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const state = { devices: [] as { uri: string; description: string }[], probes: [] as string[] };
+    (window as any).usbPlutos = state;
+    window.radio = {
+      info: async (request) =>
+        request?.backend === 'pluto'
+          ? request.uri
+            ? (state.probes.push(request.uri),
+              {
+                available: true,
+                details: `Pluto at ${request.uri}`,
+                iio: { uri: request.uri, adcBits: 12, channels: 1 },
+              } as any)
+            : // Network receivers are never offered.
+              {
+                available: false,
+                details: 'Select a receiver',
+                iioDevices: [...state.devices, { uri: 'ip:192.0.2.10', description: 'Network' }],
+              }
+          : { available: true, details: 'Test HackRF', serials: ['1234'] },
+      start: async () => {},
+      stop: async () => {},
+      onStatus: () => () => {},
+      onSpectrum: () => () => {},
+      onPackets: () => () => {},
+    };
+  });
+  await page.goto('/');
+  const start = page.getByRole('button', { name: 'Start receiver', exact: true });
+  await page.getByLabel('Input source').selectOption('pluto');
+  await expect(page.getByRole('status').filter({ hasText: 'No Pluto found on USB' })).toBeVisible();
+  await expect(start).toBeDisabled();
+  // Plugged in: Rescan finds and connects it.
+  await page.evaluate(() => {
+    (window as any).usbPlutos.devices = [{ uri: 'usb:1.2.5', description: 'Pluto A' }];
+  });
+  await page.getByRole('button', { name: 'Rescan USB' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.2.5' })).toBeVisible();
+  await expect(start).toBeEnabled();
+  // Replugged at a new USB address: reopening the panel finds it there.
+  await page.evaluate(() => {
+    (window as any).usbPlutos.devices = [{ uri: 'usb:1.7.5', description: 'Pluto A' }];
+  });
+  await page.getByLabel('Input source').selectOption('demo');
+  await expect(page.locator('.pluto-settings')).toHaveCount(0);
+  await page.getByLabel('Input source').selectOption('pluto');
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.7.5' })).toBeVisible();
+  // Two plugged in: the last one used is kept; the other can be chosen.
+  await page.evaluate(() => {
+    (window as any).usbPlutos.devices = [
+      { uri: 'usb:1.7.5', description: 'Pluto A' },
+      { uri: 'usb:1.9.5', description: 'Pluto B' },
+    ];
+  });
+  await page.getByRole('button', { name: 'Rescan USB' }).click();
+  await expect(page.getByLabel('Pluto on USB')).toHaveValue('usb:1.7.5');
+  await expect(page.getByLabel('Pluto on USB').locator('option')).toHaveCount(3);
+  await page.getByLabel('Pluto on USB').selectOption('usb:1.9.5');
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.9.5' })).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      (window as any).usbPlutos.probes.some((u: string) => u.startsWith('ip:')),
+    ),
+  ).toBe(false);
 });
