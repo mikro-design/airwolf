@@ -293,7 +293,10 @@ function createRadio(
             !Number.isInteger(event.adcBits) ||
             event.adcBits < 2 ||
             event.adcBits > 16 ||
-            event.transportContinuity !== 'unverified'
+            (event.transportContinuity !== 'unverified' &&
+              event.transportContinuity !== 'checked') ||
+            (event.deviceOverflows !== undefined &&
+              (!Number.isSafeInteger(event.deviceOverflows) || event.deviceOverflows < 0))
           )
             throw new Error('Invalid Pluto sample format');
           child.iqConfig.iio.adcBits = event.adcBits;

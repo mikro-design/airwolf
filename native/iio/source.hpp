@@ -28,6 +28,12 @@ struct Config {
   // Burst sources: start each capture when the IF power crosses this level
   // (dBm); NaN captures at once (free run).
   double trigger_level_dbm=std::numeric_limits<double>::quiet_NaN();
+  // Streaming sources: samples per transfer block, 0 = the source's choice
+  // for the sample rate. The sweep asks for short blocks to retune quickly.
+  std::size_t block_samples=0;
+  // Streaming sources: check the device's receive-overflow flag per block
+  // (the sweep reads one block per tuning and skips it).
+  bool overflow_check=true;
 };
 // The AD9361 RX synthesizer is fractional-N: with a 40 MHz reference its LO
 // steps by about 4.8 Hz at the VCO (1.2 Hz at 2.4 GHz, 2.4 Hz below 3 GHz
@@ -46,8 +52,13 @@ struct Block {
   unsigned valid_bits=12;
   std::uint64_t first_sample=0;
   // Burst sources: samples on the timeline just before this block that were
-  // never captured (the time between captures). Always 0 for a stream.
+  // never captured (the time between captures). For a stream, the samples
+  // the device lost to a receive overflow just before this block, estimated
+  // from the host clock (at least 1): first_sample skips them, so consumers
+  // restart at the gap instead of splicing.
   std::uint64_t gap_before=0;
+  // The source checked the device's receive-overflow flag for this block.
+  bool continuity_checked=false;
 };
 // One swept spectrum from an analyzer: trace points evenly spaced from the
 // first point's frequency to the last's, in dB relative to the reference

@@ -31,4 +31,14 @@ test('the footer names the demo frame or the live counters', () => {
   expect(spectrumFooterText('live', undefined, null)).toBe(
     'Native DSP · 0 dropped samples · 0 decoded · 0 sync candidates · 0 checksum failures',
   );
+  const pluto = {
+    transportContinuity: 'checked',
+    queueDroppedSamples: 0,
+    deviceOverflows: 3,
+    sourceGapSamples: 100,
+    samples: 1000,
+  } as unknown as Parameters<typeof spectrumFooterText>[2];
+  expect(spectrumFooterText('live', undefined, pluto)).toBe(
+    'Native DSP · 0 dropped samples · 3 receive overflows (samples lost before USB; lower the sample rate) · captures cover 90% of air time · 0 decoded · 0 sync candidates · 0 checksum failures',
+  );
 });

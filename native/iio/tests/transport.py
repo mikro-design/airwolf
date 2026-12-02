@@ -123,6 +123,32 @@ def verify(worker,iq_tool):
             finally:
                 if p.poll() is None:p.kill();p.wait()
         print('Host stall: late blocks dropped and counted, reception continued, recording sealed at the gap',flush=True)
+        # A Pluto receive overflow: counted, its samples skipped on the
+        # timeline (never spliced), reception continues, a recording across
+        # it seals with reason "gap".
+        for record in (False,True):
+            dest=tmp/f'overflow-{record}.ci16'
+            args=[worker,'--live','--uri','usb:1.2.3','--frequency','2402000000','--sample-rate','8000000','--bandwidth','7000000','--decoder','ble','--stop-on-stdin-eof']
+            if record:args+=['--record-iq',str(dest),'--record-samples','2000000']
+            p=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,
+                               env={**os.environ,'AIRWOLF_IIO_TEST_IQ':str(source),'AIRWOLF_IIO_TEST_OVERFLOW_BLOCK':'10'})
+            try:
+                recording=None;last=None
+                for line in p.stdout:
+                    event=json.loads(line)
+                    if event['type']=='iq-recording':recording=event;break
+                    if event['type']!='spectrum':continue
+                    assert event['transportContinuity']=='checked' and event['queueDroppedSamples']==0,event
+                    last=event
+                    if not record and event['firstSample']>12*65536:break
+                if record:
+                    assert recording and recording['reason']=='gap' and recording['error']=='' and recording['endSample']==10*65536,(recording,p.stderr.read())
+                else:
+                    assert last['deviceOverflows']==1 and last['sourceGapSamples']==12345 and p.poll() is None,last
+                    p.stdin.write('stop\n');p.stdin.flush();assert p.wait(timeout=10)==0,p.stderr.read()
+            finally:
+                if p.poll() is None:p.kill();p.wait()
+        print('Pluto overflow: counted, skipped on the timeline, reception continued, recording sealed at the gap',flush=True)
         # Deliberately stop draining stdout long enough to fill the OS pipe.
         # Acquisition/DSP must keep running; only display events may be replaced.
         p=subprocess.Popen([worker,'--live','--uri','usb:1.2.3','--frequency','2402000000','--sample-rate','8000000','--bandwidth','7000000','--retain-iq','--stop-on-stdin-eof'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)

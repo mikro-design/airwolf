@@ -158,16 +158,19 @@ int live(const LiveOptions& o){
   // decoders, spectrum and IQ retention restart at the gap and a recording
   // seals with reason "gap", so samples are never spliced. A host stall (an
   // app starting beside the receiver) no longer ends the capture.
-  // Wideband FSW captures (UWB at 998.4 MS/s) arrive in blocks of up to
-  // 1 Mi samples between capture gaps; 32 of them (128 MiB) is the cap.
-  const std::size_t queue_blocks=o.decode.protocol=="gps"?128:actual.sample_rate>100000000?32:std::max<std::size_t>(32,std::size_t(std::ceil(.25*actual.sample_rate/65536)));
+  // Counted in samples: Pluto blocks grow with the sample rate. Wideband FSW
+  // captures (UWB at 998.4 MS/s) arrive in blocks of up to 1 Mi samples
+  // between capture gaps; 32 Mi samples (128 MiB) is the cap.
+  const std::uint64_t queue_samples=o.decode.protocol=="gps"?128ULL<<16:actual.sample_rate>100000000?32ULL<<20:std::max<std::uint64_t>(32ULL<<16,std::uint64_t(std::ceil(.25*actual.sample_rate)));
+  std::uint64_t queued=0;std::atomic<std::uint64_t> overflows{0};std::atomic<bool> continuity_checked{false};
   // Consumed blocks come back through queue.spare and are refilled in place.
   std::thread input([&]{try{Block block;bool anchored=false;std::uint64_t dropped_gap=0;while(!stop.load()){
-    source->read(block);block.gap_before+=dropped_gap;dropped_gap=0;received.store(block.first_sample+block.iq.size()/2);
+    source->read(block);if(block.continuity_checked&&block.gap_before)overflows.fetch_add(1);continuity_checked.store(block.continuity_checked);
+    block.gap_before+=dropped_gap;dropped_gap=0;received.store(block.first_sample+block.iq.size()/2);
     if(!anchored){anchored=true;epoch.store(wall_ms()-1000.0*static_cast<double>(block.first_sample+block.iq.size()/2)/o.radio.sample_rate);}
     std::lock_guard<std::mutex> lock(queue.mutex);
-    if(queue.blocks.size()>=queue_blocks){queue_dropped.fetch_add(block.iq.size()/2);dropped_gap=block.gap_before;continue;}
-    queue.blocks.push_back(std::move(block));queue.ready.notify_one();
+    if(queued+block.iq.size()/2>queue_samples&&!queue.blocks.empty()){queue_dropped.fetch_add(block.iq.size()/2);dropped_gap=block.gap_before;continue;}
+    queued+=block.iq.size()/2;queue.blocks.push_back(std::move(block));queue.ready.notify_one();
     block=Block{};if(!queue.spare.empty()){block=std::move(queue.spare.back());queue.spare.pop_back();}
   }}catch(...){std::lock_guard<std::mutex> lock(queue.mutex);if(!stop.load())queue.error=std::current_exception();}
     {std::lock_guard<std::mutex> lock(queue.mutex);queue.done=true;}queue.ready.notify_one();});
@@ -184,7 +187,7 @@ int live(const LiveOptions& o){
         if(queue.error){
           try{std::rethrow_exception(queue.error);}
           catch(const std::exception& e){throw std::runtime_error(e.what()+load.describe(o.radio.sample_rate));}
-        }if(queue.blocks.empty()){if(queue.done)break;continue;}block=std::move(queue.blocks.front());queue.blocks.pop_front();
+        }if(queue.blocks.empty()){if(queue.done)break;continue;}block=std::move(queue.blocks.front());queue.blocks.pop_front();queued-=block.iq.size()/2;
       }
       if(block.first_sample<processed||block.valid_bits!=bits)throw std::runtime_error(std::string(Source::name())+" IQ sequence or format changed");
       processed=block.first_sample;source_gaps+=block.gap_before;
@@ -213,7 +216,7 @@ int live(const LiveOptions& o){
           <<",\"firstSample\":"<<first<<",\"endSample\":"<<end<<",\"spectrumWindows\":"<<windows<<",\"spectrumHopSamples\":"<<fft_hop
           <<",\"queueDroppedSamples\":"<<pipeline.dropped()+queue_dropped.load()<<",\"displaySkipped\":"<<events.skipped.load()<<",\"packetQueueDrops\":"<<dropped_packets<<",\"decoder\":"<<quote(o.decode.protocol)
           <<",\"decodedFrames\":"<<pipeline.frames()<<",\"syncCandidates\":"<<pipeline.candidates()<<",\"crcFailures\":"<<pipeline.failures()
-          <<",\"adcBits\":"<<bits<<",\"sourceGapSamples\":"<<source_gaps<<",\"transportContinuity\":\"unverified\"";
+          <<",\"adcBits\":"<<bits<<",\"sourceGapSamples\":"<<source_gaps<<",\"deviceOverflows\":"<<overflows.load()<<",\"transportContinuity\":"<<(continuity_checked.load()?"\"checked\"":"\"unverified\"");
         if(o.decode.protocol=="ble")out<<",\"blePhy\":"<<quote(o.decode.phy);pipeline.metadata(out);
         out<<",\"bins\":[";for(unsigned n=0;n<fft_size;++n){if(n)out<<',';out<<peak[n];}out<<"],\"meanBins\":[";for(unsigned n=0;n<fft_size;++n){if(n)out<<',';out<<mean[n];}out<<"]}\n";
         events.spectrum(out.str());flush_packets();

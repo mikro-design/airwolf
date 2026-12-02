@@ -67,6 +67,11 @@ void Source::read(Block& b){
   if(s.samples/65536>=burst)std::this_thread::sleep_for(std::chrono::microseconds(65536ULL*1000000/s.config.sample_rate));
   if(s.cancelled.load())throw std::runtime_error("Test source cancelled");
   if(std::getenv("AIRWOLF_IIO_TEST_DISCONNECT")&&s.samples>=262144)throw std::runtime_error("Test device disconnected");
+  // AIRWOLF_IIO_TEST_OVERFLOW_BLOCK=N: the device reports a receive
+  // overflow before block N that lost 12345 samples; every block is checked.
+  static const char* overflow=std::getenv("AIRWOLF_IIO_TEST_OVERFLOW_BLOCK");
+  b.gap_before=0;b.continuity_checked=overflow!=nullptr;
+  if(overflow&&s.samples==65536*std::stoull(overflow)){b.gap_before=12345;s.samples+=12345;}
   b.first_sample=s.samples;b.valid_bits=12;b.iq.assign(131072,0);
   if(s.samples*2<s.data.size())std::copy_n(s.data.data()+s.samples*2,std::min<std::size_t>(b.iq.size(),s.data.size()-s.samples*2),b.iq.data());
   static const auto on_air=tones();
