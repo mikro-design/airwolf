@@ -125,7 +125,11 @@ test('the Pluto is found on USB each time: none, several, or replugged at a new 
   page,
 }) => {
   await page.addInitScript(() => {
-    const state = { devices: [] as { uri: string; description: string }[], probes: [] as string[] };
+    const state = {
+      devices: [] as { uri: string; description: string }[],
+      probes: [] as string[],
+      scans: 0,
+    };
     (window as any).usbPlutos = state;
     window.radio = {
       info: async (request) =>
@@ -138,11 +142,12 @@ test('the Pluto is found on USB each time: none, several, or replugged at a new 
                 iio: { uri: request.uri, adcBits: 12, channels: 1 },
               } as any)
             : // Network receivers are never offered.
+              (state.scans++,
               {
                 available: false,
                 details: 'Select a receiver',
                 iioDevices: [...state.devices, { uri: 'ip:192.0.2.10', description: 'Network' }],
-              }
+              })
           : { available: true, details: 'Test HackRF', serials: ['1234'] },
       start: async () => {},
       stop: async () => {},
@@ -156,13 +161,22 @@ test('the Pluto is found on USB each time: none, several, or replugged at a new 
   await page.getByLabel('Input source').selectOption('pluto');
   await expect(page.getByRole('status').filter({ hasText: 'No Pluto found on USB' })).toBeVisible();
   await expect(start).toBeDisabled();
-  // Plugged in: Rescan finds and connects it.
+  // Plugged in: found and connected within a few seconds, nothing pressed.
   await page.evaluate(() => {
     (window as any).usbPlutos.devices = [{ uri: 'usb:1.2.5', description: 'Pluto A' }];
   });
-  await page.getByRole('button', { name: 'Rescan USB' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.2.5' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.2.5' })).toBeVisible({
+    timeout: 8000,
+  });
   await expect(start).toBeEnabled();
+  // Connected: no more background scans.
+  const scans = await page.evaluate(() => (window as any).usbPlutos.scans);
+  await page.waitForTimeout(4000);
+  expect(await page.evaluate(() => (window as any).usbPlutos.scans)).toBe(scans);
+  // Rescan USB still works on demand.
+  await page.getByRole('button', { name: 'Rescan USB' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).usbPlutos.scans)).toBe(scans + 1);
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.2.5' })).toBeVisible();
   // Replugged at a new USB address: reopening the panel finds it there.
   await page.evaluate(() => {
     (window as any).usbPlutos.devices = [{ uri: 'usb:1.7.5', description: 'Pluto A' }];

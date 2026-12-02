@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RadioConfig, RadioDeviceInfo } from '../lib/types';
 type Settings = NonNullable<RadioConfig['iio']>;
+// How often USB is checked for a Pluto while none is connected.
+export const PLUTO_RESCAN_MS = 3000;
 export function PlutoSettings({
   value,
   initialInfo,
@@ -13,16 +15,19 @@ export function PlutoSettings({
   onDevice: (info: RadioDeviceInfo) => void;
 }) {
   // The Pluto is used over USB. Its USB address changes when it is plugged
-  // in again, so the panel finds it each time it opens (and on Rescan) and
-  // connects by itself; with several Plutos plugged in, one is picked here.
+  // in again, so the panel finds it each time it opens, on Rescan, and every
+  // few seconds while none is connected, and connects by itself; with
+  // several Plutos plugged in, one is picked here.
   const [uri, setUri] = useState(value.uri),
     [info, setInfo] = useState<RadioDeviceInfo | null>(initialInfo),
     [found, setFound] = useState<{ uri: string; description: string }[]>([]);
   const [busy, setBusy] = useState(false);
-  const sequence = useRef(0);
+  const sequence = useRef(0),
+    working = useRef(false);
   const current = useRef(value);
   current.current = value;
   async function connect(next: string, id = ++sequence.current) {
+    working.current = true;
     setBusy(true);
     setUri(next);
     try {
@@ -43,12 +48,19 @@ export function PlutoSettings({
       setInfo(failed);
       onDevice(failed);
     } finally {
-      if (id === sequence.current) setBusy(false);
+      if (id === sequence.current) {
+        working.current = false;
+        setBusy(false);
+      }
     }
   }
-  async function scan() {
+  /** Look for Plutos on USB. `quiet`: the background check while none is connected. */
+  async function scan(quiet = false) {
+    // A background check never interrupts a scan or connect in progress.
+    if (quiet && working.current) return;
     const id = ++sequence.current;
-    setBusy(true);
+    working.current = true;
+    if (!quiet) setBusy(true);
     try {
       const result = await window.radio!.info({ backend: 'pluto' });
       if (id !== sequence.current) return;
@@ -62,19 +74,27 @@ export function PlutoSettings({
         available: false,
         details: usb.length
           ? `${usb.length} Plutos on USB: choose one.`
-          : 'No Pluto found on USB. Plug it in, then Rescan.',
+          : 'No Pluto found on USB. Plug it in: it is found automatically.',
       };
-      setInfo(missing);
-      onDevice(missing);
+      // The background check repeats itself: only a change is shown.
+      if (!quiet || info?.details !== missing.details) {
+        setInfo(missing);
+        onDevice(missing);
+      }
     } catch (e) {
       if (id !== sequence.current) return;
       const failed = { available: false, details: (e as Error).message };
       setInfo(failed);
       onDevice(failed);
     } finally {
-      if (id === sequence.current) setBusy(false);
+      if (id === sequence.current) {
+        working.current = false;
+        setBusy(false);
+      }
     }
   }
+  const scanRef = useRef(scan);
+  scanRef.current = scan;
   useEffect(() => {
     void scan();
     return () => {
@@ -82,6 +102,14 @@ export function PlutoSettings({
     };
     // Once per opening of the panel.
   }, []);
+  // Until a Pluto is connected, check USB again every few seconds, so one
+  // plugged in (or back in) is found without pressing anything.
+  const connected = !!info?.available;
+  useEffect(() => {
+    if (connected) return;
+    const timer = setInterval(() => void scanRef.current(true), PLUTO_RESCAN_MS);
+    return () => clearInterval(timer);
+  }, [connected]);
   return (
     <div className="pluto-settings">
       {found.length > 1 && (
