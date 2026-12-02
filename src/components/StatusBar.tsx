@@ -77,7 +77,7 @@ export default function StatusBar({
                   : following.message
                 : auxiliary
                   ? `${auxiliary.state === 'waiting' ? 'Awaiting auxiliary pointer' : auxiliary.state === 'receiving' ? 'Receiving auxiliary advertising' : auxiliary.message} · ${auxiliary.verifiedPackets} verified · ${auxiliary.skippedLate} late · ${auxiliary.missedWindows} missed`
-                  : radioStatus.state === 'error'
+                  : radioStatus.state === 'error' || radioStatus.waitingForDevice
                     ? radioStatus.message
                     : !window.radio
                       ? 'USB reception requires the desktop app'

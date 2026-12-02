@@ -8,16 +8,21 @@ export function PlutoSettings({
   initialInfo,
   onChange,
   onDevice,
+  receiving = false,
 }: {
   value: Settings;
   initialInfo: RadioDeviceInfo | null;
   onChange: (settings: Settings) => void;
   onDevice: (info: RadioDeviceInfo) => void;
+  /** While receiving, the receiver itself notices an unplugged Pluto. */
+  receiving?: boolean;
 }) {
   // The Pluto is used over USB. Its USB address changes when it is plugged
   // in again, so the panel finds it each time it opens, on Rescan, and every
-  // few seconds while none is connected, and connects by itself; with
-  // several Plutos plugged in, one is picked here.
+  // few seconds while not receiving (unplugged, plugged in, or back at a new
+  // address), and connects by itself; with several Plutos plugged in, one is
+  // picked here. While receiving, the receiver resumes on a replugged Pluto
+  // by itself and reports its new address.
   const [uri, setUri] = useState(value.uri),
     [info, setInfo] = useState<RadioDeviceInfo | null>(initialInfo),
     [found, setFound] = useState<{ uri: string; description: string }[]>([]);
@@ -26,6 +31,8 @@ export function PlutoSettings({
     working = useRef(false);
   const current = useRef(value);
   current.current = value;
+  // The receiver moved to a replugged Pluto's new address.
+  useEffect(() => setUri(value.uri), [value.uri]);
   async function connect(next: string, id = ++sequence.current) {
     working.current = true;
     setBusy(true);
@@ -40,6 +47,7 @@ export function PlutoSettings({
           ...current.current,
           uri: result.iio.uri,
           adcBits: result.iio.adcBits,
+          serial: result.iio.serial,
           channel: current.current.channel < result.iio.channels ? current.current.channel : 0,
         });
     } catch (e) {
@@ -66,8 +74,16 @@ export function PlutoSettings({
       if (id !== sequence.current) return;
       const usb = (result.iioDevices ?? []).filter((d) => d.uri.startsWith('usb:'));
       setFound(usb);
-      // The one plugged in, or the one used last if it is still there.
-      const pick = usb.length === 1 ? usb[0] : usb.find((d) => d.uri === current.current.uri);
+      // The one used last (by serial: a replugged Pluto has a new address),
+      // or the only one plugged in.
+      const serial = current.current.serial;
+      const pick =
+        (serial
+          ? usb.find((d) => d.description.toLowerCase().includes(`serial=${serial}`))
+          : usb.find((d) => d.uri === current.current.uri)) ??
+        (usb.length === 1 ? usb[0] : undefined);
+      // Still there at the same address: nothing to do.
+      if (pick && quiet && pick.uri === current.current.uri && info?.available) return;
       if (pick) return void (await connect(pick.uri, id));
       setUri('');
       const missing = {
@@ -102,14 +118,13 @@ export function PlutoSettings({
     };
     // Once per opening of the panel.
   }, []);
-  // Until a Pluto is connected, check USB again every few seconds, so one
-  // plugged in (or back in) is found without pressing anything.
-  const connected = !!info?.available;
+  // While not receiving, check USB again every few seconds, so a Pluto
+  // plugged in, unplugged or back in is seen without pressing anything.
   useEffect(() => {
-    if (connected) return;
+    if (receiving) return;
     const timer = setInterval(() => void scanRef.current(true), PLUTO_RESCAN_MS);
     return () => clearInterval(timer);
-  }, [connected]);
+  }, [receiving]);
   return (
     <div className="pluto-settings">
       {found.length > 1 && (

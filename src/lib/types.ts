@@ -318,6 +318,8 @@ export interface RadioDeviceInfo {
     uri: string;
     channels: number;
     adcBits: number;
+    /** Finds this Pluto again after it is plugged back in. */
+    serial?: string;
     frequencyRange: string;
     sampleRateRange: string;
     gainRange: string;
@@ -343,6 +345,8 @@ export interface RadioConfig {
     gainMode: 'manual' | 'slow_attack' | 'fast_attack';
     bandwidth: number;
     adcBits: number;
+    /** The Pluto's serial number: reception resumes on it when it is plugged back in. */
+    serial?: string;
   };
   /** R&S FSW over LAN: 0 dBFS is the reference level; each capture is continuous. */
   fsw?: {
@@ -479,6 +483,10 @@ export interface RadioStatus {
   periodicFollow?: BlePeriodicFollowStatus;
   state: 'idle' | 'starting' | 'streaming' | 'error';
   message: string;
+  /** Starting: the USB receiver is unplugged; reception resumes when it is back. */
+  waitingForDevice?: boolean;
+  /** The Pluto came back at this USB URI; the receiver now uses it. */
+  iioUri?: string;
 }
 export interface BlePeriodicFollowStatus {
   state: 'waiting' | 'acquiring' | 'tracking' | 'lost' | 'stopped';
@@ -587,7 +595,8 @@ export interface NativePacket extends GpsMetadata {
 }
 export interface RadioBridge {
   info(request?: { backend: 'pluto' | 'fsw'; uri?: string }): Promise<RadioDeviceInfo>;
-  start(config: RadioConfig): Promise<void>;
+  /** reconnect: resume by itself after the USB device is unplugged and plugged back in. */
+  start(config: RadioConfig, options?: { reconnect?: boolean }): Promise<void>;
   stop(): Promise<void>;
   onPackets(fn: (batch: { packets: NativePacket[]; dropped: number }) => void): () => void;
   onSpectrum(fn: (data: SpectrumData) => void): () => void;

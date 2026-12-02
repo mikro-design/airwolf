@@ -42,7 +42,8 @@ function validate(config) {
     s.bandwidth > 56000000 ||
     !Number.isInteger(s.adcBits) ||
     s.adcBits < 2 ||
-    s.adcBits > 16
+    s.adcBits > 16 ||
+    (s.serial !== undefined && (typeof s.serial !== 'string' || !/^[0-9a-f]{1,64}$/.test(s.serial)))
   )
     throw new Error('Invalid Pluto RX channel, gain, bandwidth or ADC format');
   if (config.frequency < 70)
@@ -108,6 +109,10 @@ function info(execFile, request) {
                 uri: value.uri,
                 channels: value.receiveChannels,
                 adcBits: value.validBits,
+                // Finds this Pluto again after it is plugged back in.
+                ...(typeof value.serial === 'string' && /^[0-9a-f]{1,64}$/i.test(value.serial)
+                  ? { serial: value.serial.toLowerCase() }
+                  : {}),
                 frequencyRange: String(value.frequencyRange),
                 sampleRateRange: String(value.sampleRateRange),
                 gainRange: String(value.gainRange),

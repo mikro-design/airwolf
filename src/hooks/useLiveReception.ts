@@ -17,6 +17,7 @@ export function useLiveReception({
   config,
   tuning,
   onPackets,
+  onDeviceMoved,
 }: {
   mode: SourceMode;
   setMode: (mode: SourceMode) => void;
@@ -30,6 +31,8 @@ export function useLiveReception({
     customFormat: CustomSettings | undefined,
     newlyDropped: number,
   ) => void;
+  /** The Pluto was plugged back in at this USB URI and reception resumed on it. */
+  onDeviceMoved?: (uri: string) => void;
 }) {
   const [radioStatus, setRadioStatus] = useState<RadioStatus>({
     state: 'idle',
@@ -47,6 +50,9 @@ export function useLiveReception({
   const pendingSource = useRef<{ mode: SourceMode; backend: Backend } | null>(null);
   // Effective configuration of the last receiver start (see receiverKey).
   const startedReceiver = useRef('');
+  const startedConfig = useRef<RadioConfig | null>(null);
+  const movedHandler = useRef(onDeviceMoved);
+  movedHandler.current = onDeviceMoved;
   // Custom frames are summarised with the format they were received with.
   const receivedCustomFormat = useRef<CustomSettings | undefined>(undefined);
   const relayDropped = useRef(0);
@@ -85,6 +91,15 @@ export function useLiveReception({
       }),
       b = window.radio.onStatus((status) => {
         setRadioStatus(status);
+        // The main process restarted the receiver on the Pluto's new USB
+        // address: record that start, so the settings change that follows
+        // does not restart it again.
+        const last = startedConfig.current;
+        if (status.iioUri && last?.iio) {
+          startedConfig.current = { ...last, iio: { ...last.iio, uri: status.iioUri } };
+          startedReceiver.current = receiverKey(startedConfig.current);
+          movedHandler.current?.(status.iioUri);
+        }
         if (
           status.state === 'error' ||
           (status.state === 'idle' && (status.follow || status.auxFollow || status.periodicFollow))
@@ -131,9 +146,12 @@ export function useLiveReception({
   // stop it again rather than leave the radio streaming under another mode.
   async function startReceiver(next: RadioConfig) {
     startedReceiver.current = receiverKey(next);
+    startedConfig.current = next;
     receivedCustomFormat.current = next.custom;
     const request = sourceRequest.current;
-    await window.radio!.start(next);
+    // Everything started here is reception the person chose: it resumes by
+    // itself when its USB device is unplugged and plugged back in.
+    await window.radio!.start(next, { reconnect: true });
     if (
       request !== sourceRequest.current ||
       pendingSource.current ||

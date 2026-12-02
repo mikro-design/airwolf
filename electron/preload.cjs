@@ -11,7 +11,7 @@ function subscribe(channel, fn) {
 }
 contextBridge.exposeInMainWorld('radio', {
   info: (request) => ipcRenderer.invoke('radio:info', request),
-  start: (config) => ipcRenderer.invoke('radio:start', config),
+  start: (config, options) => ipcRenderer.invoke('radio:start', config, options),
   stop: () => ipcRenderer.invoke('radio:stop'),
   onSpectrum: (fn) =>
     subscribe('radio:spectrum', (packet) => {

@@ -101,6 +101,7 @@ export default function App() {
       following: ble.follow || ble.auxFollow,
       serial: backend === 'hackrf' ? deviceSerial : '',
     },
+    onDeviceMoved: (uri) => rx.setIioSettings((settings) => ({ ...settings, uri })),
     onPackets(packets, customFormat, newlyDropped) {
       const decoded = session.decodeLive(packets, customFormat);
       recordLiveFrames(decoded, newlyDropped);
@@ -461,6 +462,7 @@ export default function App() {
             <ReceiverSource
               rx={rx}
               mode={mode}
+              receiving={liveActive || survey.active}
               onSource={(value, nextBackend) =>
                 void chooseMode(value, nextBackend).catch((error) =>
                   reception.setRadioStatus({ state: 'error', message: error.message }),
