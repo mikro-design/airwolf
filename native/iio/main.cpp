@@ -58,7 +58,7 @@ int capture(iio::Source& source,const iio::Config& requested,const fs::path& dir
   const auto data_path=directory/"capture.sigmf-data",meta_path=directory/"capture.sigmf-meta";
   std::ofstream file(data_path,std::ios::binary);if(!file)throw std::runtime_error("Cannot create IQ recording");
   metadata(meta_path,c,bits,0,"incomplete");
-  BasicSpectrumStream<std::int16_t> spectrum{float(1U<<(bits-1))};
+  BasicSpectrumStream<std::int16_t> spectrum{double(c.sample_rate),float(1U<<(bits-1))};
   std::vector<char> encoded;encoded.reserve(65536*4);
   source.start();
   struct Queue {std::mutex mutex;std::condition_variable ready;std::deque<iio::Block> blocks;bool done=false;std::exception_ptr error;} queue;

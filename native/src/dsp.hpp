@@ -272,8 +272,9 @@ public:
   template<class Sample> Bins compute(const Sample* iq,std::complex<float> dc={}){return decibels(power(iq,dc));}
 };
 
-// Receiver DC (LO leakage / I/Q bias) is quasi-static, so it is tracked from
-// the Hann-weighted means of successive windows. Off-bin tones rotate between
+// The recording overview's DC estimate (it has no sample rate for a DC
+// blocker, and draws 128 coarse frequency columns): the Hann-weighted means
+// of successive windows. Off-bin tones rotate between
 // windows and average out; only energy within a few hertz of the LO is removed.
 // The estimate is the plain mean of all windows so far until the time constant
 // is reached, then an exponential average.
@@ -292,21 +293,58 @@ public:
   std::complex<float> value()const{return value_;}
 };
 
+// Receiver DC removal for the live spectrum: a single-pole DC blocker on each
+// sample before windowing, corner dc_corner_hz: y = (1 - a/2)(x - m), then
+// m += a (x - m). The 1 - a/2 makes the gain exactly 1 away from DC (without
+// it every bin is a/2, 0.005 dB, off).
+// The front end's DC is not static: LO leakage and low-frequency drift wander
+// within one 256-us window, so a slow average of window means (DcTracker)
+// left a hump several bins wide at the LO (+4 to +13 dB on a real Pluto at
+// 8 MS/s). The blocker follows the drift. The cost is a narrow blind spot: a
+// carrier f from the LO loses 10 log10(f^2 / (f^2 + fc^2)) dB, -3 dB at the
+// corner and -0.6 dB at 3.9 kHz (one bin at 8 MS/s).
+constexpr double dc_corner_hz=1500;
+class DcBlocker {
+  // State in double: a 40-count offset tracked in float left rounding
+  // noise near -115 dBFS around the LO.
+  double a_=0,gain_=1;
+  std::complex<double> m_{};
+public:
+  explicit DcBlocker(double sample_rate)
+      :a_(1-std::exp(-2*pi*dc_corner_hz/sample_rate)),gain_(1-a_/2){}
+  void prime(std::complex<double> mean){m_=mean;}
+  // `values` interleaved I/Q values (raw sample units) into `out`.
+  template<class Sample> void run(const Sample* in,float* out,std::size_t values){
+    double mi=m_.real(),mq=m_.imag();
+    for(std::size_t k=0;k<values;k+=2){
+      const double di=double(in[k])-mi,dq=double(in[k+1])-mq;
+      out[k]=float(gain_*di);out[k+1]=float(gain_*dq);
+      mi+=a_*di;mq+=a_*dq;
+    }
+    m_={mi,mq};
+  }
+};
+
 // 50% overlap prevents short bursts falling only on a Hann window's zero edges.
 // Peak and mean detection use linear power; only display cadence is limited to 15 Hz.
-// A gap discards the incomplete window, old accumulator and DC estimate, never
-// splicing IQ. After a start or gap the first warmup_windows windows (about
-// 2 ms at 8 MS/s) are held back until they jointly estimate the DC bias, so no
-// window is drawn with an unconverged estimate: a single window cannot
-// separate the bias from a carrier within a bin of the LO, and peak hold would
-// keep that transient. take() flushes a shorter warm-up.
+// A gap discards the incomplete window, old accumulator and DC state, never
+// splicing IQ. After a start or gap the first warmup_windows windows' samples
+// (about 2 ms at 8 MS/s) are held back and their Hann-weighted mean primes the DC
+// blocker, so the blocker's settling is never drawn (peak hold would keep it)
+// and the result does not depend on how the samples arrive in chunks.
+// take() flushes a shorter warm-up.
 template<class Sample> class BasicSpectrumStream {
+public:
+  static constexpr std::size_t warmup_windows=16;
+private:
   Spectrum fft_;
-  DcTracker dc_;
-  std::array<Sample,2*fft_size> partial_{};
+  DcBlocker dc_;
+  double sample_rate_;
+  std::array<float,2*fft_size> partial_{};
   std::vector<Sample> warm_;
+  std::vector<float> filtered_;
   bool warming_=true;
-  std::size_t used_=0,primed_windows_=0,since_prime_=0;
+  std::size_t used_=0;
   std::uint64_t expected_=0,first_=0,end_=0,windows_=0,warm_first_=0;
   Bins peak_{},sum_{};
 public:
@@ -315,75 +353,83 @@ public:
 private:
   const float* trigger_=nullptr;
   std::optional<Crossing> crossing_;
-  // One window ending at absolute sample index end.
-  void run(const Sample* window,std::uint64_t end){
+  static constexpr std::size_t warm_values=2*((warmup_windows-1)*fft_hop+fft_size);
+  // One DC-free window ending at absolute sample index end.
+  void run(const float* window,std::uint64_t end){
     end_=end;
     if(!windows_)first_=end_-fft_size;
-    // Each window uses the estimate from the windows before it; its own
-    // weighted mean (read from the FFT DC bin) then updates the tracker.
-    std::complex<float> weighted;
     if(trigger_){
       int bin=-1;float power=0;
-      fft_.accumulate(window,dc_.value(),&weighted,peak_,sum_,trigger_,&bin,&power);
+      fft_.accumulate(window,{},nullptr,peak_,sum_,trigger_,&bin,&power);
       if(bin>=0&&!crossing_)crossing_=Crossing{end-fft_size,end,bin,power};
-    }else fft_.accumulate(window,dc_.value(),&weighted,peak_,sum_);
-    if(since_prime_++>=primed_windows_)dc_.update(weighted);
+    }else fft_.accumulate(window,{},nullptr,peak_,sum_);
     ++windows_;
   }
   // Windows lying wholly inside iq are transformed in place. Only a window
   // that straddles two calls is assembled in partial_, and only the tail is
-  // kept between calls (it was two copies of every window).
-  void process(const Sample* iq,std::size_t bytes,std::uint64_t first){
+  // kept between calls.
+  void process(const float* iq,std::size_t values,std::uint64_t first){
     constexpr std::size_t window=2*fft_size,hop=2*fft_hop;
     std::size_t offset=0;
     while(used_){
       const auto need=window-used_;
-      if(bytes-offset<need){
-        std::copy_n(iq+offset,bytes-offset,partial_.data()+used_);used_+=bytes-offset;return;
+      if(values-offset<need){
+        std::copy_n(iq+offset,values-offset,partial_.data()+used_);used_+=values-offset;return;
       }
       std::copy_n(iq+offset,need,partial_.data()+used_);
       run(partial_.data(),first+(offset+need)/2);
       if(used_<=hop){offset+=hop-used_;used_=0;}  // the next window starts in iq
       else{
-        std::memmove(partial_.data(),partial_.data()+hop,(window-hop)*sizeof(Sample));
+        std::memmove(partial_.data(),partial_.data()+hop,(window-hop)*sizeof(float));
         used_=window-hop;offset+=need;
       }
     }
-    for(;bytes-offset>=window;offset+=hop)run(iq+offset,first+(offset+window)/2);
-    used_=bytes-offset;
+    for(;values-offset>=window;offset+=hop)run(iq+offset,first+(offset+window)/2);
+    used_=values-offset;
     std::copy_n(iq+offset,used_,partial_.data());
+  }
+  void filter(const Sample* iq,std::size_t values,std::uint64_t first){
+    filtered_.resize(values);
+    dc_.run(iq,filtered_.data(),values);
+    process(filtered_.data(),values,first);
   }
   std::uint64_t pending()const{const auto samples=warm_.size()/2;return samples<fft_size?0:1+(samples-fft_size)/fft_hop;}
   void finish_warmup(){
-    const auto samples=warm_.size()/2;
-    if(samples<fft_size)return;
-    const auto count=std::min<std::size_t>(warmup_windows,1+(samples-fft_size)/fft_hop);
-    std::complex<double> sum{};
-    for(std::size_t n=0;n<count;++n){const auto m=fft_.weighted_mean(warm_.data()+2*n*fft_hop);sum+=std::complex<double>(m.real(),m.imag());}
-    dc_.prime(std::complex<float>(sum/double(count)),static_cast<std::uint32_t>(count));
-    primed_windows_=count;since_prime_=0;warming_=false;
-    process(warm_.data(),warm_.size(),warm_first_);
+    if(warm_.size()/2<fft_size)return;
+    // Hann-weighted over the whole warm-up: a plain mean is off by a carrier's
+    // partial cycle, and the blocker's settling from that shows in peak hold.
+    // Exactly the warm-up span (a large USB block may bring more), so the
+    // result does not depend on chunking.
+    const auto samples=std::min(warm_.size(),warm_values)/2;
+    std::complex<double> sum{};double weight=0;
+    for(std::size_t k=0;k<samples;++k){
+      const double w=.5-.5*std::cos(2*pi*double(k)/double(samples-1));
+      sum+=w*std::complex<double>(warm_[2*k],warm_[2*k+1]);weight+=w;
+    }
+    dc_.prime(sum/weight);
+    warming_=false;
+    filter(warm_.data(),warm_.size(),warm_first_);
     warm_.clear();
   }
 public:
-  static constexpr std::size_t warmup_windows=16;
-  explicit BasicSpectrumStream(float full_scale=128):fft_(full_scale){warm_.reserve(2*((warmup_windows-1)*fft_hop+fft_size));}
+  explicit BasicSpectrumStream(double sample_rate,float full_scale=128)
+      :fft_(full_scale),dc_(sample_rate),sample_rate_(sample_rate){warm_.reserve(warm_values);}
   // Watch every window against per-bin thresholds (linear power, display
   // order, fft_size values, kept alive by the caller); nullptr stops.
   void set_trigger(const float* thresholds){trigger_=thresholds;crossing_.reset();}
   // The first crossing since the last call, if any.
   std::optional<Crossing> take_crossing(){auto c=crossing_;crossing_.reset();return c;}
   // Count is the number of interleaved scalar values, independent of storage width.
-  void consume(const Sample* iq,std::size_t bytes,std::uint64_t first){
-    if(bytes%2)throw std::runtime_error("Incomplete spectrum IQ sample");
+  void consume(const Sample* iq,std::size_t values,std::uint64_t first){
+    if(values%2)throw std::runtime_error("Incomplete spectrum IQ sample");
     if(first!=expected_){
       used_=0;windows_=0;peak_.fill(0);sum_.fill(0);
-      dc_=DcTracker{};warm_.clear();warming_=true;warm_first_=first;
+      dc_=DcBlocker(sample_rate_);warm_.clear();warming_=true;warm_first_=first;
     }
-    expected_=first+bytes/2;
-    if(!warming_){process(iq,bytes,first);return;}
-    warm_.insert(warm_.end(),iq,iq+bytes);
-    if(warm_.size()>=2*((warmup_windows-1)*fft_hop+fft_size))finish_warmup();
+    expected_=first+values/2;
+    if(!warming_){filter(iq,values,first);return;}
+    warm_.insert(warm_.end(),iq,iq+values);
+    if(warm_.size()>=warm_values)finish_warmup();
   }
   // Held-back warm-up windows count as covered; take() draws them.
   std::uint64_t first()const{return warming_&&pending()?warm_first_:first_;}

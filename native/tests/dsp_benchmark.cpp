@@ -16,7 +16,7 @@ int main(){
 #ifdef AIRWOLF_BENCHMARK_SNAPSHOT
     Spectrum spectrum;
 #else
-    SpectrumStream spectrum;
+    SpectrumStream spectrum{double(rate)};
 #endif
     const auto start=std::chrono::steady_clock::now();std::uint64_t first=0,next_display=0;
     constexpr int blocks=400;

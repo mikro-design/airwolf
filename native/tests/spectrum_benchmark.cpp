@@ -16,7 +16,7 @@ constexpr std::size_t block = 65536;  // samples per call, as both radio paths d
 template <class Sample> double best_core_percent(const std::vector<Sample>& iq, float full_scale) {
   double best = 1e9;
   for (int run = 0; run < 5; ++run) {
-    BasicSpectrumStream<Sample> spectrum{full_scale};
+    BasicSpectrumStream<Sample> spectrum{double(rate),full_scale};
     const auto start = std::chrono::steady_clock::now();
     std::uint64_t first = 0;
     for (std::size_t at = 0; at < iq.size(); at += 2 * block) {

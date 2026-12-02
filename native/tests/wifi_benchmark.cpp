@@ -11,7 +11,7 @@ int main(int argc,char**argv){
   std::vector<char> data((std::istreambuf_iterator<char>(input)),{});if(data.empty()||data.size()%2)return 2;
   const int runs=std::stoi(argv[2]);if(runs<1||runs>10000)return 2;
   airwolf::WifiPhyReceiver rx(argc==5,[](auto){});
-  airwolf::SpectrumStream spectrum;
+  airwolf::SpectrumStream spectrum{20e6};  // Wi-Fi captures are 20 MS/s
   const auto start=std::chrono::steady_clock::now();
   for(int n=0;n<runs;++n){
     const auto* iq=reinterpret_cast<const std::int8_t*>(data.data());const auto first=std::uint64_t(n)*data.size()/2;

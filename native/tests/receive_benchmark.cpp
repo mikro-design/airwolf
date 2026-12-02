@@ -57,7 +57,7 @@ int main() {
     // 12-bit samples in 16-bit words, as the Pluto path delivers them.
     std::vector<std::int16_t> codes(iq.size());
     for (std::size_t n = 0; n < iq.size(); ++n) codes[n] = static_cast<std::int16_t>(iq[n] * 16);
-    BasicSpectrumStream<std::int16_t> spectrum{2048};
+    BasicSpectrumStream<std::int16_t> spectrum{double(rate),2048};
     measure("spectrum", codes, [&](const std::int16_t* p, std::size_t n, std::uint64_t f) { spectrum.consume(p, n, f); });
   }
   return frames == 123456789 ? 1 : 0;

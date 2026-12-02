@@ -25,7 +25,7 @@ int main(){try{
     }
     auto bins=fft.compute(signal.data());require(std::max_element(bins.begin(),bins.end())-bins.begin()==1152,"16-bit FFT frequency mismatch");
     require(std::abs(bins[1152]+6.0206)<.01,"16-bit FFT full scale mismatch");
-    BasicSpectrumStream<std::int16_t> stream{float(full)};
+    BasicSpectrumStream<std::int16_t> stream{8e6,float(full)};
     for(std::size_t at=0;at<signal.size();at+=74)stream.consume(signal.data()+at,std::min<std::size_t>(74,signal.size()-at),at/2);
     require(stream.windows()==5&&stream.end()==3*fft_size,"16-bit overlap/stream count wrong");
     const auto peak=stream.take();require(std::abs(peak[1152]-bins[1152])<.001,"16-bit stream copied the wrong number of bytes");
@@ -33,7 +33,7 @@ int main(){try{
     for(std::size_t n=0;n<fft_size;++n){signal[2*n]=std::int16_t(std::lround(4*std::cos(2*pi*128*n/fft_size)));signal[2*n+1]=std::int16_t(std::lround(4*std::sin(2*pi*128*n/fft_size)));}
     bins=fft.compute(signal.data());require(bins[1152]>-80&&bins[1152]<-50,"Low ADC bits lost before spectrum");
     for(std::size_t n=0;n<signal.size()/2;++n){signal[2*n]=123;signal[2*n+1]=-456;}
-    BasicSpectrumStream<std::int16_t> dc_stream{float(full)};dc_stream.consume(signal.data(),signal.size(),0);
+    BasicSpectrumStream<std::int16_t> dc_stream{8e6,float(full)};dc_stream.consume(signal.data(),signal.size(),0);
     for(float bin:dc_stream.take())require(bin==-120,"Pluto DC spike not removed");
   }
   std::cout<<"12/16-bit exhaustive sample conversion and FFT/stream metrology passed\n";
