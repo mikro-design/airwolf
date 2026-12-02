@@ -59,7 +59,7 @@ int capture(iio::Source& source,const iio::Config& requested,const fs::path& dir
   std::ofstream file(data_path,std::ios::binary);if(!file)throw std::runtime_error("Cannot create IQ recording");
   metadata(meta_path,c,bits,0,"incomplete");
   BasicSpectrumStream<std::int16_t> spectrum{double(c.sample_rate),float(1U<<(bits-1))};
-  std::vector<char> encoded;encoded.reserve(65536*4);
+  std::vector<char> encoded;
   source.start();
   struct Queue {std::mutex mutex;std::condition_variable ready;std::deque<iio::Block> blocks;bool done=false;std::exception_ptr error;} queue;
   std::atomic<bool> stop{false};
@@ -73,14 +73,17 @@ int capture(iio::Source& source,const iio::Config& requested,const fs::path& dir
     {std::lock_guard<std::mutex> lock(queue.mutex);queue.done=true;}queue.ready.notify_one();
   });
   auto shutdown=[&]{stop.store(true);source.cancel();if(input.joinable())input.join();};
-  const auto start=Clock::now();auto last=start;std::uint64_t samples=0;std::string reason="stopped";
+  const auto start=Clock::now();auto last=start;std::uint64_t samples=0;std::string reason="stopped";bool checked=false;
+  const auto continuity=[&]{return checked?"\"checked\"":"\"unverified\"";};
   try{
     while(samples<limit&&!interrupted){
       iio::Block block;
       {std::unique_lock<std::mutex> lock(queue.mutex);queue.ready.wait_for(lock,std::chrono::milliseconds(50),[&]{return !queue.blocks.empty()||queue.done;});
         if(queue.blocks.empty()){if(queue.error)std::rethrow_exception(queue.error);if(queue.done)break;continue;}
         block=std::move(queue.blocks.front());queue.blocks.pop_front();}
+      if(block.gap_before)throw std::runtime_error("Pluto receive overflow: capture stopped before splicing a sample gap");
       if(block.first_sample!=samples||block.valid_bits!=bits)throw std::runtime_error("Unexpected IQ sequence or sample format");
+      checked=block.continuity_checked;
       const auto count=std::min<std::uint64_t>(block.iq.size()/2,limit-samples);
       encoded.resize(count*4);
       for(std::size_t n=0;n<count*2;++n){const auto code=std::uint16_t(block.iq[n]);encoded[2*n]=char(code&255);encoded[2*n+1]=char(code>>8);}
@@ -91,7 +94,7 @@ int capture(iio::Source& source,const iio::Config& requested,const fs::path& dir
         Bins mean{};const auto windows=spectrum.windows(),first=spectrum.first(),end=spectrum.end();const auto peak=spectrum.take(&mean);last=now;
         std::cout<<std::fixed<<std::setprecision(3)<<"{\"version\":1,\"type\":\"spectrum\",\"frequencyHz\":"<<c.frequency<<",\"centerFrequencyHz\":"<<c.frequency<<",\"sampleRateHz\":"<<c.sample_rate
           <<",\"samples\":"<<samples<<",\"firstSample\":"<<first<<",\"endSample\":"<<end<<",\"spectrumWindows\":"<<windows<<",\"spectrumHopSamples\":"<<fft_hop
-          <<",\"validBits\":"<<bits<<",\"transportContinuity\":\"unverified\",\"bins\":[";
+          <<",\"validBits\":"<<bits<<",\"transportContinuity\":"<<continuity()<<",\"bins\":[";
         for(unsigned n=0;n<fft_size;++n){if(n)std::cout<<',';std::cout<<peak[n];}std::cout<<"],\"meanBins\":[";
         for(unsigned n=0;n<fft_size;++n){if(n)std::cout<<',';std::cout<<mean[n];}std::cout<<"]}\n"<<std::flush;
         if(!std::cout)throw std::runtime_error("Spectrum output closed");
@@ -104,7 +107,7 @@ int capture(iio::Source& source,const iio::Config& requested,const fs::path& dir
   metadata(meta_path,c,bits,samples,reason);
   const double elapsed=std::chrono::duration<double>(Clock::now()-start).count();
   std::cerr<<"{\"type\":\"capture-summary\",\"samples\":"<<samples<<",\"elapsedSeconds\":"<<elapsed<<",\"deliveredMSps\":"<<samples/elapsed/1e6
-    <<",\"transportContinuity\":\"unverified\",\"reason\":"<<quote(reason)<<"}\n";
+    <<",\"transportContinuity\":"<<continuity()<<",\"reason\":"<<quote(reason)<<"}\n";
   return 0;
 }
 // Stepped power sweep: the AD936x has no hardware sweep, so the host retunes
@@ -198,7 +201,7 @@ int sweep(iio::Source& source,iio::Config c,const std::vector<SweepRange>& range
     stopping=true;
   }).detach();
   if(iio::Source::analyzer())return analyzer_sweep(source,c,ranges,stopping);
-  c.sample_rate=SweepSpectrum::sample_rate;c.bandwidth=18000000;
+  c.sample_rate=SweepSpectrum::sample_rate;c.bandwidth=18000000;c.block_samples=65536;c.overflow_check=false;
   SweepSpectrum probe(ranges);const auto tunings=probe.tunings();
   c.frequency=tunings.front()+SweepSpectrum::lo_offset_hz;
   const auto actual=source.configure(c);

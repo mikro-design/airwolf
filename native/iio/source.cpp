@@ -3,6 +3,7 @@
 #include <iio/iio.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -30,6 +31,20 @@ const iio_attr* required(iio_channel* channel,const char* name){
 void number(iio_channel* channel,const char* name,long long value){check(iio_attr_write_longlong(required(channel,name),value),name);}
 long long number(iio_channel* channel,const char* name){long long value=0;check(iio_attr_read_longlong(required(channel,name),&value),name);return value;}
 void string(iio_channel* channel,const char* name,const std::string& value){check(static_cast<int>(iio_attr_write_string(required(channel,name),value.c_str())),name);}
+// The AXI DMA status of the RX core (cf-ad9361-lpc): bit 2 is set when the
+// DMA had no free buffer and samples were lost; write 1 to clear.
+constexpr std::uint32_t dma_status=0x80000088,dma_overflow=4;
+// Blocks of about 130 ms (at most 1 Mi samples). Each block is one USB
+// round trip through iiod. Measured at 8 MS/s over 20 s runs: blocks of
+// 65536 samples (8 ms) overflowed the Pluto's DMA on most blocks (17% of
+// samples lost); 262144 and 524288 overflowed in some runs (1-8%); 1048576
+// lost none. Above about 8.3 MS/s USB 2.0 cannot carry 16-bit I/Q at all;
+// the overflow check reports that.
+std::size_t block_samples(std::uint32_t rate){
+  std::size_t samples=65536;
+  while(samples<(1U<<20)&&samples<rate/8)samples*=2;
+  return samples;
+}
 SampleFormat format(iio_channel* channel){
   const auto* f=iio_channel_get_data_format(channel);
   if(!f||f->repeat!=1||f->is_float||f->with_scale||f->offset)
@@ -48,6 +63,13 @@ struct Source::State {
   SampleFormat i_format,q_format;
   std::size_t stride=0;
   std::uint64_t samples=0;
+  std::size_t block=65536;
+  // Overflow flag readable through the debug register interface.
+  bool overflow_flag=false;
+  // Host arrival time of the previous block: the estimate of how many
+  // samples an overflow lost.
+  std::chrono::steady_clock::time_point arrival;
+  bool arrived=false;
   bool configured=false;
   ~State(){if(stream)iio_stream_destroy(stream);if(mask)iio_channels_mask_destroy(mask);if(context)iio_context_destroy(context);}
 };
@@ -137,7 +159,11 @@ void Source::start(){
   const auto stride=iio_device_get_sample_size(s.rx,s.mask);check(static_cast<int>(stride),"Read IIO sample stride");
   if(stride<4||stride>64)throw std::runtime_error("Unexpected IIO sample stride");s.stride=static_cast<std::size_t>(stride);
   auto* buffer=checked(iio_device_get_buffer(s.rx,0),"Find IIO RX buffer");
-  s.stream=checked(iio_buffer_create_stream(buffer,4,65536,s.mask),"Start IIO RX stream");s.samples=0;
+  s.block=s.config.block_samples?s.config.block_samples:block_samples(s.config.sample_rate);
+  if(s.block<4096||s.block>(1U<<20))throw std::runtime_error("Invalid IIO block size");
+  // A stale overflow from before this stream is cleared, not reported.
+  std::uint32_t status=0;s.overflow_flag=s.config.overflow_check&&iio_device_reg_read(s.rx,dma_status,&status)==0&&iio_device_reg_write(s.rx,dma_status,status)==0;
+  s.stream=checked(iio_buffer_create_stream(buffer,4,s.block,s.mask),"Start IIO RX stream");s.samples=0;s.arrived=false;
 }
 void Source::stop() noexcept{auto& s=*state_;if(s.stream){iio_stream_destroy(s.stream);s.stream=nullptr;}}
 Config Source::tune(std::uint64_t frequency){
@@ -160,8 +186,27 @@ void Source::read(Block& result){
   if(!first||end<=first||i<first||q<first||i+2>end||q+2>end||(end-first)%s.stride)
     throw std::runtime_error("Malformed IIO sample block");
   const auto count=static_cast<std::size_t>(end-first)/s.stride;
-  if(count>65536||i-first+2>static_cast<std::ptrdiff_t>(s.stride)||q-first+2>static_cast<std::ptrdiff_t>(s.stride))
+  if(count>s.block||i-first+2>static_cast<std::ptrdiff_t>(s.stride)||q-first+2>static_cast<std::ptrdiff_t>(s.stride))
     throw std::runtime_error("IIO sample block exceeds the bounded receiver buffer");
+  result.gap_before=0;result.continuity_checked=false;
+  const auto now=std::chrono::steady_clock::now();
+  if(s.overflow_flag){
+    std::uint32_t status=0;
+    if(iio_device_reg_read(s.rx,dma_status,&status)<0)s.overflow_flag=false;
+    else{
+      result.continuity_checked=true;
+      if(status&dma_overflow){
+        check(iio_device_reg_write(s.rx,dma_status,status),"Clear Pluto receive overflow");
+        // After an overflow the DMA paces the blocks: the host time since
+        // the previous block, less this block's samples. An estimate (host
+        // latency jitter); at least one sample was lost.
+        const double missing=s.arrived?std::chrono::duration<double>(now-s.arrival).count()*s.config.sample_rate-double(count):1;
+        result.gap_before=missing>1?static_cast<std::uint64_t>(std::llround(missing)):1;
+        s.samples+=result.gap_before;
+      }
+    }
+  }
+  s.arrival=now;s.arrived=true;
   result.iq.resize(2*count);result.valid_bits=s.i_format.valid_bits;result.first_sample=s.samples;
   for(std::size_t n=0;n<count;++n){result.iq[2*n]=s.i_format.read(i+n*s.stride);result.iq[2*n+1]=s.q_format.read(q+n*s.stride);}
   s.samples+=count;

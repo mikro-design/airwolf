@@ -405,7 +405,10 @@ export interface SweepFrame {
 }
 export interface SpectrumData {
   adcBits?: number;
-  transportContinuity?: 'unverified';
+  /** Pluto: 'checked' when its receive-overflow flag is read for every block. */
+  transportContinuity?: 'unverified' | 'checked';
+  /** Pluto receive overflows: samples lost on the device before USB (each a gap in sourceGapSamples). */
+  deviceOverflows?: number;
   gpsSatellites?: GpsSatellite[];
   blePhy?: BlePhy;
   deviceSerial?: string;
@@ -423,7 +426,7 @@ export interface SpectrumData {
   queueDroppedSamples: number;
   /** HackRF M0 overruns: samples lost on the device, count and position unknown. */
   deviceShortfalls?: number;
-  /** Burst receivers (the FSW): samples on the timeline between captures, never received. */
+  /** Samples on the timeline never received: the FSW's time between captures, a Pluto's overflows (estimated). */
   sourceGapSamples?: number;
   displaySkipped: number;
   packetQueueDrops: number;
