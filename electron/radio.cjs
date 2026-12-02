@@ -142,12 +142,100 @@ function createRadio(
   let processHandle = null,
     stopping = null,
     maskDirectory = null;
+  // USB hot plugging. A reception the person started (options.reconnect)
+  // that ends because its device went away waits for the device and starts
+  // again by itself; a Pluto plugged back in gets a new USB address.
+  // `recovery` counts requests: start, stop and pause end any wait.
+  let recovery = 0,
+    waiting = null;
+  const restarts = [];
+  function endWait() {
+    ++recovery;
+    if (waiting) clearInterval(waiting);
+    const was = waiting !== null;
+    waiting = null;
+    return was;
+  }
+  // Where the configured device is now: present, and for a Pluto its USB URI.
+  async function locate(config) {
+    if (config.backend === 'pluto') {
+      const result = await iio.info(dependencies.execFile, { backend: 'pluto' });
+      const usb = (result.iioDevices ?? []).filter((d) => d.uri.startsWith('usb:'));
+      const serial = config.iio.serial?.toLowerCase();
+      const device = serial
+        ? usb.find((d) => d.description.toLowerCase().includes(`serial=${serial}`))
+        : (usb.find((d) => d.uri === config.iio.uri) ?? (usb.length === 1 ? usb[0] : undefined));
+      return device ? { present: true, uri: device.uri } : { present: false };
+    }
+    const result = await hackrfDevices(dependencies.execFile);
+    const serials = result.serials ?? [];
+    return { present: config.serial ? serials.includes(config.serial) : serials.length > 0 };
+  }
+  // The receiver ended with an error. Device gone: wait for it. Device back
+  // at another address, or lost after streaming: start again. Device there
+  // and it never streamed: a real error, shown as it is.
+  async function recover(config, options, streamed, error) {
+    const id = ++recovery;
+    const name = config.backend === 'pluto' ? 'Pluto' : 'HackRF';
+    const resume = (found) => {
+      const now = Date.now();
+      while (restarts.length && now - restarts[0] > 15000) restarts.shift();
+      if (restarts.length >= 3) {
+        sendStatus({ state: 'error', message: error });
+        return;
+      }
+      restarts.push(now);
+      const moved = config.backend === 'pluto' && found.uri !== config.iio.uri;
+      const next = moved ? { ...config, iio: { ...config.iio, uri: found.uri } } : config;
+      sendStatus({
+        state: 'starting',
+        message: `${name} found again · resuming reception…`,
+        ...(moved ? { iioUri: found.uri } : {}),
+      });
+      enqueue(() => (id === recovery ? start(next, undefined, options) : undefined)).catch((e) =>
+        sendStatus({ state: 'error', message: e.message }),
+      );
+    };
+    let found;
+    try {
+      found = await locate(config);
+    } catch {
+      found = { present: false };
+    }
+    if (id !== recovery) return;
+    if (found.present) {
+      const moved = config.backend === 'pluto' && found.uri !== config.iio.uri;
+      if (!streamed && !moved) return sendStatus({ state: 'error', message: error });
+      return resume(found);
+    }
+    sendStatus({
+      state: 'starting',
+      waitingForDevice: true,
+      message: `${name} not found on USB · plug it in: reception resumes by itself`,
+    });
+    let checking = false;
+    waiting = setInterval(async () => {
+      if (checking || id !== recovery) return;
+      checking = true;
+      try {
+        found = await locate(config);
+      } catch {
+        found = { present: false };
+      }
+      checking = false;
+      if (id !== recovery || !found.present) return;
+      clearInterval(waiting);
+      waiting = null;
+      resume(found);
+    }, dependencies.reconnectMs ?? 2000);
+  }
   function info(request) {
     if (request?.backend === 'fsw') return fsw.info(dependencies.execFile, request);
     if (request !== undefined) return iio.info(dependencies.execFile, request);
     return hackrfDevices(dependencies.execFile);
   }
   async function stop() {
+    if (endWait()) sendStatus({ state: 'idle', message: 'Native receiver stopped' });
     if (stopping) return stopping;
     const child = processHandle;
     if (!child) return;
@@ -163,8 +251,9 @@ function createRadio(
     await stopping;
     stopping = null;
   }
-  async function start(config, recording) {
+  async function start(config, recording, options = {}) {
     validate(config);
+    endWait();
     await stop();
     sendStatus({
       state: 'starting',
@@ -347,6 +436,23 @@ function createRadio(
         .trim();
       if (processHandle === child) processHandle = null;
       if (failed) return;
+      if (
+        !stopping &&
+        code !== 0 &&
+        options.reconnect &&
+        !recording &&
+        !config.sweep &&
+        config.backend !== 'fsw' &&
+        !config.iio?.uri.startsWith('ip:')
+      ) {
+        void recover(
+          config,
+          options,
+          received,
+          errorText || 'Native receiver stopped unexpectedly',
+        );
+        return;
+      }
       sendStatus(
         stopping || code === 0
           ? {
@@ -369,6 +475,7 @@ function createRadio(
     });
   }
   async function pause() {
+    if (endWait()) sendStatus({ state: 'idle', message: 'Native receiver stopped' });
     const child = processHandle;
     if (!child || child.iqPaused) return;
     if (child.iqRecording) return stop();
@@ -430,7 +537,7 @@ function createRadio(
     },
     pause: () => enqueue(pause),
     snapshot: (reference, destination) => enqueue(() => snapshot(reference, destination)),
-    start: (config, recording) => enqueue(() => start(config, recording)),
+    start: (config, recording, options) => enqueue(() => start(config, recording, options)),
     stop: () => enqueue(stop),
   };
 }

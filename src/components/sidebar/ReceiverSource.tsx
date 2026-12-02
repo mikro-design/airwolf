@@ -1,20 +1,35 @@
+import { useEffect, useRef } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { FswSettings } from '../FswSettings';
 import { PlutoSettings } from '../PlutoSettings';
 import type { ReceiverSettings } from '../../hooks/useReceiverSettings';
 import type { Backend, SourceMode } from '../../lib/receiver-config';
+import { PLUTO_RESCAN_MS } from '../PlutoSettings';
 
 /** The receiver hardware: device status, input source and the selected radio's settings. */
 export default function ReceiverSource({
   rx,
   mode,
   onSource,
+  receiving = false,
 }: {
   rx: ReceiverSettings;
   mode: SourceMode;
   onSource(mode: SourceMode, backend: Backend): void;
+  /** The radio is in use (reception or a survey): no background USB checks. */
+  receiving?: boolean;
 }) {
   const { backend, device, deviceSerial, fswSettings, profile } = rx;
+  // While idle, list HackRF boards again every few seconds, so one plugged in
+  // or unplugged shows without pressing Refresh.
+  const checkHackrf = mode === 'live' && backend === 'hackrf' && !receiving;
+  const checkRef = useRef(rx.checkHackrfDevices);
+  checkRef.current = rx.checkHackrfDevices;
+  useEffect(() => {
+    if (!checkHackrf) return;
+    const timer = setInterval(() => checkRef.current(), PLUTO_RESCAN_MS);
+    return () => clearInterval(timer);
+  }, [checkHackrf]);
   return (
     <>
       <div className="sidebar-section-title">
@@ -70,6 +85,7 @@ export default function ReceiverSource({
           value={rx.iioSettings}
           onChange={rx.setIioSettings}
           onDevice={rx.setDevice}
+          receiving={receiving}
         />
       )}
       {mode === 'live' && backend === 'hackrf' && (!!device?.serials?.length || deviceSerial) && (

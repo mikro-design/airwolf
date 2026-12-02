@@ -218,7 +218,7 @@ app.whenReady().then(() => {
     ['radio:info', (request) => radio.info(request)],
     [
       'radio:start',
-      async (config) => {
+      async (config, options) => {
         if (!rendererReady)
           throw new Error('The display is loading; wait before starting capture.');
         if (iq.isRecording()) throw new Error('Stop the IQ take before changing the receiver');
@@ -230,7 +230,9 @@ app.whenReady().then(() => {
         // An IQ take may have been requested while the previous receiver stopped.
         if (iq.isRecording()) throw new Error('Stop the IQ take before changing the receiver');
         if (config.mask) radio.setMaskDirectory(await iq.prepareMask());
-        return radio.start(config);
+        // A reception the person started resumes after its USB device is
+        // unplugged and plugged back in; surveys and IQ takes do not.
+        return radio.start(config, undefined, { reconnect: options?.reconnect === true });
       },
     ],
     [

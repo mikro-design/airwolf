@@ -173,7 +173,8 @@ export function useReceiverSettings(mode: SourceMode, setNotice: (message: strin
               device.serials.filter((serial) => serial === deviceSerial).length > 1));
   function applyDeviceInfo(info: RadioDeviceInfo) {
     if (backendRef.current !== 'hackrf') return;
-    setDevice(info);
+    // The background check repeats itself: only a change renders.
+    setDevice((current) => (JSON.stringify(current) === JSON.stringify(info) ? current : info));
     // Preserve an explicit selection across unplug/reorder; never substitute another board.
     setDeviceSerial((current) => current || (info.serials?.length === 1 ? info.serials[0] : ''));
   }
@@ -191,6 +192,13 @@ export function useReceiverSettings(mode: SourceMode, setNotice: (message: strin
       .then(applyDeviceInfo)
       .catch((e) => setNotice(`Device list unavailable: ${(e as Error).message}`));
   }, []);
+  /** The background USB check while idle: a board plugged in or unplugged shows by itself. */
+  function checkHackrfDevices() {
+    void window.radio
+      ?.info()
+      .then(applyDeviceInfo)
+      .catch(() => {});
+  }
   /** Switches the receiver hardware; following needs a HackRF, so it turns off. */
   function changeBackend(next: Backend) {
     backendRef.current = next;
@@ -259,6 +267,7 @@ export function useReceiverSettings(mode: SourceMode, setNotice: (message: strin
     setDeviceSerial,
     needsDeviceSelection,
     refreshDevice,
+    checkHackrfDevices,
     bleFollow,
     setBleFollow,
     bleAuxFollow,

@@ -169,13 +169,19 @@ test('the Pluto is found on USB each time: none, several, or replugged at a new 
     timeout: 8000,
   });
   await expect(start).toBeEnabled();
-  // Connected: no more background scans.
+  // Connected and idle: USB is still checked (to notice an unplug), but a
+  // Pluto still at its address is not probed again.
+  const probes = await page.evaluate(() => (window as any).usbPlutos.probes.length);
   const scans = await page.evaluate(() => (window as any).usbPlutos.scans);
   await page.waitForTimeout(4000);
-  expect(await page.evaluate(() => (window as any).usbPlutos.scans)).toBe(scans);
+  expect(await page.evaluate(() => (window as any).usbPlutos.scans)).toBeGreaterThan(scans);
+  expect(await page.evaluate(() => (window as any).usbPlutos.probes.length)).toBe(probes);
   // Rescan USB still works on demand.
+  const before = await page.evaluate(() => (window as any).usbPlutos.scans);
   await page.getByRole('button', { name: 'Rescan USB' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).usbPlutos.scans)).toBe(scans + 1);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).usbPlutos.scans))
+    .toBeGreaterThan(before);
   await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.2.5' })).toBeVisible();
   // Replugged at a new USB address: reopening the panel finds it there.
   await page.evaluate(() => {
@@ -202,4 +208,101 @@ test('the Pluto is found on USB each time: none, several, or replugged at a new 
       (window as any).usbPlutos.probes.some((u: string) => u.startsWith('ip:')),
     ),
   ).toBe(false);
+  // Unplugged while idle: noticed without pressing anything, and Start is off.
+  await page.evaluate(() => {
+    (window as any).usbPlutos.devices = [];
+  });
+  await expect(page.getByRole('status').filter({ hasText: 'No Pluto found on USB' })).toBeVisible({
+    timeout: 8000,
+  });
+  await expect(start).toBeDisabled();
+  // Plugged back in at another address: connected again by itself.
+  await page.evaluate(() => {
+    (window as any).usbPlutos.devices = [{ uri: 'usb:1.11.5', description: 'Pluto B' }];
+  });
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.11.5' })).toBeVisible({
+    timeout: 8000,
+  });
+  await expect(start).toBeEnabled();
+});
+
+test('an unplugged Pluto is waited for, and a replugged one is used at its new address', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const state = {
+      starts: [] as any[],
+      stops: 0,
+      options: [] as any[],
+      status: (_: any) => {},
+    };
+    (window as any).hotplug = state;
+    window.radio = {
+      info: async (request) =>
+        request?.uri
+          ? ({
+              available: true,
+              details: `Pluto at ${request.uri}`,
+              iio: { uri: request.uri, adcBits: 12, channels: 1, serial: '03df6482331f' },
+            } as any)
+          : {
+              available: false,
+              details: 'Select a receiver',
+              iioDevices: [{ uri: 'usb:1.2.5', description: 'Pluto, serial=03df6482331f' }],
+            },
+      start: async (config, options) => {
+        state.starts.push(config);
+        state.options.push(options);
+        state.status({ state: 'streaming', message: 'Live' });
+      },
+      stop: async () => {
+        state.stops++;
+        state.status({ state: 'idle', message: 'Stopped' });
+      },
+      onStatus: (fn) => {
+        state.status = fn;
+        return () => {};
+      },
+      onSpectrum: () => () => {},
+      onPackets: () => () => {},
+    };
+  });
+  await page.goto('/');
+  await page.getByLabel('Input source').selectOption('pluto');
+  await expect(page.getByRole('status').filter({ hasText: 'Pluto at usb:1.2.5' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start receiver', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).hotplug.starts.length)).toBe(1);
+  // Switching the input source to the Pluto stopped the previous one.
+  await page.evaluate(() => ((window as any).hotplug.stops = 0));
+  // The person's reception asks to resume after a replug, and names the Pluto.
+  expect(await page.evaluate(() => (window as any).hotplug.options[0])).toEqual({
+    reconnect: true,
+  });
+  expect(await page.evaluate(() => (window as any).hotplug.starts[0].iio.serial)).toBe(
+    '03df6482331f',
+  );
+  // Unplugged: the main process waits for it; the status says so and Stop is offered.
+  await page.evaluate(() =>
+    (window as any).hotplug.status({
+      state: 'starting',
+      waitingForDevice: true,
+      message: 'Pluto not found on USB · plug it in: reception resumes by itself',
+    }),
+  );
+  await expect(page.locator('.status-message')).toContainText('Pluto not found on USB');
+  await expect(page.getByRole('button', { name: 'Stop receiver', exact: true })).toBeVisible();
+  // Back at a new address: the receiver resumed there; the settings follow
+  // without the renderer starting it a second time.
+  await page.evaluate(() => {
+    const h = (window as any).hotplug;
+    h.status({ state: 'starting', message: 'Pluto found again', iioUri: 'usb:1.8.5' });
+    h.status({ state: 'streaming', message: 'Live' });
+  });
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => (window as any).hotplug.starts.length)).toBe(1);
+  expect(await page.evaluate(() => (window as any).hotplug.stops)).toBe(0);
+  // A later setting change restarts on the new address.
+  await page.getByLabel('Pluto RX gain').fill('41');
+  await expect.poll(() => page.evaluate(() => (window as any).hotplug.starts.length)).toBe(2);
+  expect(await page.evaluate(() => (window as any).hotplug.starts[1].iio.uri)).toBe('usb:1.8.5');
 });
