@@ -393,8 +393,24 @@ app.whenReady().then(() => {
       rendererReady = false;
       void stopCapture();
     });
+    // A failed load leaves Chromium's error page in a blank window (seen on
+    // Debian/Xvfb next to a GPU process failure). Retry a few times and log
+    // why, so a window that stays blank says what happened.
+    let failedLoads = 0;
+    const loadWorkspace = () =>
+      window.loadFile(path.join(__dirname, '../dist/index.html')).catch(() => {});
+    window.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return; // -3: replaced or cancelled, not failed
+      console.error(`Airwolf: the window could not load ${url}: ${description} (${code})`);
+      if (++failedLoads > 3) return;
+      setTimeout(() => {
+        if (!closingApp && !closingWindow && win === window && !window.isDestroyed())
+          void loadWorkspace();
+      }, 500 * failedLoads);
+    });
     window.webContents.on('did-finish-load', () => {
       rendererReady = true;
+      failedLoads = 0;
     });
     window.webContents.on('render-process-gone', () => {
       rendererReady = false;
@@ -420,7 +436,7 @@ app.whenReady().then(() => {
           recovery.reset();
         }
         if (!closingApp && !closingWindow && win === window && !window.isDestroyed())
-          await window.loadFile(path.join(__dirname, '../dist/index.html'));
+          await loadWorkspace();
       });
     });
     window.on('closed', () => {
@@ -428,7 +444,7 @@ app.whenReady().then(() => {
       void stopCapture();
       win = null;
     });
-    win.loadFile(path.join(__dirname, '../dist/index.html'));
+    void loadWorkspace();
   }
   createWindow();
   app.on('activate', () => {
