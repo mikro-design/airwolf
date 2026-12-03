@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Independent TS36.331 unaligned-PER payloads; no srsRAN encoder imports."""
 def packed(bits):
     return int(bits.ljust((len(bits)+7)//8*8,'0'),2).to_bytes((len(bits)+7)//8,'big')

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Full-band SI-RNTI PDCCH/PDSCH tests.
 
 Generated vectors deliberately use the pinned PHY transmitter and are integration,

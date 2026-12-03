@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 // Native LoRa capture context and the version-dependent opaque LoRaWAN header
 // path. Compatible clear MAC commands use the bundled native LoRaWAN dissector.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // A process may decode cells of every bandwidth: each needs its own PSS
 // transform sizes, and none may exhaust a fixed table (the vDSP path on
 // Apple aborted on the ninth size). Then checks the largest size still

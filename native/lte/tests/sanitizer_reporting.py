@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Recover-mode and expected-negative exit statuses cannot hide diagnostics."""
 import sys
 import checked_subprocess as subprocess

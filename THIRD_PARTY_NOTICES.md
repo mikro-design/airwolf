@@ -1,6 +1,6 @@
 # Third-party notices
 
-Airwolf's own source is licensed under the BSD 3-Clause License (`LICENSE`), copyright Vemund Kval Bakken, except files that carry their own SPDX license header, which keep that license. The separate native packet worker (`native/src/dissect_main.cpp`, `native/decoder/CMakeLists.txt`) and its source-build/bundling scripts are explicitly licensed GPL-2.0-or-later. Official preview builds are provided for evaluation. Third-party components keep their own licenses and notices.
+Airwolf's own source is licensed under the BSD 3-Clause License (`LICENSE`), copyright Vemund Kval Bakken, except the files named in `LICENSE` that keep another license (two srsRAN build fixes, the BSD-2-Clause GPS files and patches to upstream projects). The separate native packet worker (`native/src/dissect_main.cpp`, `native/decoder/CMakeLists.txt`) links Wireshark's libraries, so the compiled worker is distributed under GPL-2.0-or-later; its Airwolf source files and build scripts are BSD-3-Clause. Official preview builds are provided for evaluation. Third-party components keep their own licenses and notices.
 
 ## Native receiver libraries
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Native Pluto/AD936x (airwolf-iio) or R&S FSW (airwolf-fsw) receiver; the
 // source is chosen at link time. IQ never crosses the JSON event pipe.
 #include "source.hpp"

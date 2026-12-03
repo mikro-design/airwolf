@@ -23,17 +23,17 @@ captures/
 docs/*validation.json
 docs/*.png
 native/staged/
-native/decoder-deps/
+native/decoder-deps
 native/build-*/
 
-native/lte-deps/
+native/lte-deps
 
 # Original RF samples and accompanying metadata stay private unless deliberately shared.
 *.sigmf-data
 *.sigmf-meta
 
-native/lora-deps/
-native/gps-deps/
+native/lora-deps
+native/gps-deps
 
 native/iio-build/
-native/iio-deps/
+native/iio-deps

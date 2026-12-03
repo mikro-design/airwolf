@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Pinned native PHY sources. No srsRAN applications or installed radio CLI.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

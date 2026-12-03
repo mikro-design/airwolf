@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Independent transmit fixtures through the real native LoRa receive chain.
 
 The MIT reference.py transmitter is translated from LoRaPHY, independently of

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // IEEE 802.15.4 HRP UWB receiver: 802.15.4a/z BPRF (mean PRF 62.4 MHz,
 // length-127 codes) and legacy 15.6 MHz (length-31 codes, delta 16), at 2
 // samples per chip (998.4 MS/s). HPRF, 3.9 MHz PRF and the uncoded modes are

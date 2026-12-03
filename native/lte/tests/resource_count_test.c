@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Independent RE-by-RE oracle; does not call the PHY's mapping/count helpers.
 #include <srsran/phy/phch/ra_dl.h>
 #include <stdio.h>

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 #include "../src/channel_receiver.hpp"
 #include "../src/wifi_packet.hpp"

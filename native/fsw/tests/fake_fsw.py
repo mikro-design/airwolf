@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """airwolf-fsw against a fake R&S FSW on a local socket.
 
 The fake answers the SCPI subset the receiver uses, records every command,

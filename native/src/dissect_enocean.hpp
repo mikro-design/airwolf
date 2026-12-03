@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Raw ERP1/ERP2 inspection. The AFER envelope is transport metadata, never part
 // of an on-air telegram. All mapped offsets refer to the original radio bytes.
 #pragma once

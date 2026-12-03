@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 # A separate native receive module. No GNU Radio, PMT, VOLK or Boost dependency.
 enable_language(C)
 set(AIRWOLF_LORA_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../lora-deps/gr-lora_sdr-862746dd1cf635c9c8a4bfbaa2c3a0ec3a5306c9" CACHE PATH "Pinned, patched LoRa receive source")

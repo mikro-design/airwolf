@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 function(airwolf_verify_decoder_cache prefix)
   find_program(AIRWOLF_NODE_EXECUTABLE NAMES node nodejs REQUIRED)
   set(check "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../scripts/check-decoder-cache.mjs")

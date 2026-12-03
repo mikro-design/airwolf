@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // R&S FSW signal analyzer as an IQ source, over SCPI on its LAN raw socket
 // (port 5025). The FSW captures to its own memory and the host fetches each
 // capture, so reception comes in bursts: every capture is continuous, and

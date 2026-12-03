@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // CSA Zigbee R23 Annex C.3/C.4: published independent CCM* known answer.
 #include <epan/packet.h>
 #include <epan/prefs.h>

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Offline diagnostic harness. It never opens a radio or transmits.
 #include "band_resampler.hpp"
 #include "system_information.h"

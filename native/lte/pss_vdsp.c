@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // PSS correlation on Apple's vDSP, for the cell search's hot path.
 //
 // srsRAN correlates each 5 ms frame with the PSS by FFT convolution of

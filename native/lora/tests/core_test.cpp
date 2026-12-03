@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #include "lora_receiver.hpp"
 #include "airwolf_lora_math.hpp"
 #include <array>

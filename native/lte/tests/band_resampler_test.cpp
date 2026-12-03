@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #include "band_resampler.hpp"
 #include <stdexcept>
 #define CHECK(value) do { if (!(value)) throw std::runtime_error("Failed: " #value); } while (false)

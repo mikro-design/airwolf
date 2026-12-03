@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 'use strict';
 // 5G NR SS/PBCH block (MIB) events from the native NR search. Every field is
 // checked against the BCCH-BCH-Message bytes it describes and against the

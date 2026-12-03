@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Reproduce the narrowband test fixtures from pinned public HackRF recordings."""
 import hashlib
 import json

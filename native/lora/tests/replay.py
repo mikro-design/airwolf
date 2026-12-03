@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Replay actual native frame bounds with retained, unmodified trailing IQ.
 
 Two chirps plus 100 us are capture context, not packet airtime. The receiver

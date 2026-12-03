@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 # Separate native worker; never linked into Electron or the packet inspector.
 enable_language(C)
 # Python integration tests capture child stderr. An instrumented child must
