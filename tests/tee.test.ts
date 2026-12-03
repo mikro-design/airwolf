@@ -467,6 +467,42 @@ test('MCP: devices and device read the Discovery inventory, with filters', async
   const one = (await tool('device', { key: 'wifi-ap:24:a4:3c:01:02:03' })).structuredContent;
   expect(one.details.Security).toEqual({ value: 'WPA3-Personal', source: 'decoded' });
   expect((await tool('device', { key: 'ble:none' })).isError).toBe(true);
+  expect((await tool('devices', { changed: true })).structuredContent).toMatchObject({
+    matching: 0,
+    note: expect.stringMatching(/still running|No baseline/),
+  });
+
+  // With a baseline: new and changed devices are marked, gone ones listed.
+  tee.publish('finding', {
+    phase: 'complete',
+    recordedAt,
+    devices: [device('wifi-ap:24:a4:3c:01:02:03', 'wifi'), device('ble:00:1b:dc:00:00:02', 'ble')],
+    sinceBaseline: {
+      baselineRecordedAt: '2026-12-01T10:00:00.000Z',
+      devicesCompared: true,
+      newDevices: [{ key: 'ble:00:1b:dc:00:00:02', label: 'BLE advertiser 00:1b:dc:00:00:02' }],
+      changedDevices: [
+        {
+          key: 'wifi-ap:24:a4:3c:01:02:03',
+          label: 'Wi-Fi access point',
+          changes: [{ trait: 'Security', was: 'WPA2-Personal', now: 'Open' }],
+        },
+      ],
+      goneDevices: [{ key: 'ble:c4:12:34:56:78:9a', label: 'BLE advertiser “Tag”' }],
+    },
+  });
+  await until(async () => (await tool('devices')).structuredContent.phase === 'complete');
+  const changed = (await tool('devices', { changed: true })).structuredContent;
+  expect(changed.matching).toBe(2);
+  expect(changed.devices.map((d: any) => d.sinceBaseline).sort()).toEqual(['changed', 'new']);
+  expect(changed.baseline.gone).toEqual([
+    { key: 'ble:c4:12:34:56:78:9a', label: 'BLE advertiser “Tag”' },
+  ]);
+  expect(changed.baseline.changed[0].changes[0]).toEqual({
+    trait: 'Security',
+    was: 'WPA2-Personal',
+    now: 'Open',
+  });
 });
 
 test('MCP: says plainly when Airwolf is not reachable, and reconnects when it is', async () => {

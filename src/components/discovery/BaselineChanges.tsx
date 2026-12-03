@@ -24,6 +24,16 @@ export default function BaselineChanges({
     ? [
         ['New signals', changes.newSignals.map((s) => s.label), 'changes-new'],
         ['Gone', changes.goneSignals.map((s) => s.label), 'changes-gone'],
+        ['New devices', changes.newDevices.map((d) => d.label), 'changes-new'],
+        [
+          'Changed devices',
+          changes.changedDevices.map(
+            (d) =>
+              `${d.label}: ${d.changes.map((c) => `${c.trait} ${c.was} → ${c.now}`).join(', ')}`,
+          ),
+          'changes-new',
+        ],
+        ['Devices gone', changes.goneDevices.map((d) => d.label), 'changes-gone'],
         [
           'New energy',
           [...changes.newEnergy].sort((a, b) => b.peak - a.peak).map(describeEnergy),
@@ -72,6 +82,11 @@ export default function BaselineChanges({
           {changes.gainDiffers && (
             <p className="muted">
               Levels are not compared: the baseline was measured with {baseline.gain}.
+            </p>
+          )}
+          {!changes.devicesCompared && (
+            <p className="muted">
+              Devices are not compared: the baseline was kept before Airwolf listed devices.
             </p>
           )}
           {!complete && <p className="muted">What is gone is reported once a run completes.</p>}

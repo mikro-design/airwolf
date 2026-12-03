@@ -3,6 +3,7 @@
 // copy of the report. Stops when the view is hidden or unmounted.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Region } from '../lib/bandplan';
+import { loadBaseline } from '../lib/baseline';
 import { activityReport } from '../lib/activity-report';
 import { Discovery as Runner, type DiscoveryOptions, type DiscoveryState } from '../lib/discovery';
 import type { SurveyTarget } from '../lib/forensics';
@@ -87,7 +88,7 @@ export function useDiscovery({
     const last = teeSent.current;
     if (state.phase === last.phase && now - last.at < 2000) return;
     teeSent.current = { at: now, phase: state.phase };
-    window.tee.finding(activityReport(state, region)).catch(() => {});
+    window.tee.finding(activityReport(state, region, loadBaseline())).catch(() => {});
   }, [state, region]);
   const finish = useCallback(() => runner.current?.finish(), []);
   const stop = useCallback(async () => {

@@ -52,9 +52,12 @@ function tuningFor(d: Device, results: Map<string, SurveyResult>): SurveyTarget 
 export default function DeviceInventory({
   state,
   onOpen,
+  changes,
 }: {
   state: DiscoveryState | null;
   onOpen(target: SurveyTarget): void;
+  /** Since the baseline, by device key: "New" or "Changed". */
+  changes?: Map<string, string>;
 }) {
   const [protocol, setProtocol] = useState('all');
   const [query, setQuery] = useState('');
@@ -163,7 +166,12 @@ export default function DeviceInventory({
                 return (
                   <Fragment key={d.key}>
                     <tr className={expanded ? 'selected' : undefined}>
-                      <td>{protocolLabel(d.protocol)}</td>
+                      <td>
+                        {protocolLabel(d.protocol)}
+                        {changes?.get(d.key) && (
+                          <span className="device-change"> {changes.get(d.key)}</span>
+                        )}
+                      </td>
                       <td>
                         <button
                           className="text-button"
