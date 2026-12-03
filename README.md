@@ -68,6 +68,10 @@ Open an [issue](https://github.com/mikro-design/airwolf/issues) with the Airwolf
 
 Airwolf was previously named Airframe. Existing PCAP files remain readable; the private EnOcean `AFER` file header is unchanged. [Brand assets](docs/branding.md) · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
+## License
+
+Airwolf is licensed under the [BSD 3-Clause License](LICENSE), copyright Vemund Kval Bakken. Files with their own SPDX license header keep that license, and the native workers that combine Airwolf code with GPL/AGPL components are distributed under those licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
+
 GPS L1 C/A now has an experimental native receiver, satellite tracking,
 parity-checked navigation inspection and original-IQ replay at 8 MS/s.
 [GPS setup and tested limits](docs/gps.md) distinguish generated/public-recording

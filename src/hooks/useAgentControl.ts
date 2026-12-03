@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { agentProtocols, maskChange, receiverChange, recordSeconds } from '../lib/agent-control';
+import {
+  AGENT_RADIOS,
+  agentProtocols,
+  maskChange,
+  receiverChange,
+  recordSeconds,
+} from '../lib/agent-control';
+import type { EsbUiSettings } from '../components/EsbSettings';
 import { profiles, type Profile } from '../lib/protocols';
 import type { Backend, SourceMode } from '../lib/receiver-config';
 import type { RadioConfig, RadioStatus, TeeControlRequest } from '../lib/types';
@@ -14,6 +21,10 @@ export interface AgentSession {
   lna: number;
   vga: number;
   amp: boolean;
+  esb: EsbUiSettings;
+  bleAddress: string;
+  bleInit: string;
+  bleDiscover: boolean;
   radioStatus: RadioStatus;
   liveActive: boolean;
   iqBusy: boolean;
@@ -26,13 +37,16 @@ export interface AgentSession {
   config: RadioConfig;
   say(text: string): void;
   chooseProfile(profile: Profile): Promise<void>;
-  chooseMode(mode: 'live'): Promise<void>;
+  chooseMode(mode: 'live', backend?: Backend): Promise<void>;
   tune(frequency: number): void;
   setSampleRate(rate: number): void;
   clearSpectrum(): void;
   setLna(value: number): void;
   setVga(value: number): void;
   setAmp(value: boolean): void;
+  setEsb(value: EsbUiSettings): void;
+  /** A BLE connection to receive on the tuned data channel, or null for discovery. */
+  setBleConnection(value: { address: string; crcInit: string } | null): void;
   setMask(mask: RadioConfig['mask'] | null): void;
   beginReceiver(config: RadioConfig): Promise<void>;
   stopReceiver(): Promise<void>;
@@ -76,6 +90,17 @@ async function handleAgentRequest(
     frequencyMHz: s.frequency,
     sampleRateMsps: s.sampleRate,
     ...(s.backend === 'hackrf' ? { lnaDb: s.lna, vgaDb: s.vga, amp: s.amp } : {}),
+    ...(s.profile.id === 'esb'
+      ? { esb: { rate: s.esb.rate, address: s.esb.address || null, crc: s.esb.crc } }
+      : {}),
+    ...(s.profile.id === 'ble'
+      ? {
+          bleConnection:
+            !s.bleDiscover && s.bleAddress
+              ? { accessAddress: s.bleAddress, crcInit: s.bleInit }
+              : null,
+        }
+      : {}),
     receiver: s.radioStatus,
     running: s.liveActive,
     recording: s.iqBusy,
@@ -84,6 +109,7 @@ async function handleAgentRequest(
     mask: s.armedMask ? { ...s.armedMask, points: s.armedMask.points.length } : null,
     maskTakes: s.maskTakes,
     protocols: agentProtocols(),
+    radios: [...AGENT_RADIOS],
   });
   if (action === 'state') return settings();
   if (!window.radio) throw new Error('Live reception is available in the desktop app');
@@ -92,7 +118,15 @@ async function handleAgentRequest(
     throw new Error('A Discovery or Forensics scan is running in Airwolf; wait or ask the person');
   const say = (text: string) => s.say(`An agent ${text} (Data tee → agent control).`);
   if (action === 'set_receiver') {
-    const change = receiverChange(args, s.backend, s.profile.id);
+    const change = receiverChange(args, s.backend, {
+      currentProtocol: s.profile.id,
+      frequency: s.frequency,
+      esb: s.esb,
+    });
+    // Another radio first, as the Input source does: it stops reception.
+    const switched =
+      change.radio !== undefined && (change.radio !== s.backend || s.mode !== 'live');
+    if (switched) await s.chooseMode('live', change.radio);
     if (change.protocol && change.protocol !== s.profile.id) {
       const p = profiles.find((x) => x.id === change.protocol)!;
       await s.chooseProfile(p);
@@ -105,23 +139,36 @@ async function handleAgentRequest(
     if (change.lna !== undefined) s.setLna(change.lna);
     if (change.vga !== undefined) s.setVga(change.vga);
     if (change.amp !== undefined) s.setAmp(change.amp);
+    if (change.esb) s.setEsb({ ...s.esb, ...change.esb });
+    if (change.bleConnection !== undefined) s.setBleConnection(change.bleConnection);
     say(
       `set ${[
+        change.radio && `radio ${change.radio === 'pluto' ? 'Pluto+' : 'HackRF'}`,
         change.protocol && `protocol ${change.protocol}`,
         change.frequency !== undefined && `${change.frequency} MHz`,
         change.sampleRate !== undefined && `${change.sampleRate} MS/s`,
         change.lna !== undefined && `LNA ${change.lna} dB`,
         change.vga !== undefined && `VGA ${change.vga} dB`,
         change.amp !== undefined && `RF amp ${change.amp ? 'on' : 'off'}`,
+        change.esb?.rate && `ESB ${change.esb.rate}`,
+        change.esb?.address !== undefined &&
+          (change.esb.address ? `ESB address ${change.esb.address}` : 'any ESB address'),
+        change.esb?.crc && `ESB CRC-${change.esb.crc * 8}`,
+        change.bleConnection !== undefined &&
+          (change.bleConnection
+            ? `BLE connection ${change.bleConnection.address}/${change.bleConnection.crcInit}`
+            : 'BLE connection discovery'),
       ]
         .filter(Boolean)
         .join(', ')}`,
     );
     return {
       applied: change,
-      note: s.liveActive
-        ? 'The running receiver restarts with these settings within a second.'
-        : 'Not receiving: call start_receiver.',
+      note: switched
+        ? 'Radio changed and reception stopped. Check receiver_settings.radioSelected, then call start_receiver.'
+        : s.liveActive
+          ? 'The running receiver restarts with these settings within a second.'
+          : 'Not receiving: call start_receiver.',
     };
   }
   if (action === 'start_receiver') {

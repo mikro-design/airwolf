@@ -1,6 +1,6 @@
 # Third-party notices
 
-Airwolf's desktop/receiver project license remains `UNLICENSED`; publishing the source does not assign a new general open-source license. The separate native packet worker (`native/src/dissect_main.cpp`, `native/decoder/CMakeLists.txt`) and its source-build/bundling scripts are explicitly licensed GPL-2.0-or-later. Official preview builds are provided for evaluation. Third-party components keep their own licenses and notices.
+Airwolf's own source is licensed under the BSD 3-Clause License (`LICENSE`), copyright Vemund Kval Bakken, except files that carry their own SPDX license header, which keep that license. The separate native packet worker (`native/src/dissect_main.cpp`, `native/decoder/CMakeLists.txt`) and its source-build/bundling scripts are explicitly licensed GPL-2.0-or-later. Official preview builds are provided for evaluation. Third-party components keep their own licenses and notices.
 
 ## Native receiver libraries
 
@@ -80,4 +80,4 @@ recording is downloaded separately and is not bundled in the application.
 
 The native `airwolf-iio` worker uses libiio 1.0.0, revision `9a929664fd3effa500430626803ac59ecf2f4ed3`, from <https://github.com/analogdevicesinc/libiio>. The library is LGPL-2.1-or-later; bundled components also carry the MIT notices included in its source. Airwolf builds the USB and network client backends, with no IIOD daemon or compatibility wrapper.
 
-The combined receiver includes Airwolf's LTE/LoRa/GPS PHY integrations and is distributed under AGPL-3.0-or-later. It remains a separate process from the Electron application. The native source archive includes `native/iio`, the exact libiio source archive, dependency notices and `scripts/prepare-iio.mjs`. Other application files retain their existing license.
+The combined receiver includes Airwolf's LTE/LoRa/GPS PHY integrations and is distributed under AGPL-3.0-or-later. It remains a separate process from the Electron application. The native source archive includes `native/iio`, the exact libiio source archive, dependency notices and `scripts/prepare-iio.mjs`. Other application files are under the BSD 3-Clause License unless their header says otherwise.

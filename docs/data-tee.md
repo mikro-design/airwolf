@@ -32,7 +32,7 @@ The folder is readable only by your user account (0700) and the socket by you al
 One JSON object per line in each direction. Every server line has `v` (1), `seq` (rising across all events), `time` (Unix seconds) and `kind`. On connect the server sends `hello` with the app version, the kinds, the requests it answers and the last receiver status.
 
 ```json
-{"v":1,"seq":1,"time":1764500000.1,"kind":"hello","data":{"app":"Airwolf","version":"0.1.0-preview.2","kinds":["status","packet","spectrum","sweep","finding","iq"],"subscribed":["status","packet","finding","iq"],"requests":["iq_takes","iq_export"],"status":null}}
+{"v":1,"seq":1,"time":1764500000.1,"kind":"hello","data":{"app":"Airwolf","version":"0.1.0-preview.3","kinds":["status","packet","spectrum","sweep","finding","iq"],"subscribed":["status","packet","finding","iq"],"requests":["iq_takes","iq_export"],"status":null}}
 {"v":1,"seq":7,"time":1764500001.4,"kind":"packet","source":"live","data":{"protocol":"zigbee","bytes":[65,136,...],"channel":15,"frequencyHz":2425000000,"integrity":"valid",...}}
 ```
 
@@ -90,12 +90,12 @@ Address matching is a byte search over the frame, not a dissection: `0x1234` mat
 
 **Allow agents to control the radio**, in the Data tee panel, is off by default and remembered across restarts. With it on, a tee client (the MCP tools above, or a `{"id":…,"request":"control","action":…,"args":{…}}` line) can:
 
-- `set_receiver`: protocol (a profile id such as `ble`, `zigbee`, `wifi`, `lora`), `frequency_mhz`, `sample_rate_msps` (8, 10, 16, 20), and on a HackRF `lna_db`, `vga_db`, `amp`;
+- `set_receiver`: `radio` (`hackrf` or `pluto`, as the Input source; switching stops reception), protocol (a profile id such as `ble`, `zigbee`, `wifi`, `lora`, `esb`), `frequency_mhz`, `sample_rate_msps` (8, 10, 16, 20), on a HackRF `lna_db`, `vga_db`, `amp`; for ESB `esb_rate` (`250k`, `1m`, `2m`), `esb_address` (3–5 bytes of hex, or `""` for any address) and `esb_crc` (1 or 2; 1 needs an address); for BLE connection data on a data channel `ble_access_address` and `ble_crc_init` together (both `""` return to advertising and connection discovery);
 - `start_receiver` / `stop_receiver`;
 - `record_iq` up to 60 s;
 - `set_mask`: a flat mask trigger at `level_dbfs` over a band (default: the sampled band), or `off`.
 
-`state` (the `receiver_settings` tool) works with the switch off. With it off, every other action is refused with a message telling the agent to ask the person.
+`state` (the `receiver_settings` tool) works with the switch off. It also reports the ESB settings or BLE connection in effect, and a receiver whose radio was unplugged (`waitingForDevice`; reception resumes when the same radio is plugged back in). With it off, every other action is refused with a message telling the agent to ask the person.
 
 Requests go to the Airwolf window, which applies them through the same code as the person's clicks and the same checks (no change during an IQ take or a Discovery/Forensics scan, frequency and gain limits, a radio must be selected). The window shows every change, the notice bar says an agent made it, and the person's own changes always take effect. Airwolf only receives; nothing here transmits. Anyone who can use your account on the computer can reach the socket, so allow control only while you want it.
 
