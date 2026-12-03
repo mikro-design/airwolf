@@ -187,6 +187,14 @@ def check(condition, message):
         print("FAIL:", message)
 
 
+def stop(child):
+    """Ask the receiver to stop and wait for it, reading its output meanwhile:
+    a receiver blocked on a full stdout pipe (4 KB on Windows) never sees the
+    stop. Returns its stderr."""
+    _, err = child.communicate("stop\n", timeout=30)
+    return err
+
+
 def wait_for(predicate, seconds=10):
     end = time.time() + seconds
     while time.time() < end:
@@ -242,10 +250,8 @@ while time.time() < deadline and len(events) < 6:
     event = json.loads(line)
     if event.get("type") == "spectrum":
         events.append(event)
-child.stdin.write("stop\n")
-child.stdin.flush()
-child.wait(timeout=30)
-check(child.returncode == 0, "live receiver stops cleanly: " + child.stderr.read())
+err = stop(child)
+check(child.returncode == 0, "live receiver stops cleanly: " + err)
 check(len(events) >= 6, f"spectrum events arrive ({len(events)})")
 if events:
     last = events[-1]
@@ -280,9 +286,7 @@ while time.time() < deadline and len(events) < 12:
     event = json.loads(line)
     if event.get("type") == "spectrum":
         events.append(event)
-child.stdin.write("stop\n")
-child.stdin.flush()
-child.wait(timeout=30)
+err = stop(child)
 check(len(events) >= 12 and all(e["sourceGapSamples"] < e["samples"] for e in events),
       f"short captures: gap samples stay below the samples ({[(e['sourceGapSamples'], e['samples']) for e in events[:4]]})")
 check(events and events[-1]["sourceGapSamples"] > events[-1]["samples"] / 2, "short captures: most of the timeline is gaps")
@@ -298,9 +302,7 @@ wait_for(lambda: fake.log.count("*ESR?") > 20)
 check(fake.trigger.get("TRIG:SOUR") == "IFP" and fake.trigger.get("TRIG:LEV:IFP") == "-45", "the IF power trigger is set")
 check(float(fake.trigger.get("TRIG:HOLD", "0")) < 0, "the capture starts before its trigger")
 started = time.time()
-child.stdin.write("stop\n")
-child.stdin.flush()
-child.wait(timeout=30)
+err = stop(child)
 check(child.returncode == 0 and time.time() - started < 5, "a stop while waiting for a trigger ends at once")
 check(fake.aborts >= 1, "the waiting capture is aborted")
 left_as_found(fake, "untriggered")
@@ -312,9 +314,7 @@ child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{slow.port}", *live_args]
 wait_for(lambda: any(c.startswith("TRAC:IQ:DATA:MEM?") for c in slow.log))
 time.sleep(0.3)
 started = time.time()
-child.stdin.write("stop\n")
-child.stdin.flush()
-child.wait(timeout=30)
+err = stop(child)
 check(time.time() - started < 10, "a stop during a transfer does not wait for the transfer")
 check(slow.connections >= 2, "the analyzer is restored over a new connection")
 left_as_found(slow, "stopped mid-transfer")
@@ -359,10 +359,8 @@ def decode(protocol, frequency, wave, wanted, rate=20000000, extra=()):
         event = json.loads(line)
         if event.get("type") == "packet":
             packets.append(event)
-    child.stdin.write("stop\n")
-    child.stdin.flush()
-    child.wait(timeout=30)
-    check(len(packets) >= 3, f"{protocol}: a frame in each of three captures ({len(packets)} decoded) {child.stderr.read()}")
+    err = stop(child)
+    check(len(packets) >= 3, f"{protocol}: a frame in each of three captures ({len(packets)} decoded) {err}")
     check(all(bytes(p["bytes"]) == wanted for p in packets), f"{protocol}: frames decode byte for byte")
     if protocol == "uwb":
         check(all(p["sampleRateHz"] == 998400000 and p["channel"] == 5 and p["uwb"]["code"] == 9 and p["uwb"]["rateKbps"] == 6810
@@ -443,10 +441,8 @@ with tempfile.TemporaryDirectory(prefix="airwolf-fsw-mask-") as tmp:
         event = json.loads(line)
         if event.get("type") == "mask-trigger":
             triggers.append(event)
-    child.stdin.write("stop\n")
-    child.stdin.flush()
-    child.wait(timeout=30)
-    check(len(triggers) == 3 and all(not e["error"] for e in triggers), f"mask: one trigger per capture ({triggers}) {child.stderr.read()[-300:]}")
+    err = stop(child)
+    check(len(triggers) == 3 and all(not e["error"] for e in triggers), f"mask: one trigger per capture ({triggers}) {err[-300:]}")
     for e in triggers:
         data = np.fromfile(e["path"], dtype="<i2") if e["path"] else np.array([], dtype="<i2")
         n = data.size // 2
