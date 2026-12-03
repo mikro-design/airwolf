@@ -226,7 +226,7 @@ const TOOLS = [
   {
     name: 'set_receiver',
     description:
-      'Needs radio control (opt-in by the person). Choose the protocol, frequency, sample rate or HackRF gains, as the Airwolf controls do; a running receiver restarts with them. See help topic "control".',
+      'Needs radio control (opt-in by the person). Choose the radio, protocol, frequency, sample rate, HackRF gains, ESB settings or a BLE connection, as the Airwolf controls do; a running receiver restarts with them. See help topic "control".',
     inputSchema: {
       type: 'object',
       properties: {
@@ -240,6 +240,30 @@ const TOOLS = [
         lna_db: { type: 'number', description: 'HackRF: 0-40 in steps of 8' },
         vga_db: { type: 'number', description: 'HackRF: 0-62 in steps of 2' },
         amp: { type: 'boolean', description: 'HackRF RF amplifier' },
+        radio: {
+          type: 'string',
+          enum: ['hackrf', 'pluto'],
+          description: 'Switch the input source (stops reception; then start_receiver)',
+        },
+        esb_rate: { type: 'string', enum: ['250k', '1m', '2m'], description: 'ESB data rate' },
+        esb_address: {
+          type: 'string',
+          description: 'ESB address, 3-5 bytes of hex in on-air order; "" for any address',
+        },
+        esb_crc: {
+          type: 'number',
+          enum: [1, 2],
+          description: 'ESB CRC bytes (1 needs an address)',
+        },
+        ble_access_address: {
+          type: 'string',
+          description:
+            'BLE connection access address, 8 hex digits ("" to clear); with ble_crc_init',
+        },
+        ble_crc_init: {
+          type: 'string',
+          description: 'BLE connection CRC init, 6 hex digits ("" to clear)',
+        },
       },
     },
   },
@@ -513,7 +537,7 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         return reply({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: {}, resources: {} },
-          serverInfo: { name: 'airwolf', version: '1.1.0' },
+          serverInfo: { name: 'airwolf', version: '1.2.0' },
           instructions: help.INSTRUCTIONS,
         });
       }

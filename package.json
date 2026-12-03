@@ -1,10 +1,10 @@
 {
   "name": "airwolf",
-  "version": "0.1.0-preview.2",
+  "version": "0.1.0-preview.3",
   "private": true,
   "description": "Spectrum and packet analyzer for HackRF One and Pluto+",
   "author": "mikro-design",
-  "license": "UNLICENSED",
+  "license": "BSD-3-Clause",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -103,6 +103,10 @@
       {
         "from": "third_party",
         "to": "licenses/native"
+      },
+      {
+        "from": "LICENSE",
+        "to": "licenses/LICENSE"
       },
       {
         "from": "THIRD_PARTY_NOTICES.md",

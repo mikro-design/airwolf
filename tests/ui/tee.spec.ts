@@ -84,53 +84,56 @@ test('paths with spaces are quoted in the MCP command', async () => {
   );
 });
 
+// A desktop bridge with a fake radio and the tee's control channel.
+const desktopWithTee = () => {
+  const capture = {
+    status: (_s: any) => {},
+    starts: [] as any[],
+    control: null as null | ((r: any) => Promise<unknown>),
+    allowed: [] as boolean[],
+  };
+  (window as any).capture = capture;
+  (window as any).radio = {
+    info: async () => ({ available: true, details: 'Test board' }),
+    start: async (config: any) => {
+      capture.starts.push(config);
+      capture.status({ state: 'streaming', message: 'Live' });
+    },
+    stop: async () => capture.status({ state: 'idle', message: 'Stopped' }),
+    onSpectrum: () => () => {},
+    onPackets: () => () => {},
+    onStatus: (fn: any) => {
+      capture.status = fn;
+      return () => {};
+    },
+  };
+  const state = {
+    enabled: true,
+    path: '/tmp/airwolf.sock',
+    clients: 1,
+    error: null,
+    control: false,
+  };
+  (window as any).tee = {
+    state: async () => ({ ...state }),
+    enable: async () => ({ ...state }),
+    disable: async () => ({ ...state }),
+    finding: async () => {},
+    onState: () => () => {},
+    allowControl: async (allowed: boolean) => {
+      capture.allowed.push(allowed);
+      state.control = allowed;
+      return { ...state };
+    },
+    onControl: (fn: any) => {
+      capture.control = fn;
+      return () => {};
+    },
+  };
+};
+
 test('an allowed agent drives the receiver through the window, visibly', async ({ page }) => {
-  await page.addInitScript(() => {
-    const capture = {
-      status: (_s: any) => {},
-      starts: [] as any[],
-      control: null as null | ((r: any) => Promise<unknown>),
-      allowed: [] as boolean[],
-    };
-    (window as any).capture = capture;
-    (window as any).radio = {
-      info: async () => ({ available: true, details: 'Test board' }),
-      start: async (config: any) => {
-        capture.starts.push(config);
-        capture.status({ state: 'streaming', message: 'Live' });
-      },
-      stop: async () => capture.status({ state: 'idle', message: 'Stopped' }),
-      onSpectrum: () => () => {},
-      onPackets: () => () => {},
-      onStatus: (fn: any) => {
-        capture.status = fn;
-        return () => {};
-      },
-    };
-    const state = {
-      enabled: true,
-      path: '/tmp/airwolf.sock',
-      clients: 1,
-      error: null,
-      control: false,
-    };
-    (window as any).tee = {
-      state: async () => ({ ...state }),
-      enable: async () => ({ ...state }),
-      disable: async () => ({ ...state }),
-      finding: async () => {},
-      onState: () => () => {},
-      allowControl: async (allowed: boolean) => {
-        capture.allowed.push(allowed);
-        state.control = allowed;
-        return { ...state };
-      },
-      onControl: (fn: any) => {
-        capture.control = fn;
-        return () => {};
-      },
-    };
-  });
+  await page.addInitScript(desktopWithTee);
   await page.goto('/');
   // The person opts in from the Data tee panel.
   await page.getByRole('button', { name: /^Data tee/ }).click();
@@ -248,4 +251,80 @@ test('a failed agent start is shown and does not start the receiver later', asyn
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => (window as any).capture.starts)).toBe(1);
   await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeVisible();
+});
+
+test('an agent sets ESB and a BLE connection as their panels do', async ({ page }) => {
+  await page.addInitScript(desktopWithTee);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Data tee/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Data tee' })
+    .getByRole('checkbox', { name: 'Allow agents to control the radio' })
+    .click();
+  await page.keyboard.press('Escape');
+  let id = 0;
+  const ask = (action: string, args: object = {}) =>
+    page.evaluate(
+      async ({ request }) => {
+        try {
+          return { result: await (window as any).capture.control(request) };
+        } catch (e) {
+          return { error: (e as Error).message };
+        }
+      },
+      { request: { id: ++id, action, args } },
+    );
+  const lastStart = () => page.evaluate(() => (window as any).capture.starts.at(-1));
+
+  // ESB at 1 Mb/s for one address with CRC-8: the receiver gets exactly that.
+  const esb = await ask('set_receiver', {
+    protocol: 'esb',
+    esb_rate: '1m',
+    esb_address: 'E7E7E7E7E7',
+    esb_crc: 1,
+  });
+  expect(esb.result).toMatchObject({ applied: { esb: { rate: '1m', crc: 1 } } });
+  await expect(
+    page.getByText(/An agent set protocol esb, ESB 1m, ESB address e7e7e7e7e7, ESB CRC-8/),
+  ).toBeVisible();
+  expect((await ask('state')).result).toMatchObject({
+    protocol: 'esb',
+    esb: { rate: '1m', address: 'e7e7e7e7e7', crc: 1 },
+  });
+  await ask('start_receiver');
+  expect(await lastStart()).toMatchObject({
+    decoder: 'esb',
+    esb: { rate: '1m', address: 'e7e7e7e7e7', crc: 1 },
+  });
+  // Back to any address: CRC-16, restarted with it.
+  await ask('set_receiver', { esb_address: '', esb_crc: 2 });
+  await expect.poll(async () => (await lastStart()).esb).toEqual({ rate: '1m', crc: 2 });
+  await ask('stop_receiver');
+
+  // A BLE connection on data channel 10: the BLE panel shows it, the receiver uses it.
+  const ble = await ask('set_receiver', {
+    protocol: 'ble',
+    frequency_mhz: 2424,
+    ble_access_address: '71764129',
+    ble_crc_init: '555555',
+  });
+  expect(ble.error).toBeUndefined();
+  await expect(page.getByLabel('BLE receive mode')).toHaveValue('connection');
+  await expect(page.getByLabel('BLE access address')).toHaveValue('71764129');
+  await expect(page.getByLabel('BLE CRC init')).toHaveValue('555555');
+  expect((await ask('state')).result).toMatchObject({
+    frequencyMHz: 2424,
+    bleConnection: { accessAddress: '71764129', crcInit: '555555' },
+  });
+  await ask('start_receiver');
+  expect(await lastStart()).toMatchObject({
+    decoder: 'ble',
+    bleAccessAddress: 0x71764129,
+    bleCrcInit: 0x555555,
+  });
+  // Cleared: back to advertising and connection discovery.
+  await ask('set_receiver', { ble_access_address: '', ble_crc_init: '' });
+  await expect(page.getByLabel('BLE receive mode')).toHaveValue('discover');
+  expect((await ask('state')).result).toMatchObject({ bleConnection: null });
+  await ask('stop_receiver');
 });

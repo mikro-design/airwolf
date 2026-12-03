@@ -37,6 +37,70 @@ describe('agent arguments', () => {
       expect(() => receiverChange(args as never, 'hackrf')).toThrow(message);
     expect(() => receiverChange({ lna_db: 16 }, 'pluto')).toThrow(/HackRF/);
   });
+  test('radio, ESB settings and a BLE connection are checked like their panels', () => {
+    expect(receiverChange({ radio: 'pluto' }, 'hackrf')).toEqual({ radio: 'pluto' });
+    // Gains follow the radio the change switches to.
+    expect(() => receiverChange({ radio: 'pluto', lna_db: 16 }, 'hackrf')).toThrow(/HackRF/);
+    expect(receiverChange({ radio: 'hackrf', lna_db: 16 }, 'pluto')).toEqual({
+      radio: 'hackrf',
+      lna: 16,
+    });
+    expect(() => receiverChange({ radio: 'fsw' }, 'hackrf')).toThrow(/hackrf, pluto/);
+
+    const esb = {
+      currentProtocol: 'esb',
+      esb: { rate: '2m' as const, address: '', crc: 2 as const },
+    };
+    expect(
+      receiverChange({ esb_rate: '1m', esb_address: '0xE7E7E7E7E7', esb_crc: 1 }, 'hackrf', esb),
+    ).toEqual({ esb: { rate: '1m', address: 'e7e7e7e7e7', crc: 1 } });
+    expect(receiverChange({ esb_address: '' }, 'hackrf', esb)).toEqual({ esb: { address: '' } });
+    expect(
+      receiverChange({ protocol: 'esb', esb_rate: '250k' }, 'pluto', { currentProtocol: 'ble' }),
+    ).toEqual({ protocol: 'esb', esb: { rate: '250k' } });
+    for (const [args, message] of [
+      [{ esb_rate: '4m' }, /250k, 1m, 2m/],
+      [{ esb_address: 'e7e7' }, /3 to 5 bytes/],
+      [{ esb_address: 7 }, /3 to 5 bytes/],
+      [{ esb_crc: 3 }, /1 or 2/],
+      [{ esb_crc: 1 }, /needs esb_address/],
+    ] as const)
+      expect(() => receiverChange(args as never, 'hackrf', esb)).toThrow(message);
+    expect(() => receiverChange({ esb_rate: '1m' }, 'hackrf', 'ble')).toThrow(/esb protocol/);
+
+    const ble = { currentProtocol: 'ble', frequency: 2424 };
+    expect(
+      receiverChange({ ble_access_address: '0x71764129', ble_crc_init: '555555' }, 'hackrf', ble),
+    ).toEqual({ bleConnection: { address: '71764129', crcInit: '555555' } });
+    expect(receiverChange({ ble_access_address: '', ble_crc_init: '' }, 'hackrf', ble)).toEqual({
+      bleConnection: null,
+    });
+    // Tuning to a data channel in the same call is enough.
+    expect(
+      receiverChange(
+        { frequency_mhz: 2440, ble_access_address: 'AA08192B', ble_crc_init: 'C4C181' },
+        'pluto',
+        { currentProtocol: 'ble', frequency: 2402 },
+      ).bleConnection,
+    ).toEqual({ address: 'AA08192B', crcInit: 'C4C181' });
+    for (const [args, context, message] of [
+      [{ ble_access_address: '71764129' }, ble, /together/],
+      [{ ble_access_address: '7176412', ble_crc_init: '555555' }, ble, /8 hex/],
+      [{ ble_access_address: '71764129', ble_crc_init: '5555' }, ble, /6 hex/],
+      [{ ble_access_address: '8E89BED6', ble_crc_init: '555555' }, ble, /advertising access/],
+      [
+        { ble_access_address: '71764129', ble_crc_init: '555555' },
+        { currentProtocol: 'ble', frequency: 2402 },
+        /data channel/,
+      ],
+      [
+        { ble_access_address: '71764129', ble_crc_init: '555555' },
+        { currentProtocol: 'zigbee', frequency: 2424 },
+        /apply to ble/,
+      ],
+    ] as const)
+      expect(() => receiverChange(args as never, 'hackrf', context)).toThrow(message);
+  });
   test('a mask covers the sampled band unless told otherwise', () => {
     expect(maskChange({ level_dbfs: -40 }, 2440, 8)).toEqual({
       points: [

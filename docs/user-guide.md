@@ -76,7 +76,7 @@ Select a packet to decode its detailed fields. Airwolf includes its native packe
 
 Airwolf identifies boards by their USB **serial number**, not by enumeration order. After choosing **HackRF One · USB**, use the **Device** selector to choose the board. With one board it is selected automatically on first discovery; with two boards you must make a choice before starting. Hover the selector to see the full serial. **Refresh device** updates the list.
 
-A capture stays bound to that serial. Reordering USB ports or unplugging the selected device does not silently switch reception to another board. A missing selection is shown as disconnected and opening it fails explicitly. Devices reporting duplicate serials cannot be selected reliably; disconnect one of the duplicates. Selecting another board during reception stops the current receiver and opens the newly selected one.
+A capture stays bound to that serial. Reordering USB ports or unplugging the selected device does not silently switch reception to another board. If the board is unplugged during live reception, Airwolf waits for it: the status bar says **HackRF not found on USB · plug it in: reception resumes by itself**, and when a board with the same serial is back, reception restarts with the same settings, usually within about 2 seconds. Another board is never used instead. **Stop** ends the wait, and three failed restarts within 15 seconds end in the error. Discovery and Forensics scans, IQ recordings and sweeps stop with an error instead. While not receiving, the device list checks USB every 3 seconds, so plugging a board in or out shows without **Refresh device**. Starting with a missing selection fails explicitly. Devices reporting duplicate serials cannot be selected reliably; disconnect one of the duplicates. Selecting another board during reception stops the current receiver and opens the newly selected one.
 
 **One Airwolf instance uses one board.** To use both at once, launch a second independent instance, choose a different serial in each, and start both. On macOS, use Terminal to launch the second instance:
 
@@ -559,8 +559,11 @@ SigMF. Replaying a selected frame uses the address it was received with.
 Classic ShockBurst (static payload length, no packet control field), payload
 encryption and device-specific formats on top of ESB (for example vendor
 keyboards and mice) are not decoded. Validation uses independently generated
-signals through the production receiver and IQ replay; live over-the-air ESB
-reception has not been verified.
+signals through the production receiver and IQ replay, and over the air an
+nRF52840 test transmitter (ESB 1 Mb/s and 2 Mb/s, promiscuous, 5-byte address,
+CRC-16) at 8 MS/s: 979 to 1000 of 1000 frames per run with exact bytes and CRC
+on a HackRF and on a Pluto, and 58,131 in 10 minutes on a HackRF, none damaged. 250 kb/s,
+CRC-8 and other transmitters have not been tested over the air.
 
 ## Custom GFSK and O-QPSK formats
 
@@ -655,7 +658,7 @@ This is L1 C/A navigation reception; it does not yet calculate a position.
 
 Select **Pluto+ · USB / Ethernet** as the input source, discover a USB receiver or enter its Ethernet `ip:` URI, and click **Connect**. RX1/RX2 selection, manual gain or AGC, and the RX filter replace the HackRF controls. Spectrum, Discovery and the IQ editor use the same native receiver. Signed sample precision is preserved in `ci16_le` IQ exports.
 
-This integration is experimental: physical Pluto+ reception and sustained transport rates have not yet been verified. One RX input runs at a time; timed BLE following remains HackRF-only. See the [Pluto+ setup and limitations](pluto.md) for driver setup, supported rates, sample-format details and tests.
+This integration is experimental. On a physical Pluto over USB on macOS at 8 MS/s, BLE, 802.15.4 and ESB frames from an nRF52840 test transmitter were received with every frame's bytes and CRC checked: 991 to 1000 of 1000 per run in the installed app, none damaged. Live reception reads the board's receive-overflow flag for every block, so the spectrum footer counts samples lost on the board before USB (**receive overflows**) instead of saying continuity is unverified. Over USB 2.0, 16-bit IQ reached about 8.3 MS/s; higher rates overflow and are counted. Ethernet and other platforms have not been measured. If the Pluto is unplugged during live reception, Airwolf waits for it and resumes by itself; a replugged Pluto usually has a new USB address, and Airwolf finds it again by its serial number. The panel also checks USB every 3 seconds while not receiving. One RX input runs at a time; timed BLE following remains HackRF-only. See the [Pluto+ setup and limitations](pluto.md) for driver setup, supported rates, sample-format details and tests.
 
 ## Data tee and MCP server
 

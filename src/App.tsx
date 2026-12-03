@@ -414,6 +414,10 @@ export default function App() {
     lna: rx.lna,
     vga: rx.vga,
     amp: rx.amp,
+    esb: rx.esbUi,
+    bleAddress: rx.bleAddress,
+    bleInit: rx.bleInit,
+    bleDiscover: rx.bleDiscover,
     radioStatus,
     liveActive,
     iqBusy,
@@ -432,6 +436,14 @@ export default function App() {
     setLna: rx.setLna,
     setVga: rx.setVga,
     setAmp: rx.setAmp,
+    setEsb: rx.setEsbUi,
+    setBleConnection: (connection) => {
+      // As loading a connection in the BLE panel: fixed channel, connection data.
+      rx.setBleAddress(connection?.address ?? '');
+      rx.setBleInit(connection?.crcInit ?? '');
+      rx.setBleAuxiliary(false);
+      rx.setBleDiscover(!connection);
+    },
     setMask: rx.setMask,
     beginReceiver: reception.beginReceiver,
     stopReceiver: reception.stopReceiver,
