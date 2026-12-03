@@ -25,11 +25,13 @@ TONE_DBM = -30.0
 
 class Fake:
     def __init__(self, idn="Rohde&Schwarz,FSW-43,1331.5003K43/102323,6.20SP1", refuse=None, slow_fetch=False, volts=None,
-                 carriers=(), sweep_seconds=0.0):
+                 carriers=(), sweep_seconds=0.0, fetch_seconds=0.0):
         # volts: interleaved I,Q floats served in every capture instead of the tone.
         # carriers: (Hz, dBm) seen by a Spectrum channel's sweep over a -100 dBm floor.
         self.idn, self.refuse, self.slow_fetch, self.volts = idn, refuse, slow_fetch, volts
         self.carriers, self.sweep_seconds, self.traces, self.sweeps = list(carriers), sweep_seconds, {}, []
+        # fetch_seconds: time each IQ transfer takes, as over a real LAN link.
+        self.fetch_seconds = fetch_seconds
         self.log, self.connections, self.logs = [], 0, []
         self.channels = [("IQ", "IQ Analyzer"), ("SANALYZER", "Spectrum"), ("UWB", "UWB")]
         self.active = "Spectrum"
@@ -168,6 +170,7 @@ class Fake:
             data = self.captured[8 * offset : 8 * (offset + count)]
             header = str(len(data)).encode()
             f.write(b"#" + str(len(header)).encode() + header)
+            time.sleep(self.fetch_seconds)
             if self.slow_fetch:
                 f.write(data[: len(data) // 2])
                 f.flush()
@@ -262,7 +265,9 @@ check("FORM REAL,32" in fake.log and "TRAC:IQ:DATA:FORM IQP" in fake.log, "IQ ar
 left_as_found(fake, "live")
 
 # 4b. Captures much shorter than their transfer: gaps dominate the timeline.
-fake = Fake()
+# The transfer takes a fixed 20 ms (a 3.3 ms capture is 512 KB), as over a
+# LAN; over localhost it can be fast enough to leave hardly any gap.
+fake = Fake(fetch_seconds=0.02)
 short = [x if x != "262144" else "65536" for x in live_args]
 child = subprocess.Popen([binary, "--uri", f"127.0.0.1:{fake.port}", *short], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
