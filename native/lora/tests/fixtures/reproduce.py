@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Reproduce the public HackRF crop; supply the original .cfile as argv[1]."""
 import hashlib
 import pathlib

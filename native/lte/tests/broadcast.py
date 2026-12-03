@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Shared-library TX/RX integration tests; not independent reception evidence."""
 import sys, tempfile, json
 import checked_subprocess as subprocess

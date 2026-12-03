@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Ship the exact native source/recipes alongside installers, not just a link to
 // a moving upstream branch. Package managers identify the libraries staged here.
 import { execFileSync } from 'node:child_process';

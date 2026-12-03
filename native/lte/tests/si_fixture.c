@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Shared-library PDCCH/PDSCH TX integration waveform. Not independent PHY evidence.
 #include <srsran/phy/enb/enb_dl.h>
 #include <srsran/phy/phch/ra_dl.h>

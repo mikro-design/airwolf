@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // 5G NR SS/PBCH block search: synthetic cells from the srsRAN encoder,
 // carried through the same rate conversion and int8 quantization as HackRF IQ.
 #include "band_resampler.hpp"

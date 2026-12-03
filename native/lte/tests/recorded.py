@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Public recorded HackRF IQ, independent of the production TX/RX library."""
 import hashlib
 import json

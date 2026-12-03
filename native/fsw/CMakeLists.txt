@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 # R&S FSW receiver: the Pluto worker's receive loop and decoders over an
 # FSW SCPI source. Plain sockets only, so it builds on every platform.
 add_executable(airwolf-fsw ../iio/main.cpp ../iio/live.cpp source.cpp)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Integration waveform from the pinned PHY's transmitter. This deliberately
 // shares the upstream codec: it is not independent PHY accuracy evidence.
 #include <srsran/phy/phch/pbch.h>

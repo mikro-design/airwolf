@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 // LoRaWAN Class B beacon layout (LoRaWAN L2 1.0.4 section 13, Table 74).
 // Beacons are sent in implicit-header mode, CR 4/5, without a PHY CRC and

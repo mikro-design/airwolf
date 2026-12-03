@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Keep captured native sanitizer diagnostics from becoming passing tests."""
 import subprocess as _subprocess
 import sys

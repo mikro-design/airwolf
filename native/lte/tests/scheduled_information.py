@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Ordinary SI scheduling/transport and selected-IQ replay, with no cached ASN.1."""
 import json
 import math

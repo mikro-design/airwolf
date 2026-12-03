@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Production streaming receiver and exact selected-IQ LTE context replay.
 
 The TX PHY is shared with the receiver; this is integration and state-lifetime

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 /* Compare the table path with the upstream scalar algorithm, across every
  * code-block size and redundancy version while other clients initialize and
  * release their instances. This is a lifetime/concurrency regression, not an

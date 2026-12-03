@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #include "si_schedule.h"
 #include <string.h>
 struct bits { const uint8_t* data;size_t count,at;int ok; };

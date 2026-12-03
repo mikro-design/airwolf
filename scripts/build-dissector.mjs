@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Build the pinned native decoding libraries only. No Wireshark application,
 // capture tools, plugins, Lua, GUI toolkit or WebAssembly runtime is shipped.
 import { execFileSync } from 'node:child_process';

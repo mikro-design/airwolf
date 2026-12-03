@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Instance isolation, not a standards-conformance vector. Different generator
 // orders make table overwrites observable even without a race detector.
 #include <cstdint>

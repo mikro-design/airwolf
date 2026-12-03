@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Deliberately stalled PHY doubles test scheduling and failure propagation.
 // Actual LTE decoding and exact IQ replay are covered by the RF suites.
 #include "receiver.hpp"

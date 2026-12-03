@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: BSD-3-Clause
 -- Wireshark dissector for Airwolf's private PCAP USER0 (DLT 147) records:
 --   AWLR v1: LoRa PHY context (20 bytes), then the payload without PHY CRC.
 --            Public-sync (0x34) payloads go to Wireshark's LoRaWAN dissector.

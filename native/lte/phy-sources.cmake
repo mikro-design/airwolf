@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 # Pinned receive PHY. No radio drivers or network stack. Transmit primitives
 # are linked only by the generated-waveform test fixtures.
 set(AIRWOLF_LTE_PHY_SOURCES

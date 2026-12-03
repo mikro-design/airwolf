@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #include <srsran/phy/utils/convolution.h>
 #include <complex.h>
 #include <stdio.h>

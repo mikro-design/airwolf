@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Spectrum-stage CPU at 20 MS/s, built against whichever native/src/dsp.hpp is
 // on the include path. CI compiles it against the current header and against
 // the revision before the radix-4 FFT (72183a2) with the same compiler and

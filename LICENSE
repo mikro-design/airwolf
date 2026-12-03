@@ -32,11 +32,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Scope
 
-This license covers Airwolf's own source files that carry no other license
-notice. Files with their own SPDX-License-Identifier header keep that license
-(GPL-2.0-or-later, GPL-3.0-or-later, AGPL-3.0-or-later or BSD-2-Clause), as do
-third-party code and data under third_party/, native/lora/include/,
-native/decoder/patches/ and the test fixture folders that carry their own
-license. Native workers that combine Airwolf code with copyleft components are
-distributed as combined works under the licenses named in
-THIRD_PARTY_NOTICES.md.
+This license covers Airwolf's own source code. Exceptions keep their own
+license: files whose SPDX-License-Identifier header names another license
+(native/lte/phy-fixes.cmake and native/lte/viterbi-fix.cmake carry srsRAN code,
+AGPL-3.0-or-later; the GPS files marked BSD-2-Clause), patches to upstream
+projects (native/decoder/patches/, native/lora/patches/), third-party code and
+data under third_party/, and test fixtures that carry their own license.
+
+Some native workers are built from Airwolf's code together with GPL or AGPL
+libraries (Wireshark, srsRAN, gr-lora_sdr, FFTW). Each such compiled worker is
+a combined work distributed under the license named in THIRD_PARTY_NOTICES.md;
+the Airwolf source files in it remain available under this license.

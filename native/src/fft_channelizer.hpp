@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 // Several channels at multiples of rate/8 from one wide capture, by
 // overlap-save fast convolution: one forward FFT per block is shared by every

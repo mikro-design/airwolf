@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Quantized HackRF-rate SI integration through the real full-band resampler.
 
 TX uses the pinned shared PHY. SciPy performs the independent fixture-rate

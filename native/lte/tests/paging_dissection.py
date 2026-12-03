@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Native RRC corroboration of independently assembled PCCH payloads."""
 import json
 import struct

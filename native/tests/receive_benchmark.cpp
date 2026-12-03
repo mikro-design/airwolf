@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Unpaced throughput of the receive stages a 20 MS/s Wi-Fi capture runs, on
 // fixed noise. A diagnostic for comparing platforms and compilers, not a
 // pass/fail gate: corePercent above 100 means the stage alone cannot keep up.

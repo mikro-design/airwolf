@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 // CEN DSRC (EN 12253 / EN 12795) at 5.8 GHz, as used by European electronic
 // fee collection (for example AutoPASS). Receive-only.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Unpaced CPU throughput of the receive front ends; no RF or real-time
 // end-to-end claim. Every filter tap and spectrum window is computed.
 #include "channel.hpp"

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Exact selected MIB IQ replay with physical hints and fresh confirmation.
 
 Generated PHY cases share the pinned TX library; public FDD/TDD recordings do

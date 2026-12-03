@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Legal zero MIB and missing-PBCH negatives through production reception.
 
 The OFDM transmitter shares the pinned PHY. The zero payload is specified

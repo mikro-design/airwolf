@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Fetch only pinned receive DSP source. No GNU Radio or VOLK runtime is built.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

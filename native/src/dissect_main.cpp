@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // Airwolf native packet worker. Links the Wireshark dissection libraries; no
 // external analyzer, capture executable, temporary capture file or GUI is used.
 #include <epan/epan.h>

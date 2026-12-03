@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 // The combined 2.4 GHz receiver runs OFDM and DSSS on the same chunk in
 // parallel; a failure of either must be reported, and DSSS frames decoded in
 // a chunk where only OFDM failed must not leak into the next one.

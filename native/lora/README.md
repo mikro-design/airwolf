@@ -1,6 +1,6 @@
 # Native LoRa CSS receive component
 
-This GPL-3.0-or-later component builds eight pinned receive blocks from
+This component builds eight pinned receive blocks from
 [tapparelj/gr-lora_sdr](https://github.com/tapparelj/gr-lora_sdr), revision
 `862746dd1cf635c9c8a4bfbaa2c3a0ec3a5306c9`, with BSD-licensed KissFFT. It is
 compiled as C/C++ into a separate radio worker; it is not linked to Electron or

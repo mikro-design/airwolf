@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 // Minimal local adapter for the pinned receive blocks. This is not GNU Radio:
 // no runtime, scheduler, asynchronous messaging, device access or global state.
