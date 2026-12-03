@@ -4,6 +4,7 @@
 import { likelyUses, type Region } from './bandplan';
 import type { DiscoveryState } from './discovery';
 import type { Emission } from './sweep';
+import type { Device } from './inventory';
 
 export const mhz = (hz: number) => (hz / 1e6).toFixed(3);
 export const widthText = (hz: number) =>
@@ -130,6 +131,20 @@ export function activityReport(state: DiscoveryState, region: Region) {
         confirmed: state.confirmed.has(c.group),
       })),
     })),
+    // Every transmitter heard in a valid frame (see src/lib/inventory.ts).
+    devices: (state.devices ?? []).map(deviceReport),
+    // What was listened to: a device absent from this list may simply be on
+    // a channel or band that was not tuned.
+    coverage: {
+      sweptMHz: state.ranges,
+      tuned: [...state.results.values()]
+        .filter((r) => r.state !== 'waiting')
+        .map((r) => ({
+          decoder: r.config.decoder,
+          frequencyMHz: r.config.frequency,
+          seconds: r.dwell,
+        })),
+    },
     decoding: [...state.results.values()].map((r) => ({
       label: r.label,
       frequencyMHz: r.config.frequency,
@@ -143,4 +158,64 @@ export function activityReport(state: DiscoveryState, region: Region) {
       error: r.error,
     })),
   };
+}
+
+export function deviceReport(d: Device) {
+  return {
+    key: d.key,
+    protocol: d.protocol,
+    address: d.address,
+    role: d.role,
+    name: d.name ?? null,
+    vendor: d.vendor ?? null,
+    details: d.details,
+    channels: d.channels,
+    frequenciesMHz: d.frequenciesMHz,
+    level: d.level ?? null,
+    firstSeen: new Date(d.firstSeen).toISOString(),
+    lastSeen: new Date(d.lastSeen).toISOString(),
+    frames: d.frames,
+    links: d.links ?? [],
+  };
+}
+
+/** One row per device, for a spreadsheet or case file. */
+export function devicesCsv(devices: Device[]): string {
+  const header = [
+    'protocol',
+    'address',
+    'role',
+    'name',
+    'vendor',
+    'vendor_source',
+    'channels',
+    'frequencies_mhz',
+    'level_best',
+    'level_kind',
+    'first_seen',
+    'last_seen',
+    'frames',
+    'details',
+  ];
+  const rows = devices.map((d) =>
+    [
+      d.protocol,
+      d.address,
+      d.role,
+      d.name ?? '',
+      d.vendor?.name ?? '',
+      d.vendor?.source ?? '',
+      d.channels.join(' '),
+      d.frequenciesMHz.join(' '),
+      d.level ? d.level.best.toFixed(1) : '',
+      d.level?.kind ?? '',
+      new Date(d.firstSeen).toISOString(),
+      new Date(d.lastSeen).toISOString(),
+      d.frames,
+      Object.entries(d.details)
+        .map(([k, v]) => `${k}: ${v.value}${v.source === 'decoded' ? '' : ` (${v.source})`}`)
+        .join('; '),
+    ].map(field),
+  );
+  return [header, ...rows].map((r) => r.join(',')).join('\r\n') + '\r\n';
 }

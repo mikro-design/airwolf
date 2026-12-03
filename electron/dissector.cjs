@@ -435,7 +435,9 @@ function createDissector({
         output = '';
         bytes = 0;
         if (message.error) throw new Error(String(message.error));
-        const result = validateResult(message.result, request.bytes);
+        const result = request.parse
+          ? request.parse(message)
+          : validateResult(message.result, request.bytes);
         pending = null;
         clearTimeout(request.timer);
         request.resolve(result);
@@ -482,6 +484,61 @@ function createDissector({
       proc.stdin.write(wire, () => wire.fill(0));
     });
   }
-  return { info, dissect, stop, close };
+  // Vendor names from the tables Wireshark carries: IEEE MAC registry ("m:"
+  // + six octets) and Bluetooth SIG company identifiers ("b:" + four hex
+  // digits). Requests run one at a time; unknown keys are absent.
+  let vendorChain = Promise.resolve();
+  function vendors(keys) {
+    const list = [...new Set(Array.isArray(keys) ? keys : [])]
+      .filter((k) => typeof k === 'string' && VENDOR_KEY.test(k))
+      .slice(0, MAX_VENDOR_KEYS);
+    if (!list.length) return Promise.resolve({});
+    const run = () =>
+      new Promise((resolve, reject) => {
+        let proc;
+        try {
+          proc = start();
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        clearTimeout(idleTimer);
+        const timer = setTimeout(() => {
+          const active = pending;
+          pending = null;
+          close();
+          active?.reject(new Error('Vendor lookup timed out'));
+        }, timeout);
+        pending = { resolve, reject, timer, parse: (message) => validateVendors(message, list) };
+        const body = Buffer.from(list.join('\n'), 'ascii');
+        const header = Buffer.alloc(8);
+        header.writeUInt32LE(body.length);
+        header.writeUInt32LE(0xffffffff, 4);
+        proc.stdin.write(Buffer.concat([header, body]));
+      });
+    const result = vendorChain.then(run, run);
+    vendorChain = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+  return { info, dissect, stop, close, vendors };
 }
-module.exports = { createDissector, validateResult, pcap, validateRequest };
+const VENDOR_KEY = /^(m:[0-9a-f]{12}|b:[0-9a-f]{4})$/;
+const MAX_VENDOR_KEYS = 4096;
+function validateVendors(message, asked) {
+  const names = message?.vendors;
+  if (!names || typeof names !== 'object' || Array.isArray(names))
+    throw new Error('Invalid vendor response');
+  const allowed = new Set(asked);
+  const out = {};
+  for (const [key, name] of Object.entries(names)) {
+    if (!allowed.has(key) || typeof name !== 'string' || !name || name.length > 256)
+      throw new Error('Invalid vendor response');
+    // Printable text only: names are shown and exported.
+    out[key] = name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  }
+  return out;
+}
+module.exports = { createDissector, validateResult, validateVendors, pcap, validateRequest };

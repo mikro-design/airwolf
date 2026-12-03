@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   activityCsv,
   activityReport,
+  devicesCsv,
   sortEmissions,
   type ReportSort,
 } from '../lib/activity-report';
@@ -17,6 +18,7 @@ import { useDiscovery, useDiscoveryOptions } from '../hooks/useDiscovery';
 import DiscoveryControls from './discovery/DiscoveryControls';
 import DiscoveryProgress from './discovery/DiscoveryProgress';
 import DiscoveryFindings from './discovery/DiscoveryFindings';
+import DeviceInventory from './discovery/DeviceInventory';
 import BaselineChanges from './discovery/BaselineChanges';
 import DetectedEnergy from './discovery/DetectedEnergy';
 
@@ -76,6 +78,13 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
         running={running}
         onSave={() => state && save(state, region)}
         onCsv={() => state && saveCsv(sortEmissions(emissions, sort), state, region)}
+        onDevicesCsv={() =>
+          state &&
+          download(
+            new Blob([devicesCsv(state.devices)], { type: 'text/csv' }),
+            `airwolf-devices-${Date.now()}.csv`,
+          )
+        }
         onBaseline={() => state && keep(snapshot(state))}
         onFinish={finish}
         onStop={() => void stop()}
@@ -94,6 +103,7 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
           {error}
         </p>
       )}
+      <DeviceInventory state={state} onOpen={open} />
       <DiscoveryFindings
         state={state}
         emissionCount={emissions.length}

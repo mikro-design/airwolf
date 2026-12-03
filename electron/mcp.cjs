@@ -199,6 +199,40 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'devices',
+    description:
+      'Devices from the latest Discovery report: every transmitter heard in a valid frame (Wi-Fi APs and clients, BLE, Zigbee/802.15.4, LoRaWAN, LTE/NR cells, GPS, ESB), with name, vendor, role, channels, level and first/last seen. Filters narrow the list.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        protocol: {
+          type: 'string',
+          description: 'wifi, ble, zigbee, 15p4, lora, lte, nr, gps or esb',
+        },
+        query: {
+          type: 'string',
+          description: 'Case-insensitive text in the address, name, vendor, role or details',
+        },
+        seen_within_s: {
+          type: 'number',
+          exclusiveMinimum: 0,
+          description: 'Only devices heard within this many seconds of the report',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 1000, default: 100 },
+      },
+    },
+  },
+  {
+    name: 'device',
+    description:
+      'One device from the latest Discovery report by its key (from devices), with every detail and where each came from (decoded, lookup or inferred).',
+    inputSchema: {
+      type: 'object',
+      properties: { key: { type: 'string' } },
+      required: ['key'],
+    },
+  },
+  {
     name: 'iq_takes',
     description: 'IQ recordings (takes) Airwolf holds, with their sample counts and settings.',
     inputSchema: { type: 'object', properties: {} },
@@ -286,6 +320,17 @@ const TOOLS = [
       properties: { seconds: { type: 'number', exclusiveMinimum: 0, maximum: 60 } },
       required: ['seconds'],
     },
+  },
+  {
+    name: 'start_discovery',
+    description:
+      'Needs radio control. Show Discovery and start a scan with the settings in its view (bands, sweep time, confirmation). Live reception stops. Follow it with findings and devices.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'stop_discovery',
+    description: 'Needs radio control. Stop a running Discovery scan; its report so far is kept.',
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'set_mask',
@@ -413,6 +458,13 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
   function need() {
     if (!state.connected) throw new Error(state.error ?? 'Not connected to Airwolf');
   }
+  function discoveryReport() {
+    if (!state.finding)
+      throw new Error(
+        'No Discovery report yet: ask the person to run Discovery in Airwolf, or call start_discovery when radio control is allowed',
+      );
+    return state.finding;
+  }
 
   async function call(name, args = {}) {
     switch (name) {
@@ -509,6 +561,58 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         if (!state.finding)
           throw new Error('No Discovery report yet: ask the person to run Discovery in Airwolf');
         return state.finding;
+      case 'devices': {
+        need();
+        const report = discoveryReport();
+        const query = typeof args.query === 'string' ? args.query.toLowerCase() : '';
+        const at = Date.parse(report.recordedAt);
+        const within = Number(args.seen_within_s);
+        const limit = Math.min(1000, Math.max(1, Math.floor(Number(args.limit) || 100)));
+        const all = Array.isArray(report.devices) ? report.devices : [];
+        const matching = all.filter(
+          (d) =>
+            (!args.protocol || d.protocol === args.protocol) &&
+            (!query ||
+              [
+                d.address,
+                d.name,
+                d.vendor?.name,
+                d.role,
+                ...Object.values(d.details ?? {}).map((v) => v?.value),
+              ]
+                .filter((t) => typeof t === 'string')
+                .some((t) => t.toLowerCase().includes(query))) &&
+            (!(within > 0) || !(at - Date.parse(d.lastSeen) > within * 1000)),
+        );
+        return {
+          phase: report.phase,
+          recordedAt: report.recordedAt,
+          total: all.length,
+          matching: matching.length,
+          devices: matching.slice(0, limit).map((d) => ({
+            key: d.key,
+            protocol: d.protocol,
+            address: d.address,
+            name: d.name,
+            vendor: d.vendor?.name ?? null,
+            role: d.role,
+            channels: d.channels,
+            level: d.level,
+            lastSeen: d.lastSeen,
+            frames: d.frames,
+          })),
+          ...(report.phase === 'sweeping' || report.phase === 'verifying'
+            ? { note: 'The scan is still running; devices are added as they are heard.' }
+            : {}),
+        };
+      }
+      case 'device': {
+        need();
+        const report = discoveryReport();
+        const found = (report.devices ?? []).find((d) => d.key === args.key);
+        if (!found) throw new Error(`No device ${String(args.key)} in the latest Discovery report`);
+        return found;
+      }
       case 'iq_takes':
         return { takes: await request('iq_takes') };
       case 'export_iq':
@@ -520,6 +624,8 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
       case 'stop_receiver':
       case 'record_iq':
       case 'set_mask':
+      case 'start_discovery':
+      case 'stop_discovery':
         return await request('control', { action: name, args });
       default:
         throw new Error(`Unknown tool ${name}`);
@@ -537,7 +643,7 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         return reply({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: {}, resources: {} },
-          serverInfo: { name: 'airwolf', version: '1.2.0' },
+          serverInfo: { name: 'airwolf', version: '1.3.0' },
           instructions: help.INSTRUCTIONS,
         });
       }

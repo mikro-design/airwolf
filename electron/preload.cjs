@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('dissector', {
   info: () => ipcRenderer.invoke('dissector:info'),
   decode: (request) => ipcRenderer.invoke('dissector:decode', request),
   stop: () => ipcRenderer.invoke('dissector:stop'),
+  vendors: (keys) => ipcRenderer.invoke('dissector:vendors', keys),
 });
 function subscribe(channel, fn) {
   const listener = (_event, data) => fn(data);

@@ -166,6 +166,8 @@ export class Survey {
   constructor(
     private radio: RadioBridge,
     private update: (result: SurveyResult) => void,
+    /** Each valid frame, with the tuned channel's peak level so far (dBFS). */
+    private observe?: (packet: NativePacket, channelLevel: number | null) => void,
   ) {}
   stop() {
     this.cancelled = true;
@@ -219,6 +221,7 @@ export class Survey {
           row.packets++;
           const integrity = surveyIntegrity(packet);
           row[integrity]++;
+          if (integrity === 'valid') this.observe?.(packet, row.peak);
           const seen = integrity === 'valid' ? surveyObservation(packet) : undefined;
           if (seen) {
             const list = seen.kind === 'network' ? (row.networks ??= {}) : (row.devices ??= {});

@@ -276,6 +276,29 @@ test('Find signals sweeps, confirms with the decoders and lists networks and adv
   await expect(found).toContainText('2.4 GHz · CH 6 · 2437.0 MHz');
   await expect(found).toContainText('1 network: HomeNet');
   await expect(found).not.toContainText('Not heard');
+  // The device inventory: one row per transmitter, merged across tunings.
+  await expect(page.getByLabel('Devices', { exact: true })).toContainText(
+    '2 heard in valid frames',
+  );
+  const devices = page.getByLabel('Device inventory');
+  await expect(devices.locator('tr', { hasText: 'HomeNet' })).toContainText('access point');
+  await expect(devices.locator('tr', { hasText: 'Tag' })).toContainText('advertiser');
+  await expect(devices.locator('tr', { hasText: 'Tag' })).toContainText('c0:ff:ee:00:00:01');
+  await page.getByRole('button', { name: 'Details of Tag' }).click();
+  const details = page.locator('.device-details');
+  await expect(details).toContainText('Address typerandom static');
+  await expect(details).toContainText('ADV_IND (connectable)');
+  await page.getByRole('button', { name: 'Details of HomeNet' }).click();
+  await expect(details).toContainText('SecurityOpen');
+  await page.getByLabel('Device protocol').selectOption('ble');
+  await expect(devices.locator('tbody tr')).toHaveCount(1);
+  await page.getByLabel('Device protocol').selectOption('all');
+  const csv = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Devices CSV' }).click();
+  const rows = (await (await csv).createReadStream())
+    .toArray()
+    .then((chunks) => Buffer.concat(chunks).toString().trim().split('\r\n'));
+  expect(await rows).toHaveLength(3);
   // The raw energy stays available, folded away.
   const energy = page.getByLabel('Detected activity');
   await expect(energy).not.toBeVisible();

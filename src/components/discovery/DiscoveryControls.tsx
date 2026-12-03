@@ -22,6 +22,7 @@ export default function DiscoveryControls({
   running,
   onSave,
   onCsv,
+  onDevicesCsv,
   onBaseline,
   onFinish,
   onStop,
@@ -33,6 +34,7 @@ export default function DiscoveryControls({
   running: boolean;
   onSave(): void;
   onCsv(): void;
+  onDevicesCsv(): void;
   onBaseline(): void;
   onFinish(): void;
   onStop(): void;
@@ -154,6 +156,14 @@ export default function DiscoveryControls({
           onClick={onCsv}
         >
           <FileSpreadsheet size={14} /> Export CSV
+        </button>
+        <button
+          className="button"
+          disabled={!state?.devices?.length}
+          title="The devices as a spreadsheet, one row each"
+          onClick={onDevicesCsv}
+        >
+          <FileSpreadsheet size={14} /> Devices CSV
         </button>
         <button
           className="button"

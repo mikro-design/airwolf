@@ -12,6 +12,8 @@ const ACTIONS = [
   'stop_receiver',
   'record_iq',
   'set_mask',
+  'start_discovery',
+  'stop_discovery',
 ];
 const OFF =
   'Radio control is off. Ask the person to turn on "Allow agents to control the radio" in Airwolf\'s Data tee panel (left sidebar).';

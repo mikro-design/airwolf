@@ -74,6 +74,7 @@ function run(
     ranges: [[2400, 2500]],
     occupancy,
     emissions,
+    devices: [],
     targets: rows.map(([t]) => t),
     results: new Map(
       rows.map(([t, r]) => [

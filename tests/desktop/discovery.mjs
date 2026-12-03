@@ -98,8 +98,14 @@ try {
   const released = Date.now() + 8000;
   while (existsSync(marker) && Date.now() < released) await new Promise((r) => setTimeout(r, 50));
   assert.equal(existsSync(marker), false, 'Native monitor still owns the device');
+  // Device vendors: the window asks the bundled decoder's tables (IEEE MAC
+  // registry, Bluetooth SIG company IDs) through the main process.
+  const vendors = await page.evaluate(() =>
+    window.dissector.vendors(['b:004c', 'm:acbc32000001', 'm:020000000001']),
+  );
+  assert.deepEqual(vendors, { 'b:004c': 'Apple, Inc.', 'm:acbc32000001': 'Apple, Inc.' });
   console.log(
-    'Find signals: native hardware sweep → emissions → named candidates; monitor mode with heat map; device released',
+    'Find signals: native hardware sweep → emissions → named candidates; monitor mode with heat map; device released; vendor tables answer',
   );
 } finally {
   await app.close();

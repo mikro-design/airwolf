@@ -288,6 +288,8 @@ export interface DissectorBridge {
   info(): Promise<{ available: boolean; details: string }>;
   decode(request: { frames: DissectorFrame[]; selected: number }): Promise<Dissection>;
   stop(): Promise<void>;
+  /** Vendor names by key ("m:" + MAC hex, "b:" + Bluetooth company hex); unknown keys absent. */
+  vendors?(keys: string[]): Promise<Record<string, string>>;
 }
 // Bytes cross IPC as Uint8Array: structured-cloning plain number arrays of a
 // 10,000-frame context cost ~160 ms per selection, a Uint8Array ~10 ms.
@@ -625,7 +627,15 @@ export interface TeeState {
 }
 export interface TeeControlRequest {
   id: number;
-  action: 'state' | 'set_receiver' | 'start_receiver' | 'stop_receiver' | 'record_iq' | 'set_mask';
+  action:
+    | 'state'
+    | 'set_receiver'
+    | 'start_receiver'
+    | 'stop_receiver'
+    | 'record_iq'
+    | 'set_mask'
+    | 'start_discovery'
+    | 'stop_discovery';
   args: Record<string, unknown>;
 }
 export interface TeeBridge {

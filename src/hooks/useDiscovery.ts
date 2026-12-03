@@ -100,7 +100,8 @@ export function useDiscovery({
       setError('Connect a HackRF, Pluto or FSW in the desktop app to find signals.');
       return;
     }
-    const discovery = new Runner(window.radio, setState);
+    const vendors = window.dissector?.vendors?.bind(window.dissector);
+    const discovery = new Runner(window.radio, setState, vendors);
     runner.current = discovery;
     setActive(true);
     setError('');

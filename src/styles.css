@@ -3792,6 +3792,43 @@ td.packet-number {
 .forensics-results td .text-button {
   white-space: nowrap;
 }
+/* Discovery's device inventory: one row per transmitter, details on request. */
+.forensics-workspace:has(.device-inventory) {
+  overflow: auto;
+}
+.device-inventory h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--green);
+}
+.device-inventory h3 .muted,
+.device-inventory .muted {
+  font-weight: 400;
+  color: #8f9ca6;
+}
+.device-inventory td .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}
+.device-details td {
+  background: #151d1a;
+}
+.device-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+.device-details dt {
+  color: #8f9ca6;
+}
+.device-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 /* Find signals: confirmed signals first, by protocol; raw energy on request. */
 .forensics-workspace:has(.findings) {
   overflow: auto;

@@ -29,6 +29,9 @@ let tee;
 // Until the tee exists (before app ready) there is nothing to tee to.
 const teePublish = (...args) => tee?.publish(...args);
 const dissector = createDissector();
+// A second worker only for Discovery's vendor names: frame decoding cancels
+// its own pending request, and must never cancel a lookup (or the reverse).
+const vendorTables = createDissector();
 let win;
 let rendererReady = false;
 let closingApp = false;
@@ -271,6 +274,7 @@ app.whenReady().then(() => {
     ['iq:open', () => iq.open()],
     ['iq:remove', (id) => iq.remove(id)],
     ['dissector:info', () => dissector.info()],
+    ['dissector:vendors', (keys) => vendorTables.vendors(keys)],
     [
       'dissector:decode',
       (request) =>
@@ -466,6 +470,7 @@ app.on('before-quit', (event) => {
   livePcap.stop();
   void tee?.disable();
   dissector.close();
+  vendorTables.close();
   iq?.close();
   Promise.allSettled([iq?.abortExports(), iq ? iq.stop() : radio.stop()]).finally(() => {
     quitting = true;
