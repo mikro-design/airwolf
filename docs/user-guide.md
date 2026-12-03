@@ -290,6 +290,15 @@ A row opens the device's details. Each detail says whether it was decoded, looke
 
 Devices are compared too, by identity: **New devices**, **Devices gone** and **Changed devices**, which names what changed, such as an access point's SSID or security, a Zigbee coordinator that opened joining, or a cell's network or TAC. New and changed devices are marked in the device list. A device counts as gone only when this run listened to the end, with the same decoder, on a frequency where it was heard before. A trait counts as changed only when both runs heard it. Rotating BLE addresses, randomized Wi-Fi client MACs and GPS satellites are not compared. A baseline kept before Airwolf listed devices compares no devices; keep a new one.
 
+**Profile** sets how hard the decoders listen, like a network scanner's timing templates:
+
+- **Quick** listens half as long, on Wi-Fi 2.4 GHz channels 1, 6 and 11 plus those the sweep saw energy on, and on at most 12 tunings besides the BLE advertising channels. It skips GPS. It is fast and misses more.
+- **Normal** is every tuning the sweep calls for, once.
+- **Thorough** listens twice as long on Wi-Fi, BLE, Zigbee, LoRa and ESB tunings and adds both channel searches. Wherever devices were heard it listens a second time, which finds more clients and names. It takes several minutes longer.
+- **Watch** runs one normal scan, then keeps listening on the same tunings, pass after pass, until **Finish watching** or **Stop**. Devices are added and their last-seen times updated as they come and go. The sweep is not repeated, so energy and emissions are from the first pass.
+
+Cells keep their full listen time in every profile, since they need the whole broadcast cycle.
+
 **Until stopped (monitor)** keeps sweeping, with the number of emissions active now in the status line; **Stop sweep and confirm** ends the sweep and starts the decoders. **Save results** writes the emissions (with first and last seen), candidates and decoder results as JSON, and **Export CSV** writes one row per emission in the current order (identification and its basis: decoder, band/width/raster or band plan), both also while monitoring. Press **Stop** or leave the section to release the receiver; the results stay when you come back. A found signal opens on the receiver selected now.
 
 Limits: a decoder listens for a few seconds per candidate (30 s for GPS), so intermittent transmitters can be missed; LTE and 5G NR cells are confirmed by their broadcast channel only, and GSM, UMTS and other systems without a decoder here stay energy in **All detected energy**. Without the 5G band search, NR is searched only where the sweep sees an emission. At one test location, indoors, neither of two real NR cells added measurable energy to the sweep: band 1 was flat within ±0.2 dB of the noise. Energy-led Discovery found neither cell. With the band search, one run found both (242 s including the sweep):

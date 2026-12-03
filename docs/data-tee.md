@@ -96,7 +96,7 @@ Address matching is a byte search over the frame, not a dissection: `0x1234` mat
 - `start_receiver` / `stop_receiver`;
 - `record_iq` up to 60 s;
 - `set_mask`: a flat mask trigger at `level_dbfs` over a band (default: the sampled band), or `off`;
-- `start_discovery` / `stop_discovery`: a Discovery scan with the bands and options set in the Discovery view. Live reception stops for the scan, and other control requests are refused until it ends.
+- `start_discovery` / `stop_discovery`: a Discovery scan with the bands and options set in the Discovery view, optionally with a `profile` (`quick`, `normal`, `thorough` or `watch`). Live reception stops for the scan, and other control requests are refused until it ends.
 
 `state` (the `receiver_settings` tool) works with the switch off. It also reports the ESB settings or BLE connection in effect, and a receiver whose radio was unplugged (`waitingForDevice`; reception resumes when the same radio is plugged back in). With it off, every other action is refused with a message telling the agent to ask the person.
 

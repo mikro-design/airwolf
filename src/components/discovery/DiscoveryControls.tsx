@@ -2,7 +2,7 @@
 // searches, saving and the baseline, and starting or stopping the run.
 import { Bookmark, Download, FileSpreadsheet, Radar, Square, StepForward } from 'lucide-react';
 import type { Region } from '../../lib/bandplan';
-import type { DiscoveryState } from '../../lib/discovery';
+import { scanProfiles, type DiscoveryState, type ScanProfile } from '../../lib/discovery';
 import type { RadioConfig } from '../../lib/types';
 import {
   nrBandSearch,
@@ -40,7 +40,8 @@ export default function DiscoveryControls({
   onStop(): void;
   onStart(): void;
 }) {
-  const { preset, seconds, verify, sensitive, nrSearch, wifi5Search, region } = choices;
+  const { preset, seconds, verify, sensitive, nrSearch, wifi5Search, region, profile } = choices;
+  const thorough = profile === 'thorough';
   const pluto = backend === 'pluto',
     analyzer = backend === 'fsw';
   const wifi5Tunings = wifi5SearchChannels(sweepRanges(preset)).length;
@@ -79,6 +80,21 @@ export default function DiscoveryControls({
               </option>
             ))}
             <option value={0}>Until stopped (monitor)</option>
+          </select>
+        </label>
+        <label title={scanProfiles.find((p) => p.value === profile)?.title}>
+          Profile{' '}
+          <select
+            aria-label="Scan profile"
+            value={profile}
+            disabled={running || !verify}
+            onChange={(e) => choices.setProfile(e.target.value as ScanProfile)}
+          >
+            {scanProfiles.map((p) => (
+              <option key={p.value} value={p.value} title={p.title}>
+                {p.label}
+              </option>
+            ))}
           </select>
         </label>
         <label title="Allocation table used to name signals no decoder confirms, and the LTE bands in service there (only those are searched)">
@@ -122,8 +138,8 @@ export default function DiscoveryControls({
           <label title="Tune every 5 GHz Wi-Fi channel after everything else, for access points too weak or too quiet for the sweep to show.">
             <input
               type="checkbox"
-              checked={wifi5Search}
-              disabled={running || !verify}
+              checked={wifi5Search || thorough}
+              disabled={running || !verify || thorough}
               onChange={(e) => choices.setWifi5Search(e.target.checked)}
             />{' '}
             Search all 5 GHz Wi-Fi channels (up to {Math.ceil((wifi5Tunings * wifiDwell) / 60)} min
@@ -134,8 +150,8 @@ export default function DiscoveryControls({
           <label title="Quiet 5G NR cells send little more than their SS/PBCH blocks and add no measurable energy to a sweep. This searches the band plan’s NR FDD bands for them, tuning by tuning, after everything else.">
             <input
               type="checkbox"
-              checked={nrSearch}
-              disabled={running || !verify}
+              checked={nrSearch || thorough}
+              disabled={running || !verify || thorough}
               onChange={(e) => choices.setNrSearch(e.target.checked)}
             />{' '}
             Search 5G bands below the noise (up to{' '}
@@ -173,6 +189,15 @@ export default function DiscoveryControls({
         >
           <Bookmark size={14} /> Use as baseline
         </button>
+        {running && state?.phase === 'verifying' && state.profile === 'watch' && (
+          <button
+            className="button"
+            title="End watching after this tuning and complete the run"
+            onClick={onFinish}
+          >
+            <StepForward size={13} /> Finish watching
+          </button>
+        )}
         {running && state?.phase === 'sweeping' && verify && (
           <button
             className="button"

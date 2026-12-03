@@ -2,7 +2,14 @@
 // Wi-Fi channel, the optional 5 GHz channel search, LoRa by band plan, and
 // HackRF RF-path edges that must not read as emissions.
 import { expect, test, vi } from 'vitest';
-import { Discovery } from '../src/lib/discovery';
+import {
+  Discovery,
+  mergeRow,
+  quickMaxTargets,
+  quickWifiChannels,
+  type ScanProfile,
+} from '../src/lib/discovery';
+import type { SurveyResult } from '../src/lib/forensics';
 import {
   classify,
   detect,
@@ -112,7 +119,7 @@ test('LoRa candidates follow the band plan', () => {
   expect(lora(922.15)).toHaveLength(1);
 });
 
-async function plan(options: { wifi5Search?: boolean } = {}) {
+async function plan(options: { wifi5Search?: boolean; profile?: ScanProfile } = {}) {
   vi.useFakeTimers();
   try {
     let sweep: ((f: unknown) => void) | undefined;
@@ -180,4 +187,73 @@ test('Wi-Fi energy at 2.4 GHz tunes every channel 1-13, each reporting on its ow
   expect(searched).toHaveLength(28);
   expect(new Set(searched.map((t) => t.group)).size).toBe(28);
   expect(searched[0]).toMatchObject({ dwell: 2, candidate: { label: 'Wi-Fi 5 GHz · CH 36' } });
+});
+
+test('profiles shape the decoder plan: quick listens less, thorough longer and wider', async () => {
+  const normal = await plan();
+  const quick = await plan({ profile: 'quick' });
+  // Quick: advertising first, Wi-Fi 2.4 GHz 1/6/11 plus the emission's own
+  // channels, at most 12 tunings besides advertising, no GPS, half the listen.
+  expect(quick.some((t) => t.config.decoder === 'gps')).toBe(false);
+  expect(normal.some((t) => t.config.decoder === 'gps')).toBe(true);
+  const advertising = quick.filter((t) => t.group.startsWith('advertising:'));
+  expect(advertising).toHaveLength(3);
+  expect(quick.length - advertising.length).toBeLessThanOrEqual(quickMaxTargets);
+  const wifi = quick.filter((t) => t.group.startsWith('wifi24:'));
+  expect(
+    wifi.every((t) => quickWifiChannels.includes(t.config.frequency) || t.emission !== ''),
+  ).toBe(true);
+  expect(advertising.every((t) => t.dwell === 1)).toBe(true);
+  expect(wifi.every((t) => t.dwell === 1)).toBe(true);
+  // Thorough: both searches and twice the listen on burst-heard protocols;
+  // cells keep theirs.
+  const thorough = await plan({ profile: 'thorough' });
+  expect(thorough.some((t) => t.group.startsWith('wifi5-search:'))).toBe(true);
+  expect(thorough.some((t) => t.group.startsWith('nr-search:'))).toBe(true);
+  expect(thorough.filter((t) => t.group.startsWith('wifi24:')).every((t) => t.dwell === 4)).toBe(
+    true,
+  );
+  const lte = (ts: typeof normal) =>
+    ts.filter((t) => t.config.decoder === 'lte').map((t) => t.dwell);
+  expect(lte(thorough)).toEqual(lte(normal));
+  expect((await plan({ profile: 'watch' })).map((t) => t.id)).toEqual(normal.map((t) => t.id));
+});
+
+test('a Watch pass adds what it heard to what earlier passes did', () => {
+  const row = (extra: Partial<SurveyResult>): SurveyResult =>
+    ({
+      id: 'wifi@2437',
+      label: 'Wi-Fi',
+      protocol: 'wifi',
+      config: { frequency: 2437 },
+      dwell: 2,
+      bandwidth: 18,
+      state: 'complete',
+      samples: 100,
+      peak: -40,
+      packets: 3,
+      valid: 2,
+      invalid: 1,
+      unchecked: 0,
+      drops: 0,
+      cells: [],
+      ...extra,
+    }) as SurveyResult;
+  const merged = mergeRow(
+    row({ networks: { a: { name: 'HomeNet', frames: 2 } } }),
+    row({
+      state: 'receiving',
+      peak: -30,
+      valid: 1,
+      networks: { a: { frames: 1 }, b: { name: 'Office', frames: 1 } },
+    }),
+  );
+  expect(merged).toMatchObject({
+    state: 'receiving',
+    peak: -30,
+    packets: 6,
+    valid: 3,
+    networks: { a: { name: 'HomeNet', frames: 3 }, b: { name: 'Office', frames: 1 } },
+  });
+  expect(mergeRow(undefined, row({}))).toEqual(row({}));
 });

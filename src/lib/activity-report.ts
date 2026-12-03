@@ -123,6 +123,8 @@ export function activityReport(state: DiscoveryState, region: Region, baseline?:
   return {
     recordedAt: new Date().toISOString(),
     phase: state.phase,
+    profile: state.profile ?? 'normal',
+    ...(state.pass ? { watchPasses: state.pass } : {}),
     ranges: state.ranges,
     sweptSeconds: state.swept,
     passes: state.occupancy.passes,

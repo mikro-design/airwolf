@@ -594,3 +594,44 @@ test('a run kept as baseline makes later runs report what is new, gone and stron
   await page.getByRole('button', { name: 'Discovery', exact: true }).click();
   await expect(page.getByLabel('Changes since baseline')).toHaveCount(0);
 });
+
+test('Watch keeps listening on the same tunings, pass after pass, until finished', async ({
+  page,
+}) => {
+  const starts = () => page.evaluate(() => (window as any).surveyTest.starts.length);
+  const progress = page.locator('.forensics-progress');
+  await page.getByRole('button', { name: 'Discovery', exact: true }).click();
+  await page.getByLabel('Discovery bands').selectOption('ism24');
+  await page.getByLabel('Sweep time').selectOption('5');
+  await page.getByLabel('Scan profile').selectOption('watch');
+  await page.getByRole('button', { name: 'Find signals', exact: true }).click();
+  await expect.poll(starts).toBe(1);
+  await page.evaluate(() => (window as any).surveyTest.sweep([]));
+  // Answer every tuning: pass 1 hears nothing, pass 2 hears the advertiser.
+  let answered = 1;
+  const answer = async (until: RegExp, bytes?: number[]) => {
+    while (!until.test((await progress.textContent()) ?? '')) {
+      if ((await starts()) > answered) {
+        answered = await starts();
+        await page.evaluate((b) => {
+          const p = (window as any).surveyTest;
+          if (b && p.starts.at(-1).decoder === 'ble') p.emit(2, 'valid', {}, { bytes: b });
+          else p.emit(2);
+        }, bytes);
+      }
+      await page.waitForTimeout(50);
+    }
+  };
+  await answer(/Watching · pass 2 · 0 devices/);
+  const firstPass = answered - 1;
+  await answer(/Watching · pass 3/, advertisement);
+  await expect(page.getByLabel('Devices', { exact: true })).toContainText(
+    '1 heard in valid frames',
+  );
+  // Every pass listens to the same tunings again.
+  expect(answered - 1).toBeGreaterThanOrEqual(2 * firstPass);
+  await expect(page.getByLabel('Signals found')).toContainText('1 advertiser: Tag');
+  await page.getByRole('button', { name: 'Finish watching' }).click();
+  await expect(progress).toContainText('Complete', { timeout: 10000 });
+  await expect(page.getByRole('button', { name: 'Find signals', exact: true })).toBeVisible();
+});

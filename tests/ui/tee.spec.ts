@@ -218,9 +218,15 @@ test('an allowed agent starts and stops a Discovery scan in the window', async (
   await page.keyboard.press('Escape');
   const starts = () => page.evaluate(() => (window as any).capture.starts);
 
-  expect((await ask('start_discovery')).result).toMatchObject({ scanning: true });
+  expect((await ask('start_discovery', { profile: 'fast' })).error).toMatch(
+    /profile must be one of quick, normal, thorough, watch/,
+  );
+  expect((await ask('start_discovery', { profile: 'quick' })).result).toMatchObject({
+    scanning: true,
+  });
   await expect(page.getByRole('main', { name: 'Discovery' })).toBeVisible();
-  await expect(page.getByText(/An agent started a Discovery scan/)).toBeVisible();
+  await expect(page.getByText(/An agent started a Discovery scan \(quick\)/)).toBeVisible();
+  await expect(page.getByLabel('Scan profile')).toHaveValue('quick');
   await expect.poll(async () => (await starts()).at(-1)?.decoder).toBe('none');
   expect((await starts()).at(-1).sweep.length).toBeGreaterThan(0);
   await expect.poll(async () => (await ask('state')).result.scanning).toBe(true);
