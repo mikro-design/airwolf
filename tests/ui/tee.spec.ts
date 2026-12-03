@@ -101,6 +101,7 @@ const desktopWithTee = () => {
     },
     stop: async () => capture.status({ state: 'idle', message: 'Stopped' }),
     onSpectrum: () => () => {},
+    onSweep: () => () => {},
     onPackets: () => () => {},
     onStatus: (fn: any) => {
       capture.status = fn;
@@ -192,6 +193,47 @@ test('an allowed agent drives the receiver through the window, visibly', async (
   expect((await ask('stop_receiver')).result).toEqual({ running: false });
   await expect(page.getByRole('button', { name: 'Start receiver', exact: true })).toBeVisible();
   await expect(page.getByText(/An agent stopped the receiver/)).toBeVisible();
+});
+
+test('an allowed agent starts and stops a Discovery scan in the window', async ({ page }) => {
+  await page.addInitScript(desktopWithTee);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Data tee/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Data tee' });
+  let id = 0;
+  const ask = (action: string, args: object = {}) =>
+    page.evaluate(
+      async ({ request }) => {
+        try {
+          return { result: await (window as any).capture.control(request) };
+        } catch (e) {
+          return { error: (e as Error).message };
+        }
+      },
+      { request: { id: ++id, action, args } },
+    );
+  // The tee process refuses control while it is off; the window handler is
+  // what runs once it is allowed.
+  await dialog.getByRole('checkbox', { name: 'Allow agents to control the radio' }).click();
+  await page.keyboard.press('Escape');
+  const starts = () => page.evaluate(() => (window as any).capture.starts);
+
+  expect((await ask('start_discovery')).result).toMatchObject({ scanning: true });
+  await expect(page.getByRole('main', { name: 'Discovery' })).toBeVisible();
+  await expect(page.getByText(/An agent started a Discovery scan/)).toBeVisible();
+  await expect.poll(async () => (await starts()).at(-1)?.decoder).toBe('none');
+  expect((await starts()).at(-1).sweep.length).toBeGreaterThan(0);
+  await expect.poll(async () => (await ask('state')).result.scanning).toBe(true);
+  // While it scans, the receiver is not the agent's to change.
+  expect((await ask('set_receiver', { frequency_mhz: 2426 })).error).toMatch(/scan is running/);
+  expect((await ask('start_discovery')).result).toMatchObject({
+    note: 'A scan is already running',
+  });
+
+  expect((await ask('stop_discovery')).result).toEqual({ scanning: false });
+  await expect(page.getByText(/An agent stopped the Discovery scan/)).toBeVisible();
+  await expect.poll(async () => (await ask('state')).result.scanning).toBe(false);
+  expect((await ask('stop_discovery')).result).toMatchObject({ note: 'No scan is running' });
 });
 
 test('a failed agent start is shown and does not start the receiver later', async ({ page }) => {

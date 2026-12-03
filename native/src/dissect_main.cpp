@@ -3,6 +3,8 @@
 // external analyzer, capture executable, temporary capture file or GUI is used.
 #include <epan/epan.h>
 #include <epan/epan_dissect.h>
+#include <epan/addr_resolv.h>
+#include <epan/dissectors/packet-bluetooth.h>
 #include <epan/dissectors/packet-btle.h>
 #include <epan/packet.h>
 #include <epan/prefs.h>
@@ -754,6 +756,41 @@ static size_t read_input(void* data, size_t size) {
   }
   return done;
 }
+// Vendor names for Discovery's device list, from the tables Wireshark already
+// carries (IEEE MAC registry, Bluetooth SIG company identifiers): one key per
+// line, "m:" + 6 MAC octets in hex or "b:" + a 16-bit company ID in hex.
+// Answers only the keys it knows.
+constexpr uint32_t vendor_request = 0xffffffffu;
+std::string vendor_names(const std::vector<uint8_t>& request) {
+  std::string out = "{";
+  bool first = true;
+  size_t at = 0;
+  const std::string text(request.begin(), request.end());
+  while (at < text.size()) {
+    auto end = text.find('\n', at);
+    if (end == std::string::npos) end = text.size();
+    const std::string key = text.substr(at, end - at);
+    at = end + 1;
+    const char* name = nullptr;
+    if (key.size() == 14 && key.rfind("m:", 0) == 0) {
+      uint8_t mac[6];
+      bool ok = true;
+      for (int i = 0; i < 6 && ok; i++) {
+        const auto byte = key.substr(2 + 2 * i, 2);
+        ok = byte.find_first_not_of("0123456789abcdef") == std::string::npos;
+        if (ok) mac[i] = static_cast<uint8_t>(std::stoul(byte, nullptr, 16));
+      }
+      if (ok) name = get_manuf_name_if_known(mac, sizeof(mac));
+    } else if (key.size() == 6 && key.rfind("b:", 0) == 0 &&
+               key.find_first_not_of("0123456789abcdef", 2) == std::string::npos) {
+      name = try_val_to_str_ext(static_cast<uint32_t>(std::stoul(key.substr(2), nullptr, 16)), &bluetooth_company_id_vals_ext);
+    }
+    if (!name || !*name) continue;
+    out += (first ? "" : ",") + quote(key) + ":" + quote(name);
+    first = false;
+  }
+  return out + "}";
+}
 int main(int argc, char** argv) {
 #ifdef _WIN32
   _setmode(_fileno(stdin), _O_BINARY);
@@ -794,6 +831,13 @@ int main(int argc, char** argv) {
       if (!got) break;
       if (got != sizeof(header)) throw std::runtime_error("Truncated decode request");
       const auto size = u32(header), selected = u32(header + 4);
+      if (selected == vendor_request) {
+        if (size > 1u << 20) throw std::runtime_error("Vendor request exceeds limits");
+        std::vector<uint8_t> keys(size);
+        if (read_input(keys.data(), size) != size) throw std::runtime_error("Truncated vendor request");
+        std::cout << "{\"vendors\":" << vendor_names(keys) << "}\n" << std::flush;
+        continue;
+      }
       if (size < 24 || size > max_capture + 8 + 32 * 36 + 8 + 32 * (24 + 36)) throw std::runtime_error("Decode request exceeds limits");
       std::vector<uint8_t> bytes(size);
       struct InputWipe { std::vector<uint8_t>& bytes; ~InputWipe() { airwolf::wipe_secret(bytes.data(), bytes.size()); } } wipe{bytes};

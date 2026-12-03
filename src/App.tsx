@@ -54,6 +54,15 @@ export default function App() {
   const registerSurveyControls = useCallback((controls: typeof surveyControls.current) => {
     surveyControls.current = controls;
   }, []);
+  // An agent's start_discovery: show Discovery, then start once it is the
+  // visible view (it stops any scan while hidden).
+  const agentScan = useRef(false);
+  useEffect(() => {
+    if (agentScan.current && workspace === 'forensics') {
+      agentScan.current = false;
+      surveyControls.current.start();
+    }
+  }, [workspace]);
   async function chooseWorkspace(next: Workspace) {
     try {
       await surveyControls.current.stop();
@@ -428,6 +437,14 @@ export default function App() {
     maskTakes: iqState.maskTakes ?? 0,
     config: iqConfig,
     say: setNotice,
+    startDiscovery: async () => {
+      if (workspace === 'forensics') surveyControls.current.start();
+      else {
+        agentScan.current = true;
+        setWorkspace('forensics');
+      }
+    },
+    stopDiscovery: () => surveyControls.current.stop(),
     chooseProfile,
     chooseMode,
     tune,

@@ -6,10 +6,10 @@
 
 const INSTRUCTIONS = `Airwolf is a desktop software-defined-radio (SDR) app. A person runs it with a radio (HackRF One, Pluto+ or an R&S FSW analyzer) and it decodes wireless traffic: BLE, Zigbee/IEEE 802.15.4, Wi-Fi, LTE/5G NR cell broadcasts, LoRa, GPS, EnOcean, Nordic ESB, DSRC tolling, UWB and custom formats. This server gives you READ-ONLY access to what the running app receives, by default.
 
-Radio control is opt-in. Only if the person turned on "Allow agents to control the radio" (Data tee panel) can you choose the radio (HackRF or Pluto+), protocol, frequency, sample rate, HackRF gains, ESB settings and a BLE connection, start or stop the receiver, record IQ and arm a mask trigger: set_receiver, start_receiver, stop_receiver, record_iq, set_mask. receiver_settings always shows the current settings and whether control is allowed. If it is not allowed, tell the person exactly what to set instead. Never use control to fight the person: if a setting changes under you, they changed it, so stop and ask. Nothing here transmits.
+Radio control is opt-in. Only if the person turned on "Allow agents to control the radio" (Data tee panel) can you choose the radio (HackRF or Pluto+), protocol, frequency, sample rate, HackRF gains, ESB settings and a BLE connection, start or stop the receiver, record IQ, arm a mask trigger and start or stop a Discovery scan: set_receiver, start_receiver, stop_receiver, record_iq, set_mask, start_discovery, stop_discovery. receiver_settings always shows the current settings and whether control is allowed. If it is not allowed, tell the person exactly what to set instead. Never use control to fight the person: if a setting changes under you, they changed it, so stop and ask. Nothing here transmits.
 
 Start with the help tool. With no topic it reports what is happening now and what to do next. Then:
-- See what is on the air: spectrum_peaks (live spectrum), or findings (after the person runs Discovery).
+- See what is on the air: spectrum_peaks (live spectrum), or findings and devices (after a Discovery scan).
 - Get decoded traffic: recent_packets (what already arrived), or wait_for_packets (block until something matching arrives). Filter by protocol, address or valid_only.
 - Change what is received (if allowed): see help topic "control".
 - Raw radio samples: iq_takes lists recordings, including "mask trigger" takes recorded automatically when a signal crossed a limit line. export_iq writes a slice as SigMF.
@@ -58,8 +58,13 @@ Patterns:
 - source="sweep": the latest frame of an Explore/Discovery wideband sweep. It gives peak-hold dB, comparable within one sweep only.
 A peak is energy, not an identification. Map frequencies to likely users, for example 2402/2426/2480 MHz for BLE advertising, 2405 + 5·(k−11) MHz for 802.15.4 channel k, and 2412 + 5·(n−1) MHz for Wi-Fi channel n. Then ask the person to tune there with the matching protocol to confirm by decoding.`,
 
-  discovery: `Discovery (findings)
-Discovery is Airwolf's "what is around me" mode. It sweeps wide, finds emissions, then tries the matching decoders. findings returns the latest report: each emission's frequency and level, likely uses, and what each decoder confirmed (decoded packets, valid checksums). Only the person can start Discovery, in Airwolf's Discovery view. If findings says there is no report yet, ask them to run it. Treat "likely use" as a hypothesis unless a decoder confirmed it.`,
+  discovery: `Discovery (findings, devices)
+Discovery is Airwolf's "what is around me" mode, like nmap for radio. It sweeps wide, finds emissions, then tunes the matching decoders.
+- findings: the latest report: each emission's frequency and level, likely uses, what each decoder confirmed, the device list, and coverage (the bands swept and the tunings listened to).
+- devices {protocol?, query?, seen_within_s?, limit?}: one entry per transmitter heard in a valid (checksum-verified) frame: Wi-Fi access points and clients (SSID, security, Wi-Fi standard), BLE advertisers, scanners and centrals (address type, name, services, company), Zigbee/802.15.4 devices (PAN, short and IEEE address, role), LoRaWAN end devices (DevAddr or DevEUI), LTE and 5G NR cells (operator, PCI), GPS satellites and ESB addresses. Vendor names come from the IEEE MAC registry and Bluetooth SIG company IDs (as Wireshark carries them).
+- device {key}: one entry with every detail; each says whether it was decoded, looked up or inferred.
+Start a scan with start_discovery when radio control is allowed (it uses the bands and options set in the Discovery view and stops live reception), or ask the person to run it. The report is final when phase is complete or stopped.
+Be exact about what it means: a device that is not listed was not heard on the bands and tunings in coverage; that is not proof it is absent. A level marked "channel dBFS" is the tuned channel's peak while the device was heard, not the device alone. Treat "likely use" and inferred details as hypotheses.`,
 
   iq: `IQ takes (iq_takes, export_iq)
 A take is a stored recording of raw radio samples (interleaved I/Q). Fields: id, name, created, samples, sampleRateHz, centerFrequencyHz (the hardware's center frequency, which can differ from the channel), datatype (ci8 for HackRF, ci16_le for Pluto/FSW), reason, packetCount, config (receiver settings).
@@ -78,6 +83,8 @@ The person must turn on "Allow agents to control the radio" in Airwolf's Data te
 - set_mask {level_dbfs, low_mhz?, high_mhz?, pre_ms?, post_ms?} or {off: true}: a flat frequency-mask trigger. Every spectrum window above level_dbfs in [low_mhz, high_mhz] (default: the whole sampled band) records IQ from pre_ms before (default 20) to post_ms after (default 80) into a take with reason "mask". Pick the level from spectrum_peaks: a few dB above the floor catches everything new; just below a peak catches that signal's strongest bursts.
 
 Refusals tell you why: an IQ take is recording, a scan is running, no radio is selected, or an argument is out of range.
+
+- start_discovery / stop_discovery: a Discovery scan with the settings in its view (help topic "discovery"). Live reception stops while it scans; other control requests are refused until it ends.
 
 Typical loop: receiver_settings, then set_receiver(protocol, frequency), then start_receiver, then wait_for_packets, then stop_receiver when done.`,
 
@@ -140,7 +147,7 @@ function diagnose(state, control) {
         'No live packets yet. Use wait_for_packets to wait, or spectrum_peaks to see whether anything is on the air (see help topic "troubleshooting").',
       );
   }
-  if (state.finding) next.push('A Discovery report is available: call findings.');
+  if (state.finding) next.push('A Discovery report is available: call findings or devices.');
   if (control !== undefined)
     next.push(
       control

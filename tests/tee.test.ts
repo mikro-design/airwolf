@@ -293,6 +293,8 @@ test('MCP: tools read packets, spectrum, sweeps and findings from the tee', asyn
     'wait_for_packets',
     'spectrum_peaks',
     'findings',
+    'devices',
+    'device',
     'iq_takes',
     'export_iq',
     'receiver_settings',
@@ -300,6 +302,8 @@ test('MCP: tools read packets, spectrum, sweeps and findings from the tee', asyn
     'start_receiver',
     'stop_receiver',
     'record_iq',
+    'start_discovery',
+    'stop_discovery',
     'set_mask',
   ]);
   expect((await rpc('nope')).error.code).toBe(-32601);
@@ -397,6 +401,72 @@ test('MCP: tools read packets, spectrum, sweeps and findings from the tee', asyn
   expect(
     (await tool('export_iq', { take: 'take-1', first: 10, end: 20 })).structuredContent,
   ).toEqual({ path: '/exports/take-1-10-20.sigmf-meta' });
+});
+
+test('MCP: devices and device read the Discovery inventory, with filters', async () => {
+  const { tee, socketPath } = await startTee();
+  const { server, tool } = await mcpWith(socketPath);
+  const recordedAt = '2026-12-03T12:00:00.000Z';
+  const device = (key: string, protocol: string, extra: object = {}) => ({
+    key,
+    protocol,
+    address: key.split(':').slice(1).join(':'),
+    role: 'advertiser',
+    name: null,
+    vendor: null,
+    details: {},
+    channels: [37],
+    frequenciesMHz: [2402],
+    level: null,
+    firstSeen: recordedAt,
+    lastSeen: recordedAt,
+    frames: 1,
+    links: [],
+    ...extra,
+  });
+  const connected = Date.now() + 3000;
+  while (!(server.state.connected && server.state.hello) && Date.now() < connected)
+    await new Promise((r) => setTimeout(r, 20));
+  // Let the subscription reach the tee before publishing.
+  await new Promise((r) => setTimeout(r, 50));
+  expect((await tool('devices')).isError).toBe(true);
+  tee.publish('finding', {
+    phase: 'verifying',
+    recordedAt,
+    devices: [
+      device('ble:c4:12:34:56:78:9a', 'ble', {
+        name: 'Tag',
+        vendor: { name: 'Apple, Inc.', source: 'ble-company' },
+      }),
+      device('wifi-ap:24:a4:3c:01:02:03', 'wifi', {
+        role: 'access point',
+        details: { Security: { value: 'WPA3-Personal', source: 'decoded' } },
+      }),
+      device('ble:5a:00:00:00:00:01', 'ble', { lastSeen: '2026-12-03T11:00:00.000Z' }),
+    ],
+  });
+  const until = async (fn: () => Promise<boolean>) => {
+    const end = Date.now() + 3000;
+    while (!(await fn())) {
+      if (Date.now() > end) throw new Error('timed out');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  };
+  await until(async () => !(await tool('devices')).isError);
+  const all = (await tool('devices')).structuredContent;
+  expect(all).toMatchObject({ phase: 'verifying', total: 3, matching: 3 });
+  expect(all.note).toMatch(/still running/);
+  expect((await tool('devices', { protocol: 'wifi' })).structuredContent.devices).toEqual([
+    expect.objectContaining({ key: 'wifi-ap:24:a4:3c:01:02:03', role: 'access point' }),
+  ]);
+  // Text in the vendor or in a detail matches.
+  expect((await tool('devices', { query: 'apple' })).structuredContent.matching).toBe(1);
+  expect((await tool('devices', { query: 'wpa3' })).structuredContent.matching).toBe(1);
+  expect((await tool('devices', { seen_within_s: 60 })).structuredContent.matching).toBe(2);
+  expect((await tool('devices', { limit: 1 })).structuredContent.devices).toHaveLength(1);
+  const one = (await tool('device', { key: 'wifi-ap:24:a4:3c:01:02:03' })).structuredContent;
+  expect(one.details.Security).toEqual({ value: 'WPA3-Personal', source: 'decoded' });
+  expect((await tool('device', { key: 'ble:none' })).isError).toBe(true);
 });
 
 test('MCP: says plainly when Airwolf is not reachable, and reconnects when it is', async () => {

@@ -3,6 +3,7 @@
 // sweeps in firmware; the Pluto worker steps through the same plan. All IQ
 // and DSP stay native; only sweep frames and decoded packets reach this side.
 import { confirms } from './findings';
+import { Inventory, type Device } from './inventory';
 import { Survey, type SurveyResult, type SurveyTarget } from './forensics';
 import {
   Occupancy,
@@ -43,6 +44,8 @@ export interface DiscoveryState {
   seconds: number;
   /** HackRF sweep front-end RF amplifier (+14 dB); sweep frames carry only LNA/VGA. */
   amp?: boolean;
+  /** Every transmitter heard in a valid frame, merged across tunings. */
+  devices: Device[];
   error?: string;
 }
 export interface DiscoveryOptions {
@@ -93,6 +96,8 @@ export class Discovery {
   constructor(
     private radio: RadioBridge,
     private update: (state: DiscoveryState) => void,
+    /** Vendor names by key (decoder worker tables); absent: no vendors. */
+    private vendors?: (keys: string[]) => Promise<Record<string, string>>,
   ) {}
 
   /** End the sweep now and go on to confirmation, as if its time were up. */
@@ -146,13 +151,35 @@ export class Discovery {
       confirmed: new Set(),
       swept: 0,
       seconds,
+      devices: [],
     };
-    const publish = () =>
+    const inventory = new Inventory();
+    const publish = () => {
+      state.devices = inventory.list();
       this.update({
         ...state,
         results: new Map(state.results),
         confirmed: new Set(state.confirmed),
       });
+    };
+    // Vendor names arrive from the decoder worker one batch at a time; a
+    // failed lookup leaves those devices without a vendor, never stops a scan.
+    let lookup: Promise<void> | undefined;
+    const lookUpVendors = () => {
+      if (lookup || !this.vendors) return lookup;
+      const keys = inventory.pendingVendorKeys();
+      if (!keys.length) return;
+      lookup = this.vendors(keys)
+        .then((names) => {
+          inventory.applyVendors(keys, names);
+          publish();
+        })
+        .catch(() => inventory.applyVendors(keys, {}))
+        .finally(() => {
+          lookup = undefined;
+        });
+      return lookup;
+    };
     const front: FrontEnd = sensitive
       ? sensitiveFrontEnd
       : { lna: base.lna, vga: base.vga, amp: base.amp ?? false };
@@ -448,14 +475,19 @@ export class Discovery {
     publish();
     const groups = new Map(state.targets.map((t) => [t.id, t.group])),
       emissionGroups = new Map(state.targets.map((t) => [t.id, t.candidate.group]));
-    const survey = new Survey(this.radio, (row) => {
-      state.results.set(row.id, row);
-      if (confirms(row)) {
-        state.confirmed.add(groups.get(row.id)!);
-        state.confirmed.add(emissionGroups.get(row.id)!);
-      }
-      publish();
-    });
+    const survey = new Survey(
+      this.radio,
+      (row) => {
+        state.results.set(row.id, row);
+        if (confirms(row)) {
+          state.confirmed.add(groups.get(row.id)!);
+          state.confirmed.add(emissionGroups.get(row.id)!);
+        }
+        publish();
+        void lookUpVendors();
+      },
+      (packet, level) => inventory.add(packet, level),
+    );
     this.survey = survey;
     const plan: SurveyTarget[] = state.targets.map((t) => ({
       id: t.id,
@@ -476,6 +508,12 @@ export class Discovery {
       throw error;
     } finally {
       this.survey = undefined;
+    }
+    // Name the last devices' vendors before the final report (bounded).
+    for (let i = 0; i < 3; i++) {
+      const pending = lookUpVendors();
+      if (!pending) break;
+      await Promise.race([pending, new Promise((r) => setTimeout(r, 5000))]);
     }
     state.phase = this.cancelled ? 'stopped' : 'complete';
     publish();

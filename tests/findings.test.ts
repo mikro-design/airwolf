@@ -150,6 +150,7 @@ function state(rows: [DiscoveryTarget, Partial<SurveyResult> | null][], phase = 
     confirmed: new Set(),
     swept: 0,
     seconds: 5,
+    devices: [],
   } as DiscoveryState;
 }
 

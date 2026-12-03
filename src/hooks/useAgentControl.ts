@@ -51,6 +51,9 @@ export interface AgentSession {
   beginReceiver(config: RadioConfig): Promise<void>;
   stopReceiver(): Promise<void>;
   recordIq(seconds: number): Promise<void>;
+  /** Show Discovery and start a scan with the settings in its view. */
+  startDiscovery(): Promise<void>;
+  stopDiscovery(): Promise<void>;
 }
 
 /**
@@ -114,9 +117,30 @@ async function handleAgentRequest(
   if (action === 'state') return settings();
   if (!window.radio) throw new Error('Live reception is available in the desktop app');
   if (s.iqBusy) throw new Error('An IQ take is recording in Airwolf; wait until it ends');
+  const say = (text: string) => s.say(`An agent ${text} (Data tee → agent control).`);
+  // Discovery: the scan the person would start, with the settings shown in
+  // its view; progress and devices arrive through findings and devices.
+  if (action === 'stop_discovery') {
+    if (!s.surveyOwner.current) return { scanning: false, note: 'No scan is running' };
+    await s.stopDiscovery();
+    say('stopped the Discovery scan');
+    return { scanning: false };
+  }
+  if (action === 'start_discovery') {
+    if (s.surveyOwner.current) return { scanning: true, note: 'A scan is already running' };
+    if (s.iqBusy) throw new Error('An IQ take is recording in Airwolf; wait until it ends');
+    if (s.needsDeviceSelection)
+      throw new Error('No radio is selected in Airwolf; ask the person to choose one');
+    say('started a Discovery scan with the settings in the Discovery view');
+    await s.startDiscovery();
+    return {
+      scanning: true,
+      note: 'Live reception stopped for the scan. Read progress with findings and the device list with devices; the report is final when its phase is complete or stopped.',
+    };
+  }
   if (s.surveyOwner.current)
     throw new Error('A Discovery or Forensics scan is running in Airwolf; wait or ask the person');
-  const say = (text: string) => s.say(`An agent ${text} (Data tee → agent control).`);
+
   if (action === 'set_receiver') {
     const change = receiverChange(args, s.backend, {
       currentProtocol: s.profile.id,
