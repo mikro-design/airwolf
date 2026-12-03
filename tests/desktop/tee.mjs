@@ -82,8 +82,12 @@ try {
     await expect(dialog.getByText(/^On · 0 clients connected/)).toBeVisible();
     socketPath = await dialog.getByLabel('Tee socket').innerText();
     mcpCommand = await dialog.getByLabel('MCP command').innerText();
-    assert.ok(existsSync(socketPath), `No socket at ${socketPath}`);
-    if (process.platform !== 'win32') assert.equal(statSync(socketPath).mode & 0o777, 0o600);
+    // A socket file on macOS and Linux; on Windows a named pipe, which the
+    // connection below reaches (a stat on a pipe is not reliable there).
+    if (process.platform !== 'win32') {
+      assert.ok(existsSync(socketPath), `No socket at ${socketPath}`);
+      assert.equal(statSync(socketPath).mode & 0o777, 0o600);
+    }
     assert.match(mcpCommand, /^claude mcp add airwolf -e ELECTRON_RUN_AS_NODE=1 -- /);
 
     // A raw client subscribed to Zigbee packets and status.
