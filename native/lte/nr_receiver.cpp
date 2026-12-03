@@ -16,6 +16,7 @@ namespace airwolf {
 namespace {
 // An integer multiple of both SSB subcarrier spacings (1024 x 15 kHz).
 constexpr std::uint32_t kSearchRate=15360000;
+constexpr double kPi=3.14159265358979323846; // M_PI is not standard C++ (MinGW leaves it out)
 // Searched per window: one SS burst period (20 ms, TS 38.213 4.1) plus a block.
 constexpr unsigned kWindowMs=22,kStepMs=20;
 constexpr std::size_t kMaxTracks=8;
@@ -223,9 +224,9 @@ struct NrReceiver::State {
     const double grid=static_cast<double>(ssb)-spacing*std::round((static_cast<double>(ssb)-static_cast<double>(center))/spacing);
     const double shift=static_cast<double>(center)-grid-cfo;
     shifted.resize(resampled.size());
-    const std::complex<double> w=std::polar(1.0,2*M_PI*shift/kSearchRate);std::complex<double> p=1;
+    const std::complex<double> w=std::polar(1.0,2*kPi*shift/kSearchRate);std::complex<double> p=1;
     for(std::size_t k=0;k<resampled.size();++k){
-      if((k&1023)==0)p=std::polar(1.0,2*M_PI*std::fmod(shift*static_cast<double>(k)/kSearchRate,1.0));
+      if((k&1023)==0)p=std::polar(1.0,2*kPi*std::fmod(shift*static_cast<double>(k)/kSearchRate,1.0));
       shifted[k]=resampled[k]*std::complex<float>(p);p*=w;
     }
     ++owner.searches;
