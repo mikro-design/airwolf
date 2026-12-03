@@ -11,7 +11,7 @@ import fsPromises, {
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
@@ -489,10 +489,11 @@ describe('native IQ capture contract', () => {
         const exportsDir = join(dir, 'tee-exports');
         const first = await service.exportTo(take.id, 10, 50, 'tee', exportsDir);
         const again = await service.exportTo(take.id, 10, 50, 'tee', exportsDir);
-        expect(first.path.startsWith(exportsDir + '/')).toBe(true);
+        expect(dirname(first.path)).toBe(exportsDir);
         expect(again.path).not.toBe(first.path);
         expect(await readFile(first.path.replace(/meta$/, 'data'))).toEqual(expected);
-        expect((await stat(exportsDir)).mode & 0o777).toBe(0o700);
+        // Windows has no Unix permission bits.
+        if (process.platform !== 'win32') expect((await stat(exportsDir)).mode & 0o777).toBe(0o700);
         await expect(service.exportTo(take.id, 10, 5000, 'tee', exportsDir)).rejects.toThrow();
         const imported = await service.open();
         await service.remove(imported);

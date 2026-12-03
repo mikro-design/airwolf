@@ -154,8 +154,13 @@ int hackrf_start_rx(hackrf_device*d,hackrf_sample_block_cb_fn cb,void* ctx){
     fake_delay(1000LL*std::atoi(delay));
   if(!d->origin&&std::getenv("AIRWOLF_FAKE_AUX")&&std::string(std::getenv("AIRWOLF_FAKE_AUX"))=="clock-refresh")
     fake_delay(25000);
-  if(!d->origin)d->origin=micros();
-  d->running=true;d->max_early_wake_us=0;++d->starts;const auto start=micros();const auto hz=d->hz;std::cerr<<"start="<<hz<<'\n';
+  // One clock reading for both: the air's sample 0 is the first transfer's,
+  // so a fixture placed at 20 ms is at receiver sample 20 ms * rate. Two
+  // readings drifted apart by tens of microseconds on loaded CI runners and
+  // moved every byte of the stream against the fixture.
+  const auto start=micros();
+  if(!d->origin)d->origin=start;
+  d->running=true;d->max_early_wake_us=0;++d->starts;const auto hz=d->hz;std::cerr<<"start="<<hz<<'\n';
   const bool early_wake=std::getenv("AIRWOLF_FAKE_BLE")&&std::string(std::getenv("AIRWOLF_FAKE_BLE"))=="early-wake";
 #ifdef AIRWOLF_TEST_CLOCK
   if(airwolf_test_clock::enabled()){

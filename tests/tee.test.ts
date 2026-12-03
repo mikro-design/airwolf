@@ -21,8 +21,16 @@ function tempDir() {
   cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+// Windows has no socket files: the app serves a named pipe there, so the
+// tests do too, one per test.
+let pipes = 0;
+function testSocketPath() {
+  if (process.platform === 'win32')
+    return `\\\\.\\pipe\\airwolf-tee-test-${process.pid}-${++pipes}`;
+  return path.join(tempDir(), 'tee', 'airwolf.sock');
+}
 async function startTee(options: Record<string, unknown> = {}) {
-  const socketPath = path.join(tempDir(), 'tee', 'airwolf.sock');
+  const socketPath = testSocketPath();
   const states: any[] = [];
   const tee = createTee({ socketPath, emit: (s: any) => states.push(s), ...options });
   cleanup.push(() => tee.disable());
@@ -194,34 +202,38 @@ test('a client that stops reading loses packets, is told, and never blocks publi
   );
 });
 
-test('a stale socket file is replaced; a live one or a non-socket is left alone', async () => {
-  const { socketPath } = await startTee();
-  const second = createTee({ socketPath });
-  expect((await second.enable()).error).toMatch(/already serving/);
-  const dir = tempDir();
-  const file = path.join(dir, 'tee', 'airwolf.sock');
-  fs.mkdirSync(path.dirname(file));
-  fs.writeFileSync(file, 'keep');
-  const third = createTee({ socketPath: file });
-  expect((await third.enable()).error).toMatch(/not a socket/);
-  expect(fs.readFileSync(file, 'utf8')).toBe('keep');
-  // A crashed instance's socket: bound, never closed.
-  const stale = path.join(dir, 'stale.sock');
-  const abandoned = net.createServer();
-  await new Promise<void>((r) => abandoned.listen(stale, () => r()));
-  abandoned.close();
-  await new Promise((r) => setTimeout(r, 20));
-  if (!fs.existsSync(stale)) {
-    // Node removed it on close; recreate a dead socket file by hand.
-    const s = net.createServer();
-    await new Promise<void>((r) => s.listen(stale, () => r()));
-    // Disconnect without unlinking.
-    (s as any)._handle.close();
-  }
-  const fourth = createTee({ socketPath: stale });
-  cleanup.push(() => fourth.disable());
-  expect((await fourth.enable()).error).toBeNull();
-});
+// Socket files exist only on macOS and Linux.
+test.skipIf(process.platform === 'win32')(
+  'a stale socket file is replaced; a live one or a non-socket is left alone',
+  async () => {
+    const { socketPath } = await startTee();
+    const second = createTee({ socketPath });
+    expect((await second.enable()).error).toMatch(/already serving/);
+    const dir = tempDir();
+    const file = path.join(dir, 'tee', 'airwolf.sock');
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, 'keep');
+    const third = createTee({ socketPath: file });
+    expect((await third.enable()).error).toMatch(/not a socket/);
+    expect(fs.readFileSync(file, 'utf8')).toBe('keep');
+    // A crashed instance's socket: bound, never closed.
+    const stale = path.join(dir, 'stale.sock');
+    const abandoned = net.createServer();
+    await new Promise<void>((r) => abandoned.listen(stale, () => r()));
+    abandoned.close();
+    await new Promise((r) => setTimeout(r, 20));
+    if (!fs.existsSync(stale)) {
+      // Node removed it on close; recreate a dead socket file by hand.
+      const s = net.createServer();
+      await new Promise<void>((r) => s.listen(stale, () => r()));
+      // Disconnect without unlinking.
+      (s as any)._handle.close();
+    }
+    const fourth = createTee({ socketPath: stale });
+    cleanup.push(() => fourth.disable());
+    expect((await fourth.enable()).error).toBeNull();
+  },
+);
 
 test('turning the tee off disconnects clients and removes the socket', async () => {
   const { tee, socketPath } = await startTee();
@@ -388,7 +400,7 @@ test('MCP: tools read packets, spectrum, sweeps and findings from the tee', asyn
 });
 
 test('MCP: says plainly when Airwolf is not reachable, and reconnects when it is', async () => {
-  const socketPath = path.join(tempDir(), 'tee', 'airwolf.sock');
+  const socketPath = testSocketPath();
   const { server, tool } = await mcpWith(socketPath);
   await new Promise((r) => setTimeout(r, 30));
   const down = (await tool('status')).structuredContent;
@@ -405,7 +417,7 @@ test('MCP: says plainly when Airwolf is not reachable, and reconnects when it is
 });
 
 test('MCP help: tells an agent what to do next, explains every tool, and is a resource', async () => {
-  const socketPath = path.join(tempDir(), 'tee', 'airwolf.sock');
+  const socketPath = testSocketPath();
   const { server, rpc, tool } = await mcpWith(socketPath);
   const init = (await rpc('initialize', { protocolVersion: '2025-06-18' })).result;
   expect(init.capabilities).toEqual({ tools: {}, resources: {} });
