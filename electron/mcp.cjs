@@ -228,6 +228,12 @@ const TOOLS = [
     },
   },
   {
+    name: 'scan_report',
+    description:
+      'The latest Discovery scan as plain text in the manner of nmap: when and how it ran (profile, bands, gain), the tunings listened to, what it did not cover, then each device by protocol, and changes since the baseline. Good to show the person as is.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'device',
     description:
       'One device from the latest Discovery report by its key (from devices), with every detail and where each came from (decoded, lookup or inferred).',
@@ -637,6 +643,20 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
               : {}),
           ...(report.phase === 'sweeping' || report.phase === 'verifying'
             ? { note: 'The scan is still running; devices are added as they are heard.' }
+            : {}),
+        };
+      }
+      case 'scan_report': {
+        need();
+        const report = discoveryReport();
+        if (typeof report.textReport !== 'string')
+          throw new Error('This Airwolf version sends no text report; use devices and findings');
+        return {
+          phase: report.phase,
+          recordedAt: report.recordedAt,
+          text: report.textReport,
+          ...(report.phase === 'sweeping' || report.phase === 'verifying'
+            ? { note: 'The scan is still running; this is the report so far.' }
             : {}),
         };
       }

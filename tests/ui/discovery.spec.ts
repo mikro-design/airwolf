@@ -299,6 +299,30 @@ test('Find signals sweeps, confirms with the decoders and lists networks and adv
     .toArray()
     .then((chunks) => Buffer.concat(chunks).toString().trim().split('\r\n'));
   expect(await rows).toHaveLength(3);
+  // The scan's frames as one PCAPNG (section header block first), and the
+  // nmap-style text report.
+  const pcap = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Frames PCAP' }).click();
+  const pcapBytes = await (
+    await pcap
+  )
+    .createReadStream()
+    .then((s) => s.toArray())
+    .then((chunks) => Buffer.concat(chunks));
+  expect((await pcap).suggestedFilename()).toMatch(/^airwolf-scan-\d+\.pcapng$/);
+  expect(pcapBytes.readUInt32LE(0)).toBe(0x0a0d0d0a);
+  const report = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Text report' }).click();
+  const text = await (
+    await report
+  )
+    .createReadStream()
+    .then((s) => s.toArray())
+    .then((chunks) => Buffer.concat(chunks).toString());
+  expect(text).toContain('Profile normal · complete');
+  expect(text).toContain('Wi-Fi: 1 device');
+  expect(text).toMatch(/02:11:22:33:44:55 +access point/);
+  expect(text).toContain('Bluetooth LE: 1 device');
   // The raw energy stays available, folded away.
   const energy = page.getByLabel('Detected activity');
   await expect(energy).not.toBeVisible();

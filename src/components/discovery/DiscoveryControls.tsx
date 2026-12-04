@@ -1,6 +1,14 @@
 // Scan controls: bands, sweep time, band plan, decoder confirmation and
 // searches, saving and the baseline, and starting or stopping the run.
-import { Bookmark, Download, FileSpreadsheet, Radar, Square, StepForward } from 'lucide-react';
+import {
+  Bookmark,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Radar,
+  Square,
+  StepForward,
+} from 'lucide-react';
 import type { Region } from '../../lib/bandplan';
 import { scanProfiles, type DiscoveryState, type ScanProfile } from '../../lib/discovery';
 import type { RadioConfig } from '../../lib/types';
@@ -25,6 +33,8 @@ export default function DiscoveryControls({
   onDevicesCsv,
   onBaseline,
   onFinish,
+  onPcap,
+  onTextReport,
   onStop,
   onStart,
 }: {
@@ -37,6 +47,8 @@ export default function DiscoveryControls({
   onDevicesCsv(): void;
   onBaseline(): void;
   onFinish(): void;
+  onPcap(): void;
+  onTextReport(): void;
   onStop(): void;
   onStart(): void;
 }) {
@@ -180,6 +192,22 @@ export default function DiscoveryControls({
           onClick={onDevicesCsv}
         >
           <FileSpreadsheet size={14} /> Devices CSV
+        </button>
+        <button
+          className="button"
+          disabled={!state?.captured?.kept}
+          title={`Every valid frame the decoders heard in this scan, as one PCAPNG for Wireshark${state?.captured?.dropped ? ` (${state.captured.dropped.toLocaleString()} later frames were past the ${state.captured.kept.toLocaleString()}-frame limit)` : ''}`}
+          onClick={onPcap}
+        >
+          <Download size={14} /> Frames PCAP
+        </button>
+        <button
+          className="button"
+          disabled={!state}
+          title="A plain-text report in the manner of nmap: how the scan ran, what it did not cover, then each device"
+          onClick={onTextReport}
+        >
+          <FileText size={14} /> Text report
         </button>
         <button
           className="button"

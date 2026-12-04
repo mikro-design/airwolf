@@ -3,7 +3,9 @@
 // copy of the report. Stops when the view is hidden or unmounted.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Region } from '../lib/bandplan';
-import { loadBaseline } from '../lib/baseline';
+import { compare, loadBaseline } from '../lib/baseline';
+import { scanReportText } from '../lib/scan-report';
+import type { NativePacket } from '../lib/types';
 import { activityReport } from '../lib/activity-report';
 import {
   Discovery as Runner,
@@ -80,6 +82,8 @@ export function useDiscovery({
   const [state, setState] = useState<DiscoveryState | null>(null);
   const [error, setError] = useState('');
   const runner = useRef<Runner | null>(null);
+  // The last run's valid frames, for its PCAP (kept after the run ends).
+  const packets = useRef<readonly NativePacket[]>([]);
   const completion = useRef<Promise<unknown> | null>(null);
   const callbacks = useRef({ onBegin, onEnd, onOpen });
   callbacks.current = { onBegin, onEnd, onOpen };
@@ -97,7 +101,16 @@ export function useDiscovery({
     const last = teeSent.current;
     if (state.phase === last.phase && now - last.at < 2000) return;
     teeSent.current = { at: now, phase: state.phase };
-    window.tee.finding(activityReport(state, region, loadBaseline())).catch(() => {});
+    const baseline = loadBaseline();
+    window.tee
+      .finding({
+        ...activityReport(state, region, baseline),
+        textReport: scanReportText(state, {
+          changes: baseline ? compare(baseline, state) : null,
+          baselineAt: baseline?.recordedAt,
+        }),
+      })
+      .catch(() => {});
   }, [state, region]);
   const finish = useCallback(() => runner.current?.finish(), []);
   const stop = useCallback(async () => {
@@ -114,6 +127,7 @@ export function useDiscovery({
       const vendors = window.dissector?.vendors?.bind(window.dissector);
       const discovery = new Runner(window.radio, setState, vendors);
       runner.current = discovery;
+      packets.current = discovery.packets;
       setActive(true);
       setError('');
       setState(null);
@@ -161,5 +175,6 @@ export function useDiscovery({
       await stop();
       await callbacks.current.onOpen(target);
     })().catch((e) => setError(e.message));
-  return { state, running, error, setError, start, stop, finish, open };
+  const scanPackets = useCallback(() => packets.current, []);
+  return { state, running, error, setError, start, stop, finish, open, scanPackets };
 }

@@ -23,7 +23,7 @@ import {
 } from './sweep';
 import type { Region } from './bandplan';
 import { nrSearchSpanMHz } from './nr';
-import type { RadioBridge, RadioConfig, RadioStatus } from './types';
+import type { NativePacket, RadioBridge, RadioConfig, RadioStatus } from './types';
 
 // The FSW's continuous capture lengths (electron/fsw.cjs).
 const fswCaptureMs = [20, 50, 200, 1000];
@@ -50,6 +50,10 @@ export interface DiscoveryState {
   profile?: ScanProfile;
   /** Watch: the decoder pass now running, from 1. */
   pass?: number;
+  /** The optional channel searches this run made. */
+  searches?: { wifi5: boolean; nr: boolean };
+  /** Valid frames kept for the scan's PCAP, and those past the cap. */
+  captured?: { kept: number; dropped: number };
   error?: string;
 }
 
@@ -81,6 +85,11 @@ export const scanProfiles: { value: ScanProfile; label: string; title: string }[
 const scalable = new Set(['wifi', 'ble', 'zigbee', '15p4', 'lora', 'esb']);
 export const quickWifiChannels = [2412, 2437, 2462];
 export const quickMaxTargets = 12;
+/** At most this many valid frames, and this many frame bytes in all, are
+ * kept for a scan's PCAP (a long Watch would otherwise grow without bound;
+ * frame bytes are held as numbers, 8 bytes each); later ones are counted. */
+export const capturedFrameCap = 50_000;
+export const capturedByteCap = 4_000_000;
 const scaled = (t: DiscoveryTarget, factor: number, min = 1): DiscoveryTarget =>
   scalable.has(t.candidate.protocol) ? { ...t, dwell: Math.max(min, t.dwell * factor) } : t;
 /** A tuning's result over several Watch passes: what this pass heard added
@@ -207,6 +216,9 @@ export class Discovery {
     if (this.watching) void this.survey?.stop();
   }
   private watching = false;
+  /** The valid frames this run heard, in arrival order (up to the cap). */
+  readonly packets: NativePacket[] = [];
+  private capturedBytes = 0;
 
   stop() {
     this.cancelled = true;
@@ -257,6 +269,8 @@ export class Discovery {
       seconds,
       devices: [],
       profile,
+      searches: { wifi5: wifi5Search, nr: nrSearch },
+      captured: { kept: 0, dropped: 0 },
     };
     const inventory = new Inventory();
     const publish = () => {
@@ -609,7 +623,17 @@ export class Discovery {
           publish();
           void lookUpVendors();
         },
-        (packet, level) => inventory.add(packet, level),
+        (packet, level) => {
+          inventory.add(packet, level);
+          if (
+            this.packets.length < capturedFrameCap &&
+            this.capturedBytes + packet.bytes.length <= capturedByteCap
+          ) {
+            this.packets.push(packet);
+            this.capturedBytes += packet.bytes.length;
+          } else state.captured!.dropped++;
+          state.captured!.kept = this.packets.length;
+        },
       );
       this.survey = survey;
       try {
