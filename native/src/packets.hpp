@@ -69,6 +69,8 @@ struct Packet {
   double gps_cn0=0,gps_doppler=0;
   std::uint64_t gps_nav_first_sample=0,gps_nav_end_sample=0;
   uwb::Frame uwb{};  // protocol "uwb": PHY details (psdu is moved to bytes)
+  // Mean received power over the frame's own samples, whole sampled band (dBFS); NaN: unmeasured.
+  float level_db=NAN;
 };
 inline std::uint16_t wpan_crc(const std::uint8_t* bytes,std::size_t size) {
   std::uint16_t crc=0;

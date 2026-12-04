@@ -36,7 +36,9 @@ function levelText(d: Device) {
     ? `RSRP ${v} dBFS`
     : d.level.kind === 'C/N0 dB-Hz'
       ? `C/N0 ${v}`
-      : `${v} dBFS ch.`;
+      : d.level.kind === 'frame dBFS'
+        ? `${v} dBFS`
+        : `${v} dBFS ch.`;
 }
 
 /** The decoder tuning that heard a device, for opening it in Live analysis. */
@@ -238,6 +240,13 @@ export default function DeviceInventory({
                                 <dd>
                                   best {d.level.best.toFixed(1)}, last {d.level.last.toFixed(1)}{' '}
                                   {d.level.kind}
+                                  {d.level.kind === 'frame dBFS' && (
+                                    <span className="muted">
+                                      {' '}
+                                      (mean power over its own frames, across the whole sampled
+                                      band)
+                                    </span>
+                                  )}
                                   {d.level.kind === 'channel dBFS' && (
                                     <span className="muted">
                                       {' '}

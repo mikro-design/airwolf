@@ -13,6 +13,12 @@ const { validateLteContext } = require('./radio-config.cjs');
 function validatePacket(event) {
   if (event?.iqToken !== undefined && (!Number.isSafeInteger(event.iqToken) || event.iqToken < 1))
     throw new Error('Invalid native IQ token');
+  // A frame's own mean power over its samples, dBFS (see native power_track.hpp).
+  if (
+    event?.levelDb !== undefined &&
+    (!Number.isFinite(event.levelDb) || event.levelDb < -140 || event.levelDb > 20)
+  )
+    throw new Error('Invalid native frame level');
   if (
     !event ||
     event.version !== 1 ||

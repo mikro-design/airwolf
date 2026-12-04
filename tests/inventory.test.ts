@@ -397,6 +397,13 @@ describe('Inventory', () => {
     expect(other.pendingVendorKeys()).toEqual([]);
     expect(other.list()[0].vendor).toBeUndefined();
   });
+  test('a frame level measured by the receiver is the device level, kept over the channel peak', () => {
+    const inventory = new Inventory();
+    inventory.add(packet('wifi', ap, { levelDb: -52.5 }), -30);
+    inventory.add(packet('wifi', ap, { levelDb: -48 }), -20);
+    inventory.add(packet('wifi', ap), -10);
+    expect(inventory.list()[0].level).toEqual({ best: -48, last: -48, kind: 'frame dBFS' });
+  });
   test('a device measurement is kept over the channel peak', () => {
     const inventory = new Inventory();
     const lte = packet('lte', [], { frequencyHz: 806_000_000, ltePci: 302, lteRsrpDb: -80 });

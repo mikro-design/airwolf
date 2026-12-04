@@ -11,7 +11,7 @@ export interface DeviceDetail {
   value: string;
   source: DetailSource;
 }
-export type LevelKind = 'channel dBFS' | 'RSRP dBFS' | 'C/N0 dB-Hz';
+export type LevelKind = 'frame dBFS' | 'channel dBFS' | 'RSRP dBFS' | 'C/N0 dB-Hz';
 export interface Device {
   /** Stable identity, e.g. "wifi-ap:aa:bb:cc:dd:ee:ff", "ble:…", "15p4:1a62/0000". */
   key: string;
@@ -24,8 +24,9 @@ export interface Device {
   details: Record<string, DeviceDetail>;
   channels: number[];
   frequenciesMHz: number[];
-  /** Best and latest level. "channel dBFS" is the tuned channel's peak while
-   * the frame was heard, not a measurement of this device alone. */
+  /** Best and latest level. "frame dBFS" is the mean power over the device's
+   * own frames (the whole sampled band during them); "channel dBFS" the tuned
+   * channel's peak while the frame was heard, not this device alone. */
   level?: { best: number; last: number; kind: LevelKind };
   firstSeen: number;
   lastSeen: number;
@@ -646,8 +647,13 @@ export class Inventory {
   add(packet: NativePacket, channelLevel?: number | null) {
     const seen = observations(packet);
     for (const o of seen) {
+      // The transmitter's own frame level where the receiver measured it,
+      // else the tuned channel's peak.
       const level =
         o.level ??
+        (packet.levelDb !== undefined && Number.isFinite(packet.levelDb)
+          ? { value: packet.levelDb, kind: 'frame dBFS' as const }
+          : undefined) ??
         (channelLevel !== undefined && channelLevel !== null
           ? { value: channelLevel, kind: 'channel dBFS' as const }
           : undefined);
@@ -684,6 +690,8 @@ export class Inventory {
       if (level) {
         if (device.level && device.level.kind !== level.kind && level.kind === 'channel dBFS') {
           // Keep a device's own measurement over the channel peak.
+        } else if (device.level?.kind === 'frame dBFS' && level.kind !== 'frame dBFS') {
+          // Likewise a measured frame level over anything coarser.
         } else
           device.level = {
             best:

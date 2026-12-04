@@ -20,6 +20,7 @@
 #include "iq_recording.hpp"
 #include "mask_trigger.hpp"
 #include "iq_history.hpp"
+#include "power_track.hpp"
 #include "ble_follow.hpp"
 #include "sweep.hpp"
 #include <deque>
@@ -372,7 +373,13 @@ void process(Acquisition& state,Mailbox& output,const Config& config,IqRecording
 #ifdef AIRWOLF_DSP_TIMING
   DspTiming timing;
 #endif
+  // Each burst-received frame's own level, from the samples it spans. Cells
+  // and satellites carry their own measurements (RSRP, C/N0); hopping epochs
+  // count samples on another clock.
+  PowerTrack power{config.rate};
   auto deliver=[&](Packet packet){
+    if(!packet.capture_epoch&&!packet.sample_rate&&packet.protocol!="lte"&&packet.protocol!="nr"&&packet.protocol!="gps")
+      packet.level_db=static_cast<float>(power.level(packet.first_sample,packet.end_sample));
     if(history)packet.iq_token=history->retain(packet.first_sample,packet.protocol=="lora"?packet.lora_replay_end_sample:packet.end_sample,packet.protocol=="lte"?config.rate/4:packet.protocol=="nr"?config.rate/50:config.rate/10000);
     output.packet(std::move(packet));
   };
@@ -441,6 +448,7 @@ void process(Acquisition& state,Mailbox& output,const Config& config,IqRecording
 #ifdef AIRWOLF_LORA
     if(lora)lora->before_input(block->first_sample);
 #endif
+    power.append(block->iq.data(),block->size,block->first_sample);
     if(history)history->append(block->iq.data(),block->size,block->first_sample);
     if(recording&&recording->append(block->iq.data(),block->size,block->first_sample))state.stop.store(true);
 #ifdef AIRWOLF_DSP_TIMING
@@ -549,6 +557,7 @@ void publish(Acquisition& state,Mailbox& mailbox,const Config& config){
           <<",\"time\":"<<(packet.capture_epoch?packet.time_ms:state.epoch_ms.load()+1000.0*(packet.protocol=="gps"?packet.gps_nav_first_sample:packet.first_sample)/config.rate)<<",\"frequencyHz\":"<<(packet.frequency_hz?packet.frequency_hz:config.frequency)<<",\"sampleRateHz\":"<<(packet.sample_rate?packet.sample_rate:config.rate)
           <<",\"channel\":"<<packet.channel<<",\"firstSample\":"<<packet.first_sample<<",\"endSample\":"<<packet.end_sample;
       if(packet.iq_token)line<<",\"iqToken\":"<<packet.iq_token;
+      if(std::isfinite(packet.level_db))line<<",\"levelDb\":"<<std::setprecision(1)<<packet.level_db<<std::setprecision(3);
       if(!config.serial.empty())line<<",\"deviceSerial\":"<<quote(config.serial);
       if(packet.protocol=="ble")line<<",\"crcInit\":"<<(packet.capture_epoch||packet.ble_discovered?packet.crc_init:config.ble_crc_init)<<",\"phy\":"<<quote(packet.phy)<<",\"fecErrors\":"<<packet.fec_errors;
       if(packet.ble_discovered)line<<",\"bleDiscovered\":true";
