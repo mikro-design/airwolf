@@ -84,6 +84,7 @@ void packet_json(std::ostream& line,const Packet& p,const LiveOptions& o,double 
     <<",\"frequencyHz\":"<<(p.frequency_hz?p.frequency_hz:o.radio.frequency)<<",\"sampleRateHz\":"<<o.radio.sample_rate<<",\"channel\":"<<p.channel
     <<",\"firstSample\":"<<p.first_sample<<",\"endSample\":"<<p.end_sample;
   if(p.iq_token)line<<",\"iqToken\":"<<p.iq_token;
+  if(std::isfinite(p.level_db))line<<",\"levelDb\":"<<std::setprecision(1)<<p.level_db<<std::setprecision(3);
   if(p.protocol=="ble")line<<",\"crcInit\":"<<o.decode.crc<<",\"phy\":"<<quote(p.phy)<<",\"fecErrors\":"<<p.fec_errors;
   if(p.ble_cte_us)line<<",\"bleCteUs\":"<<p.ble_cte_us<<",\"bleCteComplete\":"<<(p.ble_cte_complete?"true":"false");
   if(p.protocol=="wifi")write_wifi_metadata(line,p);

@@ -573,6 +573,9 @@ export interface NativePacket extends GpsMetadata {
   lteSnrDb?: number;
   lteRsrpDb?: number;
   lteRsrqDb?: number;
+  /** Burst-received frames: mean power over the frame's own samples, whole
+   * sampled band (dBFS, uncalibrated, gain dependent). */
+  levelDb?: number;
   lteContext?: LteReceiveContext;
   lteTransportFirstSample?: number;
   lteTransportEndSample?: number;

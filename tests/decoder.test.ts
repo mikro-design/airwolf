@@ -418,8 +418,13 @@ describe('native packet delivery', () => {
       { endSample: 0 },
       { sampleRateHz: 2000000 },
       { synthetic: true },
+      { levelDb: Number.NaN },
+      { levelDb: 30 },
+      { levelDb: '-40' },
     ])
       expect(() => validatePacket({ ...packet, ...bad })).toThrow();
+    // A frame's own level, as the native receiver measured it.
+    expect(validatePacket({ ...packet, levelDb: -47.5 }).levelDb).toBe(-47.5);
   });
   test('slow renderer retains packets in order with explicit overflow accounting', () => {
     const { packetRelay } = require('../electron/packet-relay.cjs');

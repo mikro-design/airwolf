@@ -41,7 +41,9 @@ function level(d: Device) {
     ? `RSRP ${v}`
     : d.level.kind === 'C/N0 dB-Hz'
       ? `C/N0 ${v}`
-      : `${v} ch`;
+      : d.level.kind === 'frame dBFS'
+        ? `${v}`
+        : `${v} ch`;
 }
 function ago(ms: number, latest: number) {
   const s = Math.max(0, Math.round((latest - ms) / 1000));
@@ -190,7 +192,7 @@ export function scanReportText(
   }
   lines.push('');
   lines.push(
-    `${devices.length} ${devices.length === 1 ? 'device' : 'devices'} heard in valid frames. Levels marked "ch" are the tuned channel's peak while the device was heard, not the device alone. A device missing here was not heard on these tunings; that does not show it is absent.`,
+    `${devices.length} ${devices.length === 1 ? 'device' : 'devices'} heard in valid frames. Levels are dBFS, uncalibrated: plain numbers are the mean power over the device's own frames (whole sampled band), "ch" the tuned channel's peak while it was heard, not the device alone. A device missing here was not heard on these tunings; that does not show it is absent.`,
   );
   return lines.join('\n') + '\n';
 }

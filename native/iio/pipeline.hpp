@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include "../src/power_track.hpp"
 #include "../src/channel_receiver.hpp"
 #include "../src/wifi_packet.hpp"
 #include "../src/esb_packet.hpp"
@@ -46,7 +47,15 @@ class Pipeline {
   std::vector<float> normalized_;
 public:
   int channel=0;
-  Pipeline(const DecodeConfig& config,std::uint32_t rate,std::uint64_t frequency,std::function<void(Packet)> emit):config_(config){
+  // Each burst-received frame's own level, from the samples it spans (see
+  // power_track.hpp); cells and satellites carry their own measurements.
+  PowerTrack power_;
+  Pipeline(const DecodeConfig& config,std::uint32_t rate,std::uint64_t frequency,std::function<void(Packet)> deliver):config_(config),power_(rate,128.0){
+    auto emit=[this,deliver=std::move(deliver)](Packet packet){
+      if(!packet.capture_epoch&&!packet.sample_rate&&packet.protocol!="lte"&&packet.protocol!="nr"&&packet.protocol!="gps")
+        packet.level_db=static_cast<float>(power_.level(packet.first_sample,packet.end_sample));
+      deliver(std::move(packet));
+    };
     const auto& protocol=config.protocol;
     if(protocol=="none")return;
     if(protocol=="uwb"){
@@ -118,6 +127,7 @@ public:
     if(config_.protocol=="none")return;
     normalized_.resize(count);const float scale=128.f/float(1U<<(bits-1));
     for(std::size_t n=0;n<count;++n)normalized_[n]=float(iq[n])*scale;
+    power_.append(normalized_.data(),count,first);
     if(narrow_)narrow_->consume(normalized_.data(),count,first);if(dsrc_bank_)dsrc_bank_->consume(normalized_.data(),count,first);if(wifi_)wifi_->consume(normalized_.data(),count,first);
     if(uwb_)uwb_->consume(normalized_.data(),count,first);
 #ifdef AIRWOLF_GPS
