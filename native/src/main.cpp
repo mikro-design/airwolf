@@ -323,7 +323,7 @@ int receive_callback(hackrf_transfer* transfer) noexcept {
 struct Snapshot {
   Bins bins{},mean_bins{};
   std::uint64_t windows=0,first=0,end=0,delivered=0,dropped=0,decoded=0,candidates=0,crc_failures=0;
-  std::uint64_t frequency=0,device_shortfalls=0;
+  std::uint64_t frequency=0,device_shortfalls=0,clipped=0;
   std::uint64_t wifi_unsupported=0,wifi_undecoded=0;
   std::uint64_t lte_mib_candidates=0,lte_si_frames=0,lte_paging_frames=0,lte_si_attempts=0,lte_si_crc_failures=0,lte_si_invalid_blocks=0,lte_si_queue_drops=0;
   std::uint32_t lte_required_sample_rate=0;
@@ -484,7 +484,7 @@ void process(Acquisition& state,Mailbox& output,const Config& config,IqRecording
       Snapshot snap;
       snap.first=spectrum.first();snap.end=spectrum.end();snap.windows=spectrum.windows();
       snap.bins=spectrum.take(&snap.mean_bins);
-      snap.delivered=state.delivered.load();snap.dropped=state.dropped.load();snap.device_shortfalls=state.device_shortfalls.load();
+      snap.delivered=state.delivered.load();snap.dropped=state.dropped.load();snap.device_shortfalls=state.device_shortfalls.load();snap.clipped=power.clipped();
       if(decoder){snap.decoded=decoder->decoder().frames;snap.candidates=decoder->decoder().candidates;snap.crc_failures=decoder->decoder().crc_failures;}
       if(dsrc_bank){snap.decoded=dsrc_bank->frames();snap.candidates=dsrc_bank->candidates();snap.crc_failures=dsrc_bank->crc_failures();}
       if(wifi){snap.decoded=wifi->frames;snap.candidates=wifi->candidates;snap.crc_failures=wifi->crc_failures;snap.wifi_unsupported=wifi->unsupported;snap.wifi_undecoded=wifi->undecoded;}
@@ -589,7 +589,7 @@ void publish(Acquisition& state,Mailbox& mailbox,const Config& config){
       const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
       line<<std::setprecision(2)<<"{\"version\":1,\"type\":\"spectrum\",\"synthetic\":"<<(config.simulate?"true":"false")<<",\"time\":"<<ms
           <<",\"frequencyHz\":"<<(snap.frequency?snap.frequency:config.frequency)<<",\"centerFrequencyHz\":"<<receiver_center(snap.frequency?snap.frequency:config.frequency,config.rate,offset_tuned(config))<<",\"sampleRateHz\":"<<config.rate<<",\"deviceSerial\":"<<quote(config.serial)<<",\"samples\":"<<snap.delivered<<",\"firstSample\":"<<snap.first<<",\"endSample\":"<<snap.end<<",\"spectrumWindows\":"<<snap.windows<<",\"spectrumHopSamples\":"<<fft_hop
-          <<",\"queueDroppedSamples\":"<<snap.dropped<<",\"deviceShortfalls\":"<<snap.device_shortfalls<<",\"displaySkipped\":"<<skipped<<",\"packetQueueDrops\":"<<packet_drops
+          <<",\"queueDroppedSamples\":"<<snap.dropped<<",\"deviceShortfalls\":"<<snap.device_shortfalls<<",\"clippedSamples\":"<<snap.clipped<<",\"displaySkipped\":"<<skipped<<",\"packetQueueDrops\":"<<packet_drops
           <<",\"decoder\":"<<quote(config.decoder)<<",\"decodedFrames\":"<<snap.decoded<<",\"syncCandidates\":"<<snap.candidates<<",\"crcFailures\":"<<snap.crc_failures;
       if(config.decoder=="lte")line<<",\"lteMibCandidates\":"<<snap.lte_mib_candidates<<",\"lteSiFrames\":"<<snap.lte_si_frames<<",\"ltePagingFrames\":"<<snap.lte_paging_frames<<",\"lteSiAttempts\":"<<snap.lte_si_attempts
         <<",\"lteSiCrcFailures\":"<<snap.lte_si_crc_failures<<",\"lteSiInvalidBlocks\":"<<snap.lte_si_invalid_blocks<<",\"lteSiQueueDrops\":"<<snap.lte_si_queue_drops

@@ -659,3 +659,48 @@ test('Watch keeps listening on the same tunings, pass after pass, until finished
   await expect(progress).toContainText('Complete', { timeout: 10000 });
   await expect(page.getByRole('button', { name: 'Find signals', exact: true })).toBeVisible();
 });
+
+test('the slow AGC listens again one step lower where the receiver overloaded', async ({
+  page,
+}) => {
+  const starts = () => page.evaluate(() => (window as any).surveyTest.starts.length);
+  const progress = page.locator('.forensics-progress');
+  await page.getByRole('button', { name: 'Discovery', exact: true }).click();
+  await page.getByLabel('Discovery bands').selectOption('ism24');
+  await page.getByLabel('Sweep time').selectOption('5');
+  await page.getByLabel('Scan profile').selectOption('quick');
+  await page.getByRole('button', { name: 'Find signals', exact: true }).click();
+  await expect.poll(starts).toBe(1);
+  await page.evaluate(() => (window as any).surveyTest.sweep([]));
+  // Channel 37 clips (1 in 100 samples at the rails) on its first listen.
+  let answered = 1,
+    clipped = false;
+  while (!/Complete/.test((await progress.textContent()) ?? '')) {
+    if ((await starts()) > answered) {
+      answered = await starts();
+      clipped = await page.evaluate((done) => {
+        const p = (window as any).surveyTest,
+          c = p.starts.at(-1);
+        const clip = !done && c.decoder === 'ble' && c.frequency === 2402;
+        p.emit(2, undefined, clip ? { clippedSamples: c.sampleRate * 1e6 * 2 * 0.01 } : {});
+        return done || clip;
+      }, clipped);
+    }
+    await page.waitForTimeout(50);
+  }
+  const ble37 = await page.evaluate(() =>
+    (window as any).surveyTest.starts.filter(
+      (c: any) => c.decoder === 'ble' && c.frequency === 2402,
+    ),
+  );
+  // Sensitive gain first, then the RF amp off; the next listen did not clip.
+  expect(ble37.map((c: any) => [c.lna, c.vga, c.amp])).toEqual([
+    [40, 24, true],
+    [40, 24, false],
+  ]);
+  expect(
+    (await page.evaluate(() => (window as any).surveyTest.starts)).filter(
+      (c: any) => c.decoder === 'ble' && c.frequency !== 2402,
+    ),
+  ).toHaveLength(2);
+});

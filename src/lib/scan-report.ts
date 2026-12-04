@@ -2,6 +2,7 @@
 // PCAPNG, and a plain-text report in the manner of nmap's output: when and
 // how it ran, what was and was not listened to, then each device.
 import { gainLabel, type Changes } from './baseline';
+import { frontOf, gainText } from './agc';
 import { pcapUnsupported, writePcapng } from './capture';
 import type { DiscoveryState } from './discovery';
 import type { Device } from './inventory';
@@ -138,6 +139,13 @@ export function scanReportText(
       byDecoder.size ? ` (${[...byDecoder].map(([name, n]) => `${name} ${n}`).join(', ')})` : ''
     } · ${state.emissions.filter((e) => !e.spur).length} emissions in the sweep`,
   );
+  const lowered = tuned.filter((r) => r.gainSteps);
+  if (lowered.length)
+    lines.push(
+      `Gain lowered after overload on ${lowered.length} ${lowered.length === 1 ? 'tuning' : 'tunings'}: ${lowered
+        .map((r) => `${r.label} (${gainText(frontOf(r.config))})`)
+        .join('; ')}`,
+    );
   lines.push(`Not covered: ${coverageGaps(state).join('; ')}.`);
   const devices = state.devices;
   const latest = devices.reduce((m, d) => Math.max(m, d.lastSeen), 0);

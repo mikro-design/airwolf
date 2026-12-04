@@ -432,6 +432,8 @@ export interface SpectrumData {
   queueDroppedSamples: number;
   /** HackRF M0 overruns: samples lost on the device, count and position unknown. */
   deviceShortfalls?: number;
+  /** HackRF: samples so far with I or Q at the 8-bit rails (the gain is too high). */
+  clippedSamples?: number;
   /** Samples on the timeline never received: the FSW's time between captures, a Pluto's overflows (estimated). */
   sourceGapSamples?: number;
   displaySkipped: number;
