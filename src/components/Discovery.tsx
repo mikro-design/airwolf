@@ -1,6 +1,6 @@
 // Find signals: scan controls, progress, what the decoders confirmed, changes
 // since the baseline and all detected energy. useDiscovery runs the scan.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   activityCsv,
   activityReport,
@@ -10,7 +10,7 @@ import {
 } from '../lib/activity-report';
 import type { Region } from '../lib/bandplan';
 import { compare, loadBaseline, saveBaseline, snapshot, type Baseline } from '../lib/baseline';
-import type { DiscoveryState } from '../lib/discovery';
+import type { DiscoveryState, ScanProfile } from '../lib/discovery';
 import type { SurveyTarget } from '../lib/forensics';
 import type { Emission } from '../lib/sweep';
 import type { RadioConfig } from '../lib/types';
@@ -28,7 +28,7 @@ interface Props {
   onBegin(): Promise<void>;
   onEnd(): void;
   onOpen(target: SurveyTarget): Promise<void>;
-  onControls(controls: { start(): void; stop(): Promise<void> }): void;
+  onControls(controls: { start(profile?: ScanProfile): void; stop(): Promise<void> }): void;
 }
 
 export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onControls }: Props) {
@@ -39,14 +39,26 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
   const [activeOnly, setActiveOnly] = useState(false);
   const [showEnergy, setShowEnergy] = useState(false);
   const [baseline, setBaseline] = useState<Baseline | null>(loadBaseline);
-  const { region } = choices;
+  const { region, setProfile } = choices;
+  // An agent's start may name a profile: the controls show the one running.
+  const registerControls = useCallback(
+    (controls: { start(profile?: ScanProfile): void; stop(): Promise<void> }) =>
+      onControls({
+        start: (profile) => {
+          if (profile) setProfile(profile);
+          controls.start(profile);
+        },
+        stop: controls.stop,
+      }),
+    [onControls, setProfile],
+  );
   const { state, running, error, setError, start, stop, finish, open } = useDiscovery({
     visible,
     options: { ...choices, base: config },
     onBegin,
     onEnd,
     onOpen,
-    onControls,
+    onControls: registerControls,
   });
 
   if (!visible) return null;
@@ -92,7 +104,7 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
         onBaseline={() => state && keep(snapshot(state))}
         onFinish={finish}
         onStop={() => void stop()}
-        onStart={start}
+        onStart={() => start()}
       />
       <DiscoveryProgress
         state={state}

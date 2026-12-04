@@ -46,7 +46,104 @@ export interface DiscoveryState {
   amp?: boolean;
   /** Every transmitter heard in a valid frame, merged across tunings. */
   devices: Device[];
+  /** The scan profile it runs with (absent: normal). */
+  profile?: ScanProfile;
+  /** Watch: the decoder pass now running, from 1. */
+  pass?: number;
   error?: string;
+}
+
+/** How hard a scan listens, like nmap's timing templates. */
+export type ScanProfile = 'quick' | 'normal' | 'thorough' | 'watch';
+export const scanProfiles: { value: ScanProfile; label: string; title: string }[] = [
+  {
+    value: 'quick',
+    label: 'Quick',
+    title:
+      'Shorter decoder listens, Wi-Fi 2.4 GHz channels 1, 6 and 11 plus those with energy, at most 12 tunings besides the BLE advertising channels, no GPS. Misses more.',
+  },
+  { value: 'normal', label: 'Normal', title: 'Every tuning the sweep calls for, once.' },
+  {
+    value: 'thorough',
+    label: 'Thorough',
+    title:
+      'Twice as long on each tuning, the 5 GHz Wi-Fi and 5G band searches, then a second listen wherever devices were heard, for more clients and names. Several minutes longer.',
+  },
+  {
+    value: 'watch',
+    label: 'Watch',
+    title:
+      'After one normal scan, keeps listening on the same tunings, pass after pass, until stopped: devices update as they come and go. The sweep is not repeated.',
+  },
+];
+/** Protocols whose listen time a profile scales: the burst-heard ones. Cells
+ * need their full broadcast cycle, GPS its 30 s. */
+const scalable = new Set(['wifi', 'ble', 'zigbee', '15p4', 'lora', 'esb']);
+export const quickWifiChannels = [2412, 2437, 2462];
+export const quickMaxTargets = 12;
+const scaled = (t: DiscoveryTarget, factor: number, min = 1): DiscoveryTarget =>
+  scalable.has(t.candidate.protocol) ? { ...t, dwell: Math.max(min, t.dwell * factor) } : t;
+/** A tuning's result over several Watch passes: what this pass heard added
+ * to what earlier passes did (counts summed, cells, networks and devices
+ * united), so the findings keep everything heard while watching. */
+export function mergeRow(before: SurveyResult | undefined, now: SurveyResult): SurveyResult {
+  if (!before) return now;
+  const frames = <T extends { frames: number }>(a?: Record<string, T>, b?: Record<string, T>) => {
+    if (!a && !b) return undefined;
+    const out: Record<string, T> = { ...a };
+    for (const [k, v] of Object.entries(b ?? {}))
+      out[k] = { ...out[k], ...v, frames: (a?.[k]?.frames ?? 0) + v.frames };
+    return out;
+  };
+  return {
+    ...now,
+    samples: before.samples + now.samples,
+    peak:
+      before.peak === null
+        ? now.peak
+        : now.peak === null
+          ? before.peak
+          : Math.max(before.peak, now.peak),
+    packets: before.packets + now.packets,
+    valid: before.valid + now.valid,
+    invalid: before.invalid + now.invalid,
+    unchecked: before.unchecked + now.unchecked,
+    cells: [...new Set([...before.cells, ...now.cells])].sort((a, b) => a - b),
+    cellQuality:
+      before.cellQuality || now.cellQuality
+        ? { ...before.cellQuality, ...now.cellQuality }
+        : undefined,
+    ssbFrequencies:
+      before.ssbFrequencies || now.ssbFrequencies
+        ? { ...before.ssbFrequencies, ...now.ssbFrequencies }
+        : undefined,
+    cellNetworks:
+      before.cellNetworks || now.cellNetworks
+        ? { ...before.cellNetworks, ...now.cellNetworks }
+        : undefined,
+    networks: frames(before.networks, now.networks),
+    devices: frames(before.devices, now.devices),
+    satellites: now.satellites ?? before.satellites,
+  };
+}
+/** The decoder plan as a profile shapes it. */
+export function shapeTargets(targets: DiscoveryTarget[], profile: ScanProfile) {
+  if (profile === 'quick') {
+    const kept = targets.filter(
+      (t) =>
+        t.config.decoder !== 'gps' &&
+        !(
+          t.group.startsWith('wifi24:') &&
+          !t.emission &&
+          !quickWifiChannels.includes(t.config.frequency)
+        ),
+    );
+    const advertising = kept.filter((t) => t.group.startsWith('advertising:'));
+    const rest = kept.filter((t) => !advertising.includes(t)).slice(0, quickMaxTargets);
+    return [...advertising, ...rest].map((t) => scaled(t, 0.5));
+  }
+  if (profile === 'thorough') return targets.map((t) => scaled(t, 2));
+  return targets;
 }
 export interface DiscoveryOptions {
   preset: SweepPreset;
@@ -65,6 +162,8 @@ export interface DiscoveryOptions {
   /** Also tune every 5 GHz Wi-Fi channel, for access points too weak or too
    * quiet for the sweep. About a minute longer; off by default. */
   wifi5Search?: boolean;
+  /** Scan profile; default normal. Thorough implies both searches. */
+  profile?: ScanProfile;
 }
 
 // NR: the SS/PBCH block is 240 subcarriers, 3.6 MHz at 15 kHz.
@@ -100,11 +199,14 @@ export class Discovery {
     private vendors?: (keys: string[]) => Promise<Record<string, string>>,
   ) {}
 
-  /** End the sweep now and go on to confirmation, as if its time were up. */
+  /** End the sweep now and go on to confirmation, as if its time were up;
+   * in Watch, end the decoder passes and complete. */
   finish() {
     this.finished = true;
     this.wake?.();
+    if (this.watching) void this.survey?.stop();
   }
+  private watching = false;
 
   stop() {
     this.cancelled = true;
@@ -121,7 +223,9 @@ export class Discovery {
     region,
     nrSearch = false,
     wifi5Search = false,
+    profile = 'normal',
   }: DiscoveryOptions): Promise<DiscoveryState> {
+    if (profile === 'thorough') nrSearch = wifi5Search = true;
     const pluto = base.backend === 'pluto',
       analyzer = base.backend === 'fsw';
     if (analyzer && !base.fsw) throw new Error('Enter the FSW address first');
@@ -152,6 +256,7 @@ export class Discovery {
       swept: 0,
       seconds,
       devices: [],
+      profile,
     };
     const inventory = new Inventory();
     const publish = () => {
@@ -466,6 +571,7 @@ export class Discovery {
           config: listen(frequency, { decoder: 'nr', sampleRate: 20 }),
         });
       }
+    state.targets = shapeTargets(state.targets, profile);
     if (!verify || !state.targets.length) {
       state.phase = 'complete';
       publish();
@@ -475,21 +581,7 @@ export class Discovery {
     publish();
     const groups = new Map(state.targets.map((t) => [t.id, t.group])),
       emissionGroups = new Map(state.targets.map((t) => [t.id, t.candidate.group]));
-    const survey = new Survey(
-      this.radio,
-      (row) => {
-        state.results.set(row.id, row);
-        if (confirms(row)) {
-          state.confirmed.add(groups.get(row.id)!);
-          state.confirmed.add(emissionGroups.get(row.id)!);
-        }
-        publish();
-        void lookUpVendors();
-      },
-      (packet, level) => inventory.add(packet, level),
-    );
-    this.survey = survey;
-    const plan: SurveyTarget[] = state.targets.map((t) => ({
+    const toPlan = (t: DiscoveryTarget): SurveyTarget => ({
       id: t.id,
       label: t.candidate.label,
       protocol: t.candidate.protocol,
@@ -498,16 +590,77 @@ export class Discovery {
       bandwidth: bandwidths[t.candidate.protocol] ?? 2,
       note: t.candidate.note,
       lteBand: t.candidate.lteBand,
-    }));
+    });
+    // One pass over a plan. A group confirmed in this pass skips the rest of
+    // its tunings; state.confirmed keeps every pass's.
+    const listenTo = async (plan: SurveyTarget[], skipConfirmed: boolean, merge = false) => {
+      const confirmedNow = new Set<string>();
+      const before = merge ? new Map(state.results) : undefined;
+      const survey = new Survey(
+        this.radio,
+        (row) => {
+          state.results.set(row.id, before ? mergeRow(before.get(row.id), row) : row);
+          if (confirms(row)) {
+            const group = groups.get(row.id) ?? row.id;
+            confirmedNow.add(group);
+            state.confirmed.add(group);
+            state.confirmed.add(emissionGroups.get(row.id) ?? group);
+          }
+          publish();
+          void lookUpVendors();
+        },
+        (packet, level) => inventory.add(packet, level),
+      );
+      this.survey = survey;
+      try {
+        await survey.run(
+          plan,
+          skipConfirmed ? (target) => confirmedNow.has(groups.get(target.id)!) : undefined,
+        );
+      } finally {
+        this.survey = undefined;
+      }
+    };
+    const plan = state.targets.map(toPlan);
     try {
-      await survey.run(plan, (target) => state.confirmed.has(groups.get(target.id)!));
+      await listenTo(plan, true);
+      // Thorough: listen again, as long, wherever a burst-heard protocol was
+      // heard: more clients, scan responses and names.
+      if (profile === 'thorough' && !this.cancelled) {
+        const again = state.targets
+          .filter(
+            (t) => scalable.has(t.candidate.protocol) && (state.results.get(t.id)?.valid ?? 0) > 0,
+          )
+          .map((t) => ({
+            ...toPlan(t),
+            id: `${t.id}~again`,
+            label: `${t.candidate.label} · second listen`,
+          }));
+        for (const p of again) groups.set(p.id, `${groups.get(p.id.replace(/~again$/, ''))}~again`);
+        if (again.length) await listenTo(again, false);
+      }
+      // Watch: the same tunings again, pass after pass, until stopped or
+      // finished. Each pass listens to every tuning.
+      if (profile === 'watch') {
+        this.finished = false;
+        this.watching = true;
+        state.pass = 1;
+        while (!this.cancelled && !this.finished) {
+          state.pass++;
+          publish();
+          const began = Date.now();
+          await listenTo(plan, true, true);
+          // A pass that ends at once (nothing would tune) must not spin.
+          if (Date.now() - began < 1000) await new Promise((r) => setTimeout(r, 1000));
+        }
+      }
     } catch (error) {
       state.phase = 'error';
       state.error = (error as Error).message;
       publish();
       throw error;
     } finally {
-      this.survey = undefined;
+      this.watching = false;
     }
     // Name the last devices' vendors before the final report (bounded).
     for (let i = 0; i < 3; i++) {

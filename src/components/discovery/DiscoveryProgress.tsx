@@ -42,9 +42,11 @@ export default function DiscoveryProgress({
             ? state.seconds
               ? `Sweeping ${span.toLocaleString()} MHz · ${state.swept.toFixed(0)} of ${state.seconds} s · ${state.occupancy.passes.toLocaleString()} passes`
               : `Monitoring ${span.toLocaleString()} MHz · ${elapsedText(state.swept)} · ${state.occupancy.passes.toLocaleString()} passes · ${emissions.filter((e) => state.occupancy.time - e.lastSeen < 1000).length} active now`
-            : state.phase === 'verifying'
-              ? `Checking ${Math.min(checked + 1, state.targets.length)} of ${state.targets.length} · ${current ? `${current.label} · ${current.config.frequency.toFixed(3)} MHz` : 'starting decoder'}`
-              : `${state.phase === 'complete' ? 'Complete' : state.phase === 'stopped' ? 'Stopped' : 'Failed'} · ${emissions.length} ${emissions.length === 1 ? 'emission' : 'emissions'} · ${confirmedEmissions} confirmed`}
+            : state.phase === 'verifying' && state.pass && state.pass > 1
+              ? `Watching · pass ${state.pass} · ${state.devices.length} ${state.devices.length === 1 ? 'device' : 'devices'} · ${current ? `${current.label} · ${current.config.frequency.toFixed(3)} MHz` : 'starting decoder'}`
+              : state.phase === 'verifying'
+                ? `Checking ${Math.min(checked + 1, state.targets.length)} of ${state.targets.length} · ${current ? `${current.label} · ${current.config.frequency.toFixed(3)} MHz` : 'starting decoder'}`
+                : `${state.phase === 'complete' ? 'Complete' : state.phase === 'stopped' ? 'Stopped' : 'Failed'} · ${emissions.length} ${emissions.length === 1 ? 'emission' : 'emissions'} · ${confirmedEmissions} confirmed`}
       </span>
       {spurs > 0 && (
         <label title="Constant narrow tones at whole megahertz: the HackRF's own clock harmonics">

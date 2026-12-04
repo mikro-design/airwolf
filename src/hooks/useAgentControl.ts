@@ -10,6 +10,7 @@ import type { EsbUiSettings } from '../components/EsbSettings';
 import { profiles, type Profile } from '../lib/protocols';
 import type { Backend, SourceMode } from '../lib/receiver-config';
 import type { RadioConfig, RadioStatus, TeeControlRequest } from '../lib/types';
+import { scanProfiles, type ScanProfile } from '../lib/discovery';
 
 /** What the agent handler reads and does, taken from the latest render. */
 export interface AgentSession {
@@ -52,7 +53,7 @@ export interface AgentSession {
   stopReceiver(): Promise<void>;
   recordIq(seconds: number): Promise<void>;
   /** Show Discovery and start a scan with the settings in its view. */
-  startDiscovery(): Promise<void>;
+  startDiscovery(profile?: ScanProfile): Promise<void>;
   stopDiscovery(): Promise<void>;
 }
 
@@ -131,8 +132,13 @@ async function handleAgentRequest(
     if (s.iqBusy) throw new Error('An IQ take is recording in Airwolf; wait until it ends');
     if (s.needsDeviceSelection)
       throw new Error('No radio is selected in Airwolf; ask the person to choose one');
-    say('started a Discovery scan with the settings in the Discovery view');
-    await s.startDiscovery();
+    const profile = args.profile;
+    if (profile !== undefined && !scanProfiles.some((p) => p.value === profile))
+      throw new Error(`profile must be one of ${scanProfiles.map((p) => p.value).join(', ')}`);
+    say(
+      `started a Discovery scan${profile ? ` (${profile})` : ''} with the settings in the Discovery view`,
+    );
+    await s.startDiscovery(profile as ScanProfile | undefined);
     return {
       scanning: true,
       note: 'Live reception stopped for the scan. Read progress with findings and the device list with devices; the report is final when its phase is complete or stopped.',

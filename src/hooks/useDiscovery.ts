@@ -5,7 +5,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Region } from '../lib/bandplan';
 import { loadBaseline } from '../lib/baseline';
 import { activityReport } from '../lib/activity-report';
-import { Discovery as Runner, type DiscoveryOptions, type DiscoveryState } from '../lib/discovery';
+import {
+  Discovery as Runner,
+  type DiscoveryOptions,
+  type DiscoveryState,
+  type ScanProfile,
+} from '../lib/discovery';
 import type { SurveyTarget } from '../lib/forensics';
 import type { SweepPreset } from '../lib/sweep';
 
@@ -17,6 +22,7 @@ export function useDiscoveryOptions() {
   const [sensitive, setSensitive] = useState(true);
   const [nrSearch, setNrSearch] = useState(false);
   const [wifi5Search, setWifi5Search] = useState(false);
+  const [profile, setProfile] = useState<ScanProfile>('normal');
   const [region, setRegion] = useState<Region>(() => {
     try {
       return localStorage.getItem('airwolf.bandPlan') === 'US' ? 'US' : 'EU';
@@ -45,6 +51,8 @@ export function useDiscoveryOptions() {
     setNrSearch,
     wifi5Search,
     setWifi5Search,
+    profile,
+    setProfile,
     region,
     chooseRegion,
   };
@@ -65,9 +73,10 @@ export function useDiscovery({
   onBegin(): Promise<void>;
   onEnd(): void;
   onOpen(target: SurveyTarget): Promise<void>;
-  onControls(controls: { start(): void; stop(): Promise<void> }): void;
+  onControls(controls: { start(profile?: ScanProfile): void; stop(): Promise<void> }): void;
 }) {
-  const { preset, seconds, verify, sensitive, base, region, nrSearch, wifi5Search } = options;
+  const { preset, seconds, verify, sensitive, base, region, nrSearch, wifi5Search, profile } =
+    options;
   const [state, setState] = useState<DiscoveryState | null>(null);
   const [error, setError] = useState('');
   const runner = useRef<Runner | null>(null);
@@ -95,41 +104,45 @@ export function useDiscovery({
     await runner.current?.stop();
     await completion.current;
   }, []);
-  const start = useCallback(() => {
-    if (runner.current) return;
-    if (!window.radio) {
-      setError('Connect a HackRF, Pluto or FSW in the desktop app to find signals.');
-      return;
-    }
-    const vendors = window.dissector?.vendors?.bind(window.dissector);
-    const discovery = new Runner(window.radio, setState, vendors);
-    runner.current = discovery;
-    setActive(true);
-    setError('');
-    setState(null);
-    completion.current = (async () => {
-      try {
-        await callbacks.current.onBegin();
-        await discovery.run({
-          preset,
-          seconds,
-          verify,
-          sensitive,
-          base,
-          region,
-          nrSearch,
-          wifi5Search,
-        });
-      } catch (e) {
-        setError((e as Error).message);
-        await discovery.stop().catch(() => {});
-      } finally {
-        runner.current = null;
-        setActive(false);
-        callbacks.current.onEnd();
+  const start = useCallback(
+    (override?: ScanProfile) => {
+      if (runner.current) return;
+      if (!window.radio) {
+        setError('Connect a HackRF, Pluto or FSW in the desktop app to find signals.');
+        return;
       }
-    })();
-  }, [preset, seconds, verify, sensitive, base, region, nrSearch, wifi5Search]);
+      const vendors = window.dissector?.vendors?.bind(window.dissector);
+      const discovery = new Runner(window.radio, setState, vendors);
+      runner.current = discovery;
+      setActive(true);
+      setError('');
+      setState(null);
+      completion.current = (async () => {
+        try {
+          await callbacks.current.onBegin();
+          await discovery.run({
+            preset,
+            seconds,
+            verify,
+            sensitive,
+            base,
+            region,
+            nrSearch,
+            wifi5Search,
+            profile: override ?? profile,
+          });
+        } catch (e) {
+          setError((e as Error).message);
+          await discovery.stop().catch(() => {});
+        } finally {
+          runner.current = null;
+          setActive(false);
+          callbacks.current.onEnd();
+        }
+      })();
+    },
+    [preset, seconds, verify, sensitive, base, region, nrSearch, wifi5Search, profile],
+  );
   useEffect(() => {
     onControls({ start, stop });
   }, [onControls, start, stop]);

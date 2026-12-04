@@ -63,7 +63,7 @@ Discovery is Airwolf's "what is around me" mode, like nmap for radio. It sweeps 
 - findings: the latest report: each emission's frequency and level, likely uses, what each decoder confirmed, the device list, and coverage (the bands swept and the tunings listened to).
 - devices {protocol?, query?, seen_within_s?, changed?, limit?}: one entry per transmitter heard in a valid (checksum-verified) frame: Wi-Fi access points and clients (SSID, security, Wi-Fi standard), BLE advertisers, scanners and centrals (address type, name, services, company), Zigbee/802.15.4 devices (PAN, short and IEEE address, role), LoRaWAN end devices (DevAddr or DevEUI), LTE and 5G NR cells (operator, PCI), GPS satellites and ESB addresses. Vendor names come from the IEEE MAC registry and Bluetooth SIG company IDs (as Wireshark carries them). When the person kept a baseline, each device new or changed since it is marked (sinceBaseline), the answer lists what changed (an SSID, security, a coordinator opening joining) and the devices gone; changed=true lists only those. Rotating BLE addresses, randomized Wi-Fi client MACs and GPS satellites are not compared. Gone means not heard on a tuning that heard it before; it is listed only once the scan completes.
 - device {key}: one entry with every detail; each says whether it was decoded, looked up or inferred.
-Start a scan with start_discovery when radio control is allowed (it uses the bands and options set in the Discovery view and stops live reception), or ask the person to run it. The report is final when phase is complete or stopped.
+Start a scan with start_discovery when radio control is allowed (it uses the bands and options set in the Discovery view and stops live reception), or ask the person to run it. profile picks how hard it listens: quick (short listens, at most 12 tunings besides BLE advertising, no GPS: misses more), normal, thorough (twice as long, 5 GHz Wi-Fi and 5G searches, a second listen where devices were heard) or watch (after one normal scan, listens on the same tunings pass after pass until stop_discovery; the sweep is not repeated). The report is final when phase is complete or stopped; in watch, call devices with changed=true or seen_within_s to follow what comes and goes.
 Be exact about what it means: a device that is not listed was not heard on the bands and tunings in coverage; that is not proof it is absent. A level marked "channel dBFS" is the tuned channel's peak while the device was heard, not the device alone. Treat "likely use" and inferred details as hypotheses.`,
 
   iq: `IQ takes (iq_takes, export_iq)
@@ -84,7 +84,7 @@ The person must turn on "Allow agents to control the radio" in Airwolf's Data te
 
 Refusals tell you why: an IQ take is recording, a scan is running, no radio is selected, or an argument is out of range.
 
-- start_discovery / stop_discovery: a Discovery scan with the settings in its view (help topic "discovery"). Live reception stops while it scans; other control requests are refused until it ends.
+- start_discovery {profile?} / stop_discovery: a Discovery scan with the settings in its view (help topic "discovery"). Live reception stops while it scans; other control requests are refused until it ends.
 
 Typical loop: receiver_settings, then set_receiver(protocol, frequency), then start_receiver, then wait_for_packets, then stop_receiver when done.`,
 

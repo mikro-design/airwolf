@@ -330,7 +330,17 @@ const TOOLS = [
     name: 'start_discovery',
     description:
       'Needs radio control. Show Discovery and start a scan with the settings in its view (bands, sweep time, confirmation). Live reception stops. Follow it with findings and devices.',
-    inputSchema: { type: 'object', properties: {} },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        profile: {
+          type: 'string',
+          enum: ['quick', 'normal', 'thorough', 'watch'],
+          description:
+            'quick: short listens, fewer tunings, no GPS (misses more). normal: as the view is set. thorough: twice as long, 5 GHz Wi-Fi and 5G searches, then a second listen where devices were heard (minutes longer). watch: after one normal scan, keeps listening on the same tunings until stop_discovery. Default: the profile chosen in the view.',
+        },
+      },
+    },
   },
   {
     name: 'stop_discovery',

@@ -40,6 +40,7 @@ import {
   type SourceMode,
 } from './lib/receiver-config';
 import type { Frame } from './lib/types';
+import type { ScanProfile } from './lib/discovery';
 
 // Desktop starts idle with no fabricated traffic. Browser previews have no USB bridge.
 const initialMode: SourceMode = window.radio ? 'live' : 'demo';
@@ -50,17 +51,21 @@ export default function App() {
   const [iqFocus, setIqFocus] = useState<{ id: string; packet: number } | null>(null);
   const [iqRetrieving, setIqRetrieving] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>('live');
-  const surveyControls = useRef({ start: () => {}, stop: async () => {} });
+  const surveyControls = useRef<{ start(profile?: ScanProfile): void; stop(): Promise<void> }>({
+    start: () => {},
+    stop: async () => {},
+  });
   const registerSurveyControls = useCallback((controls: typeof surveyControls.current) => {
     surveyControls.current = controls;
   }, []);
   // An agent's start_discovery: show Discovery, then start once it is the
   // visible view (it stops any scan while hidden).
-  const agentScan = useRef(false);
+  const agentScan = useRef<{ profile?: ScanProfile } | null>(null);
   useEffect(() => {
     if (agentScan.current && workspace === 'forensics') {
-      agentScan.current = false;
-      surveyControls.current.start();
+      const { profile } = agentScan.current;
+      agentScan.current = null;
+      surveyControls.current.start(profile);
     }
   }, [workspace]);
   async function chooseWorkspace(next: Workspace) {
@@ -437,10 +442,10 @@ export default function App() {
     maskTakes: iqState.maskTakes ?? 0,
     config: iqConfig,
     say: setNotice,
-    startDiscovery: async () => {
-      if (workspace === 'forensics') surveyControls.current.start();
+    startDiscovery: async (profile?: ScanProfile) => {
+      if (workspace === 'forensics') surveyControls.current.start(profile);
       else {
-        agentScan.current = true;
+        agentScan.current = { profile };
         setWorkspace('forensics');
       }
     },
