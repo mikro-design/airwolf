@@ -9,6 +9,7 @@ import {
   type ReportSort,
 } from '../lib/activity-report';
 import type { Region } from '../lib/bandplan';
+import { scanPcap, scanReportText } from '../lib/scan-report';
 import { compare, loadBaseline, saveBaseline, snapshot, type Baseline } from '../lib/baseline';
 import type { DiscoveryState, ScanProfile } from '../lib/discovery';
 import type { SurveyTarget } from '../lib/forensics';
@@ -52,7 +53,7 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
       }),
     [onControls, setProfile],
   );
-  const { state, running, error, setError, start, stop, finish, open } = useDiscovery({
+  const { state, running, error, setError, start, stop, finish, open, scanPackets } = useDiscovery({
     visible,
     options: { ...choices, base: config },
     onBegin,
@@ -99,6 +100,32 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
           download(
             new Blob([devicesCsv(state.devices)], { type: 'text/csv' }),
             `airwolf-devices-${Date.now()}.csv`,
+          )
+        }
+        onPcap={() => {
+          const pcap = scanPcap(scanPackets());
+          if (!pcap.bytes) {
+            setError('No frame of this scan has a PCAP link type (GPS, DSRC and ESB have none).');
+            return;
+          }
+          download(
+            new Blob([pcap.bytes], { type: 'application/x-pcapng' }),
+            `airwolf-scan-${Date.now()}.pcapng`,
+          );
+        }}
+        onTextReport={() =>
+          state &&
+          download(
+            new Blob(
+              [
+                scanReportText(state, {
+                  changes,
+                  baselineAt: baseline ? new Date(baseline.recordedAt).toLocaleString() : undefined,
+                }),
+              ],
+              { type: 'text/plain' },
+            ),
+            `airwolf-scan-${Date.now()}.txt`,
           )
         }
         onBaseline={() => state && keep(snapshot(state))}

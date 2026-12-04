@@ -294,6 +294,7 @@ test('MCP: tools read packets, spectrum, sweeps and findings from the tee', asyn
     'spectrum_peaks',
     'findings',
     'devices',
+    'scan_report',
     'device',
     'iq_takes',
     'export_iq',
@@ -467,6 +468,7 @@ test('MCP: devices and device read the Discovery inventory, with filters', async
   const one = (await tool('device', { key: 'wifi-ap:24:a4:3c:01:02:03' })).structuredContent;
   expect(one.details.Security).toEqual({ value: 'WPA3-Personal', source: 'decoded' });
   expect((await tool('device', { key: 'ble:none' })).isError).toBe(true);
+  expect((await tool('scan_report')).isError).toBe(true);
   expect((await tool('devices', { changed: true })).structuredContent).toMatchObject({
     matching: 0,
     note: expect.stringMatching(/still running|No baseline/),
@@ -498,6 +500,18 @@ test('MCP: devices and device read the Discovery inventory, with filters', async
   expect(changed.baseline.gone).toEqual([
     { key: 'ble:c4:12:34:56:78:9a', label: 'BLE advertiser “Tag”' },
   ]);
+  tee.publish('finding', {
+    phase: 'complete',
+    recordedAt,
+    devices: [],
+    textReport: 'Airwolf Discovery report\n',
+  });
+  await until(async () => !(await tool('scan_report')).isError);
+  expect((await tool('scan_report')).structuredContent).toEqual({
+    phase: 'complete',
+    recordedAt,
+    text: 'Airwolf Discovery report\n',
+  });
   expect(changed.baseline.changed[0].changes[0]).toEqual({
     trait: 'Security',
     was: 'WPA2-Personal',

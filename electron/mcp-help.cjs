@@ -58,9 +58,10 @@ Patterns:
 - source="sweep": the latest frame of an Explore/Discovery wideband sweep. It gives peak-hold dB, comparable within one sweep only.
 A peak is energy, not an identification. Map frequencies to likely users, for example 2402/2426/2480 MHz for BLE advertising, 2405 + 5·(k−11) MHz for 802.15.4 channel k, and 2412 + 5·(n−1) MHz for Wi-Fi channel n. Then ask the person to tune there with the matching protocol to confirm by decoding.`,
 
-  discovery: `Discovery (findings, devices)
+  discovery: `Discovery (findings, devices, scan_report)
 Discovery is Airwolf's "what is around me" mode, like nmap for radio. It sweeps wide, finds emissions, then tunes the matching decoders.
 - findings: the latest report: each emission's frequency and level, likely uses, what each decoder confirmed, the device list, and coverage (the bands swept and the tunings listened to).
+- scan_report: the scan as nmap-style text (how it ran, what it did not cover, each device, changes since the baseline). Show it to the person as is.
 - devices {protocol?, query?, seen_within_s?, changed?, limit?}: one entry per transmitter heard in a valid (checksum-verified) frame: Wi-Fi access points and clients (SSID, security, Wi-Fi standard), BLE advertisers, scanners and centrals (address type, name, services, company), Zigbee/802.15.4 devices (PAN, short and IEEE address, role), LoRaWAN end devices (DevAddr or DevEUI), LTE and 5G NR cells (operator, PCI), GPS satellites and ESB addresses. Vendor names come from the IEEE MAC registry and Bluetooth SIG company IDs (as Wireshark carries them). When the person kept a baseline, each device new or changed since it is marked (sinceBaseline), the answer lists what changed (an SSID, security, a coordinator opening joining) and the devices gone; changed=true lists only those. Rotating BLE addresses, randomized Wi-Fi client MACs and GPS satellites are not compared. Gone means not heard on a tuning that heard it before; it is listed only once the scan completes.
 - device {key}: one entry with every detail; each says whether it was decoded, looked up or inferred.
 Start a scan with start_discovery when radio control is allowed (it uses the bands and options set in the Discovery view and stops live reception), or ask the person to run it. profile picks how hard it listens: quick (short listens, at most 12 tunings besides BLE advertising, no GPS: misses more), normal, thorough (twice as long, 5 GHz Wi-Fi and 5G searches, a second listen where devices were heard) or watch (after one normal scan, listens on the same tunings pass after pass until stop_discovery; the sweep is not repeated). The report is final when phase is complete or stopped; in watch, call devices with changed=true or seen_within_s to follow what comes and goes.
@@ -147,7 +148,8 @@ function diagnose(state, control) {
         'No live packets yet. Use wait_for_packets to wait, or spectrum_peaks to see whether anything is on the air (see help topic "troubleshooting").',
       );
   }
-  if (state.finding) next.push('A Discovery report is available: call findings or devices.');
+  if (state.finding)
+    next.push('A Discovery report is available: call scan_report, devices or findings.');
   if (control !== undefined)
     next.push(
       control
