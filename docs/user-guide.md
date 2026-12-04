@@ -292,7 +292,7 @@ Devices are compared too, by identity: **New devices**, **Devices gone** and **C
 
 **Profile** sets how hard the decoders listen, like a network scanner's timing templates:
 
-- **Quick** listens half as long, on Wi-Fi 2.4 GHz channels 1, 6 and 11 plus those the sweep saw energy on, and on at most 12 tunings besides the BLE advertising channels. It skips GPS. It is fast and misses more.
+- **Quick** listens half as long, on Wi-Fi 2.4 GHz channels 1, 6 and 11 plus those the sweep saw energy on, and on at most 12 tunings besides the BLE advertising channels, shared across protocols so that each protocol the sweep found gets a turn. It skips BLE data channels (they name no device) and GPS. It is fast and misses more.
 - **Normal** is every tuning the sweep calls for, once.
 - **Thorough** listens twice as long on Wi-Fi, BLE, Zigbee, LoRa and ESB tunings and adds both channel searches. Wherever devices were heard it listens a second time, which finds more clients and names. It takes several minutes longer.
 - **Watch** runs one normal scan, then keeps listening on the same tunings, pass after pass, until **Finish watching** or **Stop**. Devices are added and their last-seen times updated as they come and go. The sweep is not repeated, so energy and emissions are from the first pass.

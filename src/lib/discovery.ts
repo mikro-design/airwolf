@@ -64,7 +64,7 @@ export const scanProfiles: { value: ScanProfile; label: string; title: string }[
     value: 'quick',
     label: 'Quick',
     title:
-      'Shorter decoder listens, Wi-Fi 2.4 GHz channels 1, 6 and 11 plus those with energy, at most 12 tunings besides the BLE advertising channels, no GPS. Misses more.',
+      'Shorter decoder listens, Wi-Fi 2.4 GHz channels 1, 6 and 11 plus those with energy, no BLE data channels, at most 12 tunings besides the BLE advertising channels (shared across protocols), no GPS. Misses more.',
   },
   { value: 'normal', label: 'Normal', title: 'Every tuning the sweep calls for, once.' },
   {
@@ -148,7 +148,24 @@ export function shapeTargets(targets: DiscoveryTarget[], profile: ScanProfile) {
         ),
     );
     const advertising = kept.filter((t) => t.group.startsWith('advertising:'));
-    const rest = kept.filter((t) => !advertising.includes(t)).slice(0, quickMaxTargets);
+    // BLE data channels name no device (only advertising does), and the cap
+    // is shared round-robin across protocols, each in its own order: on real
+    // air, Wi-Fi channels and BLE data candidates otherwise filled all 12 and
+    // a busy 802.15.4 channel was never tuned.
+    const queues = new Map<string, DiscoveryTarget[]>();
+    for (const t of kept) {
+      if (advertising.includes(t) || (t.config.decoder === 'ble' && !t.config.bleAdvertising))
+        continue;
+      const queue = queues.get(t.candidate.protocol) ?? [];
+      queue.push(t);
+      queues.set(t.candidate.protocol, queue);
+    }
+    const rest: DiscoveryTarget[] = [];
+    while (rest.length < quickMaxTargets && [...queues.values()].some((q) => q.length))
+      for (const queue of queues.values()) {
+        const next = queue.shift();
+        if (next && rest.length < quickMaxTargets) rest.push(next);
+      }
     return [...advertising, ...rest].map((t) => scaled(t, 0.5));
   }
   if (profile === 'thorough') return targets.map((t) => scaled(t, 2));

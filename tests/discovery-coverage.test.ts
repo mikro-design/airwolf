@@ -7,6 +7,7 @@ import {
   mergeRow,
   quickMaxTargets,
   quickWifiChannels,
+  shapeTargets,
   type ScanProfile,
 } from '../src/lib/discovery';
 import type { SurveyResult } from '../src/lib/forensics';
@@ -204,6 +205,7 @@ test('profiles shape the decoder plan: quick listens less, thorough longer and w
     wifi.every((t) => quickWifiChannels.includes(t.config.frequency) || t.emission !== ''),
   ).toBe(true);
   expect(advertising.every((t) => t.dwell === 1)).toBe(true);
+  expect(quick.some((t) => t.config.decoder === 'ble' && !t.config.bleAdvertising)).toBe(false);
   expect(wifi.every((t) => t.dwell === 1)).toBe(true);
   // Thorough: both searches and twice the listen on burst-heard protocols;
   // cells keep theirs.
@@ -256,4 +258,30 @@ test('a Watch pass adds what it heard to what earlier passes did', () => {
     networks: { a: { name: 'HomeNet', frames: 3 }, b: { name: 'Office', frames: 1 } },
   });
   expect(mergeRow(undefined, row({}))).toEqual(row({}));
+});
+
+test('Quick shares its tunings across protocols, so a busy 802.15.4 channel is not crowded out', () => {
+  const t = (protocol: string, frequency: number, extra: object = {}) =>
+    ({
+      id: `${protocol}@${frequency}`,
+      emission: 'e',
+      group: `${protocol}@${frequency}`,
+      dwell: 2,
+      candidate: { protocol, label: protocol, frequency, verifiable: true, group: '' },
+      config: { decoder: protocol, frequency, ...extra },
+    }) as never;
+  // As on real air: Wi-Fi channels and BLE data candidates first, the 802.15.4
+  // channel with the DK on it last.
+  const plan = [
+    ...Array.from({ length: 13 }, (_, k) => t('wifi', 2412 + 5 * k)),
+    ...Array.from({ length: 6 }, (_, k) => t('ble', 2404 + 2 * k)),
+    t('zigbee', 2425),
+  ];
+  const quick = shapeTargets(plan, 'quick') as any[];
+  expect(quick).toHaveLength(quickMaxTargets);
+  expect(quick.some((x) => x.config.decoder === 'zigbee')).toBe(true);
+  expect(quick.some((x) => x.config.decoder === 'ble')).toBe(false);
+  // Within a protocol, its own order is kept.
+  const wifi = quick.filter((x) => x.config.decoder === 'wifi').map((x) => x.config.frequency);
+  expect(wifi).toEqual([...wifi].sort((a, b) => a - b));
 });
