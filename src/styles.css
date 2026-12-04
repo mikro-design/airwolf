@@ -3812,6 +3812,11 @@ td.packet-number {
   gap: 4px;
   text-align: left;
 }
+.device-change {
+  color: #f3c98b;
+  font-weight: 600;
+  font-size: 11px;
+}
 .device-details td {
   background: #151d1a;
 }

@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest';
 import { compare, signals, snapshot } from '../src/lib/baseline';
 import type { DiscoveryState } from '../src/lib/discovery';
+import type { Device } from '../src/lib/inventory';
 import type { SurveyResult } from '../src/lib/forensics';
 import { classify, detect, Occupancy, type DiscoveryTarget, type Emission } from '../src/lib/sweep';
 import type { SweepFrame } from '../src/lib/types';
@@ -334,4 +335,112 @@ test('energy on the air in a minority of sweeps is neither new nor gone', () => 
   expect(compare(snapshot(bursty), quiet).goneEnergy).toEqual([]);
   const mostly = sweptRun(sweeps(20, (k) => (k % 10 < 6 ? [[1480, 1482, 20]] : [])));
   expect(compare(snapshot(quiet), mostly).newEnergy.length).toBe(1);
+});
+
+// Devices: the inventory compared by key, with traits worth reporting.
+function device(key: string, protocol: string, mhz: number, extra: Partial<Device> = {}): Device {
+  return {
+    key,
+    protocol: protocol as Device['protocol'],
+    address: key.split(':').slice(1).join(':'),
+    role: 'access point',
+    details: {},
+    channels: [],
+    frequenciesMHz: [mhz],
+    firstSeen: 0,
+    lastSeen: 0,
+    frames: 1,
+    ...extra,
+  };
+}
+const withDevices = (state: DiscoveryState, devices: Device[]) => ({ ...state, devices });
+const decoded = (value: string) => ({ value, source: 'decoded' as const });
+
+test('devices are new, gone or changed by key, against a baseline kept with them', () => {
+  const home = device('wifi-ap:24:a4:3c:01:02:03', 'wifi', 2437, {
+    name: 'HomeNet',
+    details: { Security: decoded('WPA2-Personal'), SNR: decoded('20 dB') },
+  });
+  const tag = device('ble:00:1b:dc:00:00:02', 'ble', 2402, { role: 'advertiser' });
+  const kept = snapshot(
+    withDevices(
+      run(
+        [
+          [wifi, {}],
+          [ble, {}],
+        ],
+        [],
+      ),
+      [home, tag],
+    ),
+  );
+  expect(Object.keys(kept.devices!)).toEqual([home.key, tag.key]);
+  expect(kept.devices![home.key].traits).toEqual({
+    Name: 'HomeNet',
+    Role: 'access point',
+    Security: 'WPA2-Personal',
+  });
+  // The access point now runs open, the tag is not heard where it was, and a
+  // new access point appears; SNR differs but is not a trait.
+  const rogue = device('wifi-ap:00:11:22:33:44:55', 'wifi', 2437, { name: 'HomeNet' });
+  const later = withDevices(
+    run(
+      [
+        [wifi, {}],
+        [ble, {}],
+      ],
+      [],
+    ),
+    [{ ...home, details: { Security: decoded('Open'), SNR: decoded('5 dB') } }, rogue],
+  );
+  const c = compare(kept, later);
+  expect(c.devicesCompared).toBe(true);
+  expect(c.newDevices.map((d) => d.label)).toEqual([
+    'Wi-Fi access point “HomeNet” (00:11:22:33:44:55)',
+  ]);
+  expect(c.changedDevices).toEqual([
+    {
+      key: home.key,
+      label: 'Wi-Fi access point “HomeNet” (24:a4:3c:01:02:03)',
+      changes: [{ trait: 'Security', was: 'WPA2-Personal', now: 'Open' }],
+    },
+  ]);
+  expect(c.goneDevices.map((d) => d.key)).toEqual([tag.key]);
+});
+
+test('a device is gone only where this run listened to the end on its frequency', () => {
+  const node = device('15p4:1a62/0000', '15p4', 2425, { role: 'coordinator' });
+  const kept = snapshot(withDevices(run([[target('zigbee', 2425), {}]], []), [node]));
+  // Another channel only: the coordinator's channel was not tuned.
+  expect(compare(kept, run([[target('zigbee', 2450), {}]], [])).goneDevices).toEqual([]);
+  // Its channel, but the tuning did not finish.
+  expect(
+    compare(kept, run([[target('zigbee', 2425), { state: 'listening' } as never]], [])).goneDevices,
+  ).toEqual([]);
+  // Its channel, listened to the end (a Zigbee tuning hears plain 802.15.4).
+  expect(compare(kept, run([[target('zigbee', 2425), {}]], [])).goneDevices).toHaveLength(1);
+});
+
+test('rotating addresses and satellites are not compared; a missed trait is not a change', () => {
+  const rpa = device('ble:5a:00:00:00:00:01', 'ble', 2402, {
+    details: { 'Address type': decoded('random resolvable (rotates)') },
+  });
+  const client = device('wifi-sta:da:a1:19:00:00:01', 'wifi', 2437, {
+    details: { MAC: { value: 'randomized (locally administered)', source: 'inferred' } },
+  });
+  const sat = device('gps:12', 'gps', 1575.42);
+  const tag = device('ble:00:1b:dc:00:00:02', 'ble', 2402, { name: 'Tag' });
+  const kept = snapshot(withDevices(run([[ble, {}]], []), [rpa, client, sat, tag]));
+  expect(Object.keys(kept.devices!)).toEqual([tag.key]);
+  // The scan response with the name was missed this time.
+  const c = compare(kept, withDevices(run([[ble, {}]], []), [{ ...tag, name: undefined }]));
+  expect(c.changedDevices).toEqual([]);
+  expect(c.newDevices).toEqual([]);
+});
+
+test('a baseline kept before devices were listed compares no devices', () => {
+  const kept = snapshot(run([[wifi, {}]], []));
+  delete kept.devices;
+  const c = compare(kept, withDevices(run([[wifi, {}]], []), [device('wifi-ap:aa', 'wifi', 2437)]));
+  expect(c).toMatchObject({ devicesCompared: false, newDevices: [], goneDevices: [] });
 });

@@ -58,6 +58,10 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
   ).length;
   const changes = baseline && state ? compare(baseline, state) : null;
   const newKeys = new Set(changes?.newSignals.map((s) => s.key));
+  const deviceChanges = new Map<string, string>([
+    ...(changes?.newDevices.map((d): [string, string] => [d.key, 'New']) ?? []),
+    ...(changes?.changedDevices.map((d): [string, string] => [d.key, 'Changed']) ?? []),
+  ]);
   const energyChange = new Map<string, string>([
     ...(changes?.newEnergy.map((e): [string, string] => [e.id, 'New']) ?? []),
     ...(changes?.stronger.map((s): [string, string] => [
@@ -76,7 +80,7 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
         backend={config.backend}
         state={state}
         running={running}
-        onSave={() => state && save(state, region)}
+        onSave={() => state && save(state, region, baseline)}
         onCsv={() => state && saveCsv(sortEmissions(emissions, sort), state, region)}
         onDevicesCsv={() =>
           state &&
@@ -103,7 +107,7 @@ export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onC
           {error}
         </p>
       )}
-      <DeviceInventory state={state} onOpen={open} />
+      <DeviceInventory state={state} onOpen={open} changes={deviceChanges} />
       <DiscoveryFindings
         state={state}
         emissionCount={emissions.length}
@@ -154,9 +158,9 @@ function download(blob: Blob, name: string) {
 }
 
 // Everything measured, for the case file.
-function save(state: DiscoveryState, region: Region) {
+function save(state: DiscoveryState, region: Region, baseline: Baseline | null) {
   download(
-    new Blob([JSON.stringify(activityReport(state, region), null, 2)], {
+    new Blob([JSON.stringify(activityReport(state, region, baseline), null, 2)], {
       type: 'application/json',
     }),
     `airwolf-activity-${Date.now()}.json`,

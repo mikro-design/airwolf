@@ -5,6 +5,7 @@ import { likelyUses, type Region } from './bandplan';
 import type { DiscoveryState } from './discovery';
 import type { Emission } from './sweep';
 import type { Device } from './inventory';
+import { compareDevices, type Baseline } from './baseline';
 
 export const mhz = (hz: number) => (hz / 1e6).toFixed(3);
 export const widthText = (hz: number) =>
@@ -104,7 +105,21 @@ export function activityCsv(emissions: Emission[], confirmed: Set<string>, regio
 
 // Everything measured, for the case file and the data tee: the emissions with
 // their candidate protocols, and each decoder tuning with its frame counts.
-export function activityReport(state: DiscoveryState, region: Region) {
+/** Device changes since a kept baseline, for the report. */
+export function sinceBaseline(baseline: Baseline, state: DiscoveryState) {
+  const c = compareDevices(baseline, state);
+  const brief = (d: { key: string; label: string }) => ({ key: d.key, label: d.label });
+  return {
+    baselineRecordedAt: baseline.recordedAt,
+    devicesCompared: c.devicesCompared,
+    newDevices: c.newDevices.map(brief),
+    changedDevices: c.changedDevices,
+    // Gone is final only once the run completes.
+    goneDevices: state.phase === 'complete' ? c.goneDevices.map(brief) : [],
+  };
+}
+
+export function activityReport(state: DiscoveryState, region: Region, baseline?: Baseline | null) {
   return {
     recordedAt: new Date().toISOString(),
     phase: state.phase,
@@ -133,6 +148,7 @@ export function activityReport(state: DiscoveryState, region: Region) {
     })),
     // Every transmitter heard in a valid frame (see src/lib/inventory.ts).
     devices: (state.devices ?? []).map(deviceReport),
+    ...(baseline ? { sinceBaseline: sinceBaseline(baseline, state) } : {}),
     // What was listened to: a device absent from this list may simply be on
     // a channel or band that was not tuned.
     coverage: {

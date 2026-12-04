@@ -561,6 +561,19 @@ test('a run kept as baseline makes later runs report what is new, gone and stron
   await expect(changes).toContainText(/New energy: 2455\.\d+ MHz/);
   await expect(changes).toContainText(/Stronger: 2437\.\d+ MHz .*\(\+10 dB\)/);
   await expect(changes).toContainText(/Energy gone: 2410\.\d+ MHz/);
+  // Devices too: the new access point is marked in the inventory.
+  await expect(changes).toContainText(
+    'New devices: Wi-Fi access point “EvilTwin” (02:11:22:33:44:66)',
+  );
+  await expect(changes).toContainText(
+    'Devices gone: Wi-Fi access point “HomeNet” (02:11:22:33:44:55)',
+  );
+  await expect(
+    page
+      .getByLabel('Device inventory')
+      .locator('tr', { hasText: 'EvilTwin' })
+      .locator('.device-change'),
+  ).toHaveText('New');
   // The test radio answers every Zigbee tuning with a valid frame, so the
   // narrow carriers confirm as Zigbee channels 12 (before) and 21 (now).
   // Channel 12 is not reported gone: this run had no reason to listen there.

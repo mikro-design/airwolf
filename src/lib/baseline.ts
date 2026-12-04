@@ -3,6 +3,7 @@
 // confirmed is compared by identity (LTE cell, Wi-Fi network, BLE advertiser,
 // Zigbee/LoRa channel); raw energy by frequency overlap and level.
 import type { DiscoveryState } from './discovery';
+import type { Device } from './inventory';
 import { confirms } from './findings';
 import { networkName } from './plmn';
 import type { SurveyResult } from './forensics';
@@ -23,6 +24,19 @@ export interface BaselineSignal {
   /** The decoder tuning that heard it, e.g. "wifi@2437". */
   tuning: string;
 }
+/** A device of the inventory as kept in a baseline: what identifies it, where
+ * it was heard and the traits whose change is worth reporting. */
+export interface BaselineDevice {
+  protocol: string;
+  label: string;
+  frequenciesMHz: number[];
+  traits: Record<string, string>;
+}
+export interface DeviceChange {
+  key: string;
+  label: string;
+  changes: { trait: string; was: string; now: string }[];
+}
 export interface Baseline {
   version: 2;
   recordedAt: string;
@@ -35,6 +49,8 @@ export interface Baseline {
    * byte per bin, 0 = never measured, else 1 + 254 × share. Absent in
    * baselines kept before it existed. */
   presence?: { startHz: number; binHz: number; bins: number; active: string }[];
+  /** The device inventory by key. Absent in baselines kept before it existed. */
+  devices?: Record<string, BaselineDevice>;
 }
 export interface Changes {
   newSignals: (BaselineSignal & { key: string })[];
@@ -44,6 +60,115 @@ export interface Changes {
   stronger: { emission: Emission; byDb: number }[];
   /** Levels were measured at another gain: stronger/weaker is not reported. */
   gainDiffers: boolean;
+  newDevices: (BaselineDevice & { key: string })[];
+  goneDevices: (BaselineDevice & { key: string })[];
+  changedDevices: DeviceChange[];
+  /** The baseline has no device inventory: devices are not compared. */
+  devicesCompared: boolean;
+}
+
+/** Traits of a device whose change is reported: a renamed or re-secured
+ * access point, a coordinator that opened joining, a cell on another network.
+ * Levels, SNR, TX power and counts vary from run to run and are left out. */
+export const trackedTraits = [
+  'Name',
+  'Role',
+  'SSID',
+  'Security',
+  'Standard',
+  'Advertising',
+  'Services',
+  'Company ID',
+  'Appearance',
+  'Joining',
+  'MAC security',
+  'NWK security',
+  'IEEE address',
+  'JoinEUI',
+  'Network',
+  'Networks',
+  'TAC',
+  'Cell ID',
+] as const;
+
+/** Whether a device keeps its identity from run to run. Rotating BLE
+ * addresses, randomized Wi-Fi client MACs and GPS satellites (which move) do
+ * not: comparing them would report them new and gone on every run. */
+export function comparable(d: Device) {
+  if (d.protocol === 'gps') return false;
+  const type = d.details['Address type']?.value ?? '';
+  if (type.startsWith('random resolvable') || type.startsWith('random non-resolvable'))
+    return false;
+  if (d.details.MAC?.value.startsWith('randomized')) return false;
+  return true;
+}
+function deviceLabel(d: Device) {
+  const what = `${protocolNames[d.protocol] ?? d.protocol} ${d.role}`;
+  return d.name ? `${what} “${d.name}” (${d.address})` : `${what} ${d.address}`;
+}
+const protocolNames: Record<string, string> = {
+  wifi: 'Wi-Fi',
+  ble: 'BLE',
+  zigbee: 'Zigbee',
+  '15p4': '802.15.4',
+  lora: 'LoRaWAN',
+  lte: 'LTE',
+  nr: '5G NR',
+  esb: 'ESB',
+};
+// The Zigbee decoder hears plain 802.15.4 frames too.
+const family = (protocol: string) => (protocol === '15p4' ? 'zigbee' : protocol);
+export function baselineDevice(d: Device): BaselineDevice {
+  const traits: Record<string, string> = {};
+  for (const t of trackedTraits) {
+    const value = t === 'Name' ? d.name : t === 'Role' ? d.role : d.details[t]?.value;
+    if (value !== undefined) traits[t] = value;
+  }
+  return { protocol: d.protocol, label: deviceLabel(d), frequenciesMHz: d.frequenciesMHz, traits };
+}
+export function baselineDevices(devices: Device[]): Record<string, BaselineDevice> {
+  const out: Record<string, BaselineDevice> = {};
+  for (const d of devices) if (comparable(d)) out[d.key] = baselineDevice(d);
+  return out;
+}
+
+/** Device changes against a baseline. Gone only where this run listened to
+ * the end with the same decoder on a frequency the device was heard on: a
+ * channel not tuned this time says nothing about it. A trait is changed only
+ * when both runs heard a value for it: a scan response or SIB1 missed this
+ * time is not a change. */
+export function compareDevices(
+  baseline: Baseline,
+  state: Pick<DiscoveryState, 'devices' | 'results'>,
+): Pick<Changes, 'newDevices' | 'goneDevices' | 'changedDevices' | 'devicesCompared'> {
+  if (!baseline.devices)
+    return { newDevices: [], goneDevices: [], changedDevices: [], devicesCompared: false };
+  const before = baseline.devices;
+  const now = baselineDevices(state.devices);
+  const listenedAt = new Set(
+    [...state.results.values()]
+      .filter((r) => r.state === 'complete')
+      .map((r) => `${family(r.config.decoder ?? '')}@${Math.round(r.config.frequency * 10) / 10}`),
+  );
+  const newDevices = Object.entries(now)
+    .filter(([key]) => !before[key])
+    .map(([key, d]) => ({ key, ...d }));
+  const goneDevices = Object.entries(before)
+    .filter(
+      ([key, d]) =>
+        !now[key] && d.frequenciesMHz.some((f) => listenedAt.has(`${family(d.protocol)}@${f}`)),
+    )
+    .map(([key, d]) => ({ key, ...d }));
+  const changedDevices: DeviceChange[] = [];
+  for (const [key, d] of Object.entries(now)) {
+    const was = before[key];
+    if (!was) continue;
+    const changes = Object.entries(d.traits)
+      .filter(([t, v]) => was.traits[t] !== undefined && was.traits[t] !== v)
+      .map(([trait, value]) => ({ trait, was: was.traits[trait], now: value }));
+    if (changes.length) changedDevices.push({ key, label: d.label, changes });
+  }
+  return { newDevices, goneDevices, changedDevices, devicesCompared: true };
 }
 
 /** Stronger means both max-hold and the usual level (median per-sweep peak)
@@ -212,6 +337,7 @@ export function snapshot(state: DiscoveryState): Baseline {
     gain: gainLabel(state),
     signals: signals(state),
     presence: presenceOf(state),
+    devices: baselineDevices(state.devices),
     emissions: state.emissions
       .filter((e) => !e.spur)
       .map(({ lowHz, highHz, peak, activity, typical }) => ({
@@ -287,7 +413,15 @@ export function compare(baseline: Baseline, state: DiscoveryState): Changes {
           ),
       )
     : [];
-  return { newSignals, goneSignals, newEnergy, goneEnergy, stronger, gainDiffers };
+  return {
+    newSignals,
+    goneSignals,
+    newEnergy,
+    goneEnergy,
+    stronger,
+    gainDiffers,
+    ...compareDevices(baseline, state),
+  };
 }
 
 export const describeEnergy = (e: BaselineEmission) => {

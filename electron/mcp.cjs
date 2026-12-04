@@ -218,6 +218,11 @@ const TOOLS = [
           exclusiveMinimum: 0,
           description: 'Only devices heard within this many seconds of the report',
         },
+        changed: {
+          type: 'boolean',
+          description:
+            'Only devices new or changed since the baseline the person kept (and list those gone)',
+        },
         limit: { type: 'integer', minimum: 1, maximum: 1000, default: 100 },
       },
     },
@@ -569,8 +574,14 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         const within = Number(args.seen_within_s);
         const limit = Math.min(1000, Math.max(1, Math.floor(Number(args.limit) || 100)));
         const all = Array.isArray(report.devices) ? report.devices : [];
+        const since = report.sinceBaseline;
+        const change = new Map([
+          ...(since?.newDevices ?? []).map((d) => [d.key, 'new']),
+          ...(since?.changedDevices ?? []).map((d) => [d.key, 'changed']),
+        ]);
         const matching = all.filter(
           (d) =>
+            (!args.changed || change.has(d.key)) &&
             (!args.protocol || d.protocol === args.protocol) &&
             (!query ||
               [
@@ -600,7 +611,20 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
             level: d.level,
             lastSeen: d.lastSeen,
             frames: d.frames,
+            ...(change.has(d.key) ? { sinceBaseline: change.get(d.key) } : {}),
           })),
+          ...(since
+            ? {
+                baseline: {
+                  recordedAt: since.baselineRecordedAt,
+                  devicesCompared: since.devicesCompared,
+                  changed: since.changedDevices,
+                  gone: since.goneDevices,
+                },
+              }
+            : args.changed
+              ? { note: 'No baseline is kept: nothing to compare with.' }
+              : {}),
           ...(report.phase === 'sweeping' || report.phase === 'verifying'
             ? { note: 'The scan is still running; devices are added as they are heard.' }
             : {}),
