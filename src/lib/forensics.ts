@@ -24,6 +24,14 @@ export interface SurveyResult extends SurveyTarget {
   unchecked: number;
   drops: number;
   overruns?: number;
+  /** HackRF: samples with I or Q at the 8-bit rails in this listen, of
+   * clippedOf samples (for the slow AGC). */
+  clipped?: number;
+  clippedOf?: number;
+  /** The strongest frame level (dBFS) heard in this listen, valid or not. */
+  frameMaxDb?: number;
+  /** Discovery's slow AGC lowered this tuning's gain this many steps. */
+  gainSteps?: number;
   /** DSRC, LTE and GPS list only frames that pass their check; their failures
    * are counted by the receiver instead (LTE: system-information CRC; GPS:
    * subframe parity). Absent for protocols whose failures are listed. */
@@ -208,6 +216,10 @@ export class Survey {
         row.peak = Math.max(row.peak ?? -120, channelPeak(data, row));
         row.drops = Math.max(row.drops, data.queueDroppedSamples);
         row.overruns = Math.max(row.overruns ?? 0, data.deviceShortfalls ?? 0);
+        if (data.clippedSamples !== undefined) {
+          row.clipped = data.clippedSamples;
+          row.clippedOf = data.samples;
+        }
         if (UNLISTED_FAILURES.has(row.config.decoder))
           row.receiverFailures = Math.max(row.receiverFailures ?? 0, data.crcFailures ?? 0);
         row.satellites = data.gpsSatellites;
@@ -221,6 +233,8 @@ export class Survey {
           row.packets++;
           const integrity = surveyIntegrity(packet);
           row[integrity]++;
+          if (packet.levelDb !== undefined && Number.isFinite(packet.levelDb))
+            row.frameMaxDb = Math.max(row.frameMaxDb ?? -Infinity, packet.levelDb);
           if (integrity === 'valid') this.observe?.(packet, row.peak);
           const seen = integrity === 'valid' ? surveyObservation(packet) : undefined;
           if (seen) {

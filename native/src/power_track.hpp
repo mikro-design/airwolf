@@ -20,7 +20,10 @@ public:
   static constexpr std::size_t window = 64;
   explicit PowerTrack(std::uint64_t rate, double full_scale = 127.0, double seconds = 1.0)
       : sums_(std::max<std::size_t>(16, static_cast<std::size_t>(rate * seconds / window))),
-        full_scale_power_(full_scale * full_scale) {}
+        full_scale_power_(full_scale * full_scale), clip_level_(static_cast<float>(full_scale) - 0.5f) {}
+  // Samples with I or Q at full scale since the start: the ADC (or the
+  // conversion to 8 bits) clipped them, so the front-end gain is too high.
+  std::uint64_t clipped() const { return clipped_; }
   // Interleaved IQ (8-bit integers or floats), `bytes` values from sample `first`.
   template <class Sample> void append(const Sample* iq, std::size_t bytes, std::uint64_t first) {
     const std::size_t samples = bytes / 2;
@@ -36,6 +39,7 @@ public:
     for (std::size_t i = 0; i < samples; ++i) {
       const float a = static_cast<float>(iq[2 * i]), b = static_cast<float>(iq[2 * i + 1]);
       partial_ += a * a + b * b;
+      if (std::abs(a) >= clip_level_ || std::abs(b) >= clip_level_) ++clipped_;
       if (++partial_count_ == window) {
         sums_[slot(start_ + filled_ * window)] = partial_;
         ++filled_;
@@ -79,6 +83,8 @@ private:
   }
   std::vector<float> sums_;
   double full_scale_power_;
+  float clip_level_;
+  std::uint64_t clipped_ = 0;
   std::uint64_t base_ = 0, start_ = 0, next_ = 0;
   bool started_ = false;
   std::size_t filled_ = 0;

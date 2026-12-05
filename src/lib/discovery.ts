@@ -5,6 +5,7 @@
 import { confirms } from './findings';
 import { Inventory, type Device } from './inventory';
 import { Survey, type SurveyResult, type SurveyTarget } from './forensics';
+import { frontOf, lowered, maxGainSteps, overloaded, quiet, raised } from './agc';
 import {
   Occupancy,
   detect,
@@ -133,6 +134,7 @@ export function mergeRow(before: SurveyResult | undefined, now: SurveyResult): S
     networks: frames(before.networks, now.networks),
     devices: frames(before.devices, now.devices),
     satellites: now.satellites ?? before.satellites,
+    gainSteps: now.gainSteps ?? before.gainSteps,
   };
 }
 /** The decoder plan as a profile shapes it. */
@@ -625,12 +627,14 @@ export class Discovery {
     // One pass over a plan. A group confirmed in this pass skips the rest of
     // its tunings; state.confirmed keeps every pass's.
     const listenTo = async (plan: SurveyTarget[], skipConfirmed: boolean, merge = false) => {
-      const confirmedNow = new Set<string>();
+      const confirmedNow = new Set<string>(),
+        listened = new Set<string>();
       const before = merge ? new Map(state.results) : undefined;
       const survey = new Survey(
         this.radio,
         (row) => {
           state.results.set(row.id, before ? mergeRow(before.get(row.id), row) : row);
+          listened.add(row.id);
           if (confirms(row)) {
             const group = groups.get(row.id) ?? row.id;
             confirmedNow.add(group);
@@ -661,10 +665,49 @@ export class Discovery {
       } finally {
         this.survey = undefined;
       }
+      return listened;
+    };
+    // The slow AGC (HackRF, automatic gain only): see agc.ts.
+    const agc = sensitive && !pluto && !analyzer;
+    const gains = new Map<string, FrontEnd>();
+    const baseId = (id: string) => id.replace(/~again$/, '');
+    const withGain = (p: SurveyTarget): SurveyTarget => {
+      const g = gains.get(baseId(p.id));
+      return g ? { ...p, config: { ...p.config, ...g } } : p;
+    };
+    // After a listen, each overloaded tuning is listened to again one step
+    // lower (into the same row), up to maxGainSteps.
+    const settle = async (plan: SurveyTarget[], listened: Set<string>) => {
+      if (!agc) return;
+      let current = listened;
+      for (let step = 0; step < maxGainSteps; step++) {
+        if (this.cancelled || (this.watching && this.finished)) return;
+        const retry: SurveyTarget[] = [];
+        for (const p of plan) {
+          if (!current.has(p.id)) continue;
+          const row = state.results.get(p.id);
+          if (!row || row.state !== 'complete' || !overloaded(row)) continue;
+          const next = lowered(frontOf(row.config));
+          if (!next) continue;
+          gains.set(baseId(p.id), next);
+          retry.push({ ...p, config: { ...p.config, ...next } });
+        }
+        if (!retry.length) return;
+        const steps = new Map(
+          retry.map((p) => [p.id, (state.results.get(p.id)?.gainSteps ?? 0) + 1]),
+        );
+        current = await listenTo(retry, false, true);
+        for (const [id, n] of steps) {
+          const row = state.results.get(id);
+          if (row) state.results.set(id, { ...row, gainSteps: n });
+        }
+        publish();
+      }
     };
     const plan = state.targets.map(toPlan);
+    const ceilings = new Map(plan.map((p) => [p.id, frontOf(p.config)]));
     try {
-      await listenTo(plan, true);
+      await settle(plan, await listenTo(plan, true));
       // Thorough: listen again, as long, wherever a burst-heard protocol was
       // heard: more clients, scan responses and names.
       if (profile === 'thorough' && !this.cancelled) {
@@ -678,7 +721,10 @@ export class Discovery {
             label: `${t.candidate.label} · second listen`,
           }));
         for (const p of again) groups.set(p.id, `${groups.get(p.id.replace(/~again$/, ''))}~again`);
-        if (again.length) await listenTo(again, false);
+        if (again.length) {
+          const tuned = again.map(withGain);
+          await settle(tuned, await listenTo(tuned, false));
+        }
       }
       // Watch: the same tunings again, pass after pass, until stopped or
       // finished. Each pass listens to every tuning.
@@ -690,7 +736,16 @@ export class Discovery {
           state.pass++;
           publish();
           const began = Date.now();
-          await listenTo(plan, true, true);
+          // A lowered tuning that has stayed quiet since steps back up.
+          if (agc)
+            for (const [id, g] of gains) {
+              const row = state.results.get(id),
+                ceiling = ceilings.get(id);
+              const up = row && ceiling && quiet(row) ? raised(g, ceiling) : null;
+              if (up) gains.set(id, up);
+            }
+          const tuned = plan.map(withGain);
+          await settle(tuned, await listenTo(tuned, true, true));
           // A pass that ends at once (nothing would tune) must not spin.
           if (Date.now() - began < 1000) await new Promise((r) => setTimeout(r, 1000));
         }

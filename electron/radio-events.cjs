@@ -105,6 +105,10 @@ function validateSpectrum(event) {
     event.queueDroppedSamples > event.samples ||
     (event.deviceShortfalls !== undefined &&
       (!Number.isSafeInteger(event.deviceShortfalls) || event.deviceShortfalls < 0)) ||
+    (event.clippedSamples !== undefined &&
+      (!Number.isSafeInteger(event.clippedSamples) ||
+        event.clippedSamples < 0 ||
+        event.clippedSamples > event.samples)) ||
     (event.sourceGapSamples !== undefined &&
       (!Number.isSafeInteger(event.sourceGapSamples) ||
         event.sourceGapSamples < 0 ||

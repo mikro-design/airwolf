@@ -51,6 +51,13 @@ int main() {
     for (std::size_t i = 0; i < 6400; ++i) f[2 * i] = 128.f, f[2 * i + 1] = 0.f;
     pluto.append(f.data(), f.size(), 7);
     check(near(pluto.level(7, 6407), 0.0), "full-scale float carrier is 0 dBFS");
+    check(pluto.clipped() == 6400, "every full-scale float sample counts as clipped");
+    // Clipping: only samples with I or Q at the 8-bit rails.
+    PowerTrack rails(1'000'000);
+    const std::int8_t edge[] = {127, 0, -128, 5, 126, -127, 3, 4};
+    rails.append(edge, 8, 0);
+    check(rails.clipped() == 3, "clipped samples are those at the rails");
+    check(power.clipped() == 0, "the quiet and -6 dBFS burst never clipped");
     std::cout << "power track ok\n";
     return 0;
   } catch (const std::exception& e) {

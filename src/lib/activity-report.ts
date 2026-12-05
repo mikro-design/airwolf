@@ -6,6 +6,7 @@ import type { DiscoveryState } from './discovery';
 import type { Emission } from './sweep';
 import type { Device } from './inventory';
 import { compareDevices, type Baseline } from './baseline';
+import { frontOf, gainText } from './agc';
 
 export const mhz = (hz: number) => (hz / 1e6).toFixed(3);
 export const widthText = (hz: number) =>
@@ -167,6 +168,11 @@ export function activityReport(state: DiscoveryState, region: Region, baseline?:
       label: r.label,
       frequencyMHz: r.config.frequency,
       decoder: r.config.decoder,
+      // The HackRF gain this tuning ended at, and how many steps the slow AGC
+      // lowered it after overload.
+      ...((r.config.backend ?? 'hackrf') === 'hackrf'
+        ? { gain: gainText(frontOf(r.config)), gainSteps: r.gainSteps ?? 0 }
+        : {}),
       packets: r.packets,
       valid: r.valid,
       invalid: r.invalid,
