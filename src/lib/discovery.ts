@@ -5,9 +5,21 @@
 import { confirms } from './findings';
 import { Inventory, type Device } from './inventory';
 import { Survey, type SurveyResult, type SurveyTarget } from './forensics';
-import { frontOf, lowered, maxGainSteps, overloaded, quiet, raised } from './agc';
+import {
+  frontOf,
+  gainDb,
+  lowered,
+  maxGainSteps,
+  overloaded,
+  quiet,
+  raised,
+  sweepClipShare,
+} from './agc';
 import {
   Occupancy,
+  backedOffRange,
+  rangeClipShare,
+  type Span,
   detect,
   sweepRanges,
   verificationTargets,
@@ -25,6 +37,9 @@ import {
 import type { Region } from './bandplan';
 import { nrSearchSpanMHz } from './nr';
 import type { NativePacket, RadioBridge, RadioConfig, RadioStatus } from './types';
+
+/** How long a band is swept again at lower gain after overload. */
+const resweepMs = 2000;
 
 // The FSW's continuous capture lengths (electron/fsw.cjs).
 const fswCaptureMs = [20, 50, 200, 1000];
@@ -475,6 +490,62 @@ export class Discovery {
       state.phase = 'stopped';
       publish();
       return state;
+    }
+    // Sweep back-off (HackRF, Sensitive): a band whose sweep clipped is swept
+    // again lower, a step at a time, until it no longer clips; its levels
+    // are raised by the gain difference. Bands that did not clip keep the
+    // full sensitivity. Detection's floor is per band, so one band is never
+    // a mix of gains.
+    if (sensitive && !pluto && !analyzer && !this.cancelled && !this.finished) {
+      let gain: FrontEnd = front;
+      for (let step = 0; step < maxGainSteps; step++) {
+        const clipped = state.occupancy.ranges.filter((r) => rangeClipShare(r) >= sweepClipShare);
+        const next = lowered(gain);
+        if (!clipped.length || !next || this.cancelled || this.finished) break;
+        gain = next;
+        const spans: Span[] = clipped.map((r) => {
+          const low = Math.round((r.startHz + r.binHz) / 1e6);
+          return [low, low + Math.round((r.peak.length * r.binHz) / 1e6)];
+        });
+        const again = new Occupancy();
+        const stopSweep = this.radio.onSweep!((frame) => again.add(frame));
+        let error: Error | undefined;
+        const stopStatus = this.radio.onStatus((status: RadioStatus) => {
+          if (status.state === 'error') error = new Error(status.message);
+        });
+        try {
+          await this.radio.start({ ...radio, ...gain, sweep: spans });
+          const began = Date.now();
+          // Long enough for several 500 ms frames, so bursts still show.
+          while (
+            !error &&
+            !this.cancelled &&
+            !this.finished &&
+            Date.now() - began < 8000 &&
+            !(again.passes >= 1 && again.frames >= 4 && Date.now() - began >= resweepMs)
+          )
+            await new Promise((r) => setTimeout(r, 100));
+        } finally {
+          stopSweep();
+          stopStatus();
+          try {
+            await this.radio.stop();
+          } catch (e) {
+            error ??= e instanceof Error ? e : new Error(String(e));
+          }
+        }
+        // A failed or empty re-sweep keeps the first sweep's data.
+        if (error || !again.frames) break;
+        const offset = gainDb(front) - gainDb(gain);
+        state.occupancy.ranges = state.occupancy.ranges.map((r) => {
+          const redone = again.ranges.find(
+            (x) => Math.abs(x.startHz - r.startHz) < 1 && x.peak.length === r.peak.length,
+          );
+          return redone && clipped.includes(r) ? backedOffRange(redone, offset, gain) : r;
+        });
+        refresh();
+        publish();
+      }
     }
     let found = verificationTargets(
       state.emissions,

@@ -407,7 +407,16 @@ export interface SweepFrame {
   rbwHz?: number;
   deviceSerial?: string;
   /** peak and mean: base64, one byte per bin, dB = q/2 - 127.5, q = 0 not measured. */
-  ranges: { startHz: number; stopHz: number; bins: number; peak: string; mean: string }[];
+  ranges: {
+    startHz: number;
+    stopHz: number;
+    bins: number;
+    peak: string;
+    mean: string;
+    /** HackRF: per 5 MHz slice from startHz, the share of samples at full
+     * scale since the last frame (the front end clipped); null: not measured. */
+    clipped?: (number | null)[];
+  }[];
 }
 export interface SpectrumData {
   adcBits?: number;

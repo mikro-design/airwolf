@@ -57,4 +57,8 @@ export const frontOf = (config: { lna: number; vga: number; amp?: boolean }): Fr
   vga: config.vga,
   amp: config.amp ?? false,
 });
+/** Nominal total gain, dB: the RF amp adds about 14 dB. */
+export const gainDb = (f: FrontEnd) => f.lna + f.vga + (f.amp ? 14 : 0);
+/** A swept band that clipped in at least this share of sweeps is swept again lower. */
+export const sweepClipShare = 0.05;
 export const gainText = (f: FrontEnd) => `LNA ${f.lna} VGA ${f.vga}${f.amp ? ' + RF amp' : ''}`;

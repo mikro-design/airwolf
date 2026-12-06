@@ -109,6 +109,28 @@ int main() {
     check(worst < 0.01f, what);
   }
 
+  // Clipping: per 5 MHz slice, the share of the tuning's samples at the rails.
+  // Tuning 2420 MHz feeds slices [2420, 2425) and [2430, 2435) (4 and 6).
+  {
+    SweepSpectrum c({{2400, 2440}});
+    for (int p = 0; p < 2; ++p)
+      for (std::uint64_t f : {2400000000ULL, 2405000000ULL, 2420000000ULL, 2425000000ULL}) {
+        auto b = block(f, 2402.3e6, 20, 11 + p);
+        if (f == 2420000000ULL)
+          for (std::size_t n = 0, at = SweepSpectrum::block_bytes - 2 * SweepSpectrum::windows * fft_size;
+               at < b.size(); at += 2, ++n)
+            if (n % 10 == 0) b[at + (n % 20 ? 1 : 0)] = static_cast<std::uint8_t>(n % 40 ? 127 : -128);
+        c.consume(b.data());
+      }
+    const auto& r = c.take().front();
+    check(r.clipped.size() == 8, "one clip share per 5 MHz slice");
+    check(std::abs(r.clipped[4] - 0.1f) < 1e-4 && std::abs(r.clipped[6] - 0.1f) < 1e-4,
+          "the clipped tuning's slices report one sample in ten");
+    check(r.clipped[0] == 0 && r.clipped[1] == 0 && r.clipped[5] == 0 && r.clipped[7] == 0,
+          "the other tunings' slices report no clipping");
+    check(c.take().front().clipped[4] == -1, "a slice no tuning reached since the last take is unmeasured");
+  }
+
   // Blocks without a header, or tuned outside the plan, are rejected.
   SweepSpectrum s({{2400, 2440}});
   pass(s, 2402e6, 3);

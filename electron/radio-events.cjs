@@ -352,7 +352,11 @@ function validateSweepEvent(event) {
         typeof r.peak !== 'string' ||
         typeof r.mean !== 'string' ||
         r.peak.length !== 4 * Math.ceil(r.bins / 3) ||
-        r.mean.length !== r.peak.length,
+        r.mean.length !== r.peak.length ||
+        (r.clipped !== undefined &&
+          (!Array.isArray(r.clipped) ||
+            r.clipped.length > r.bins ||
+            r.clipped.some((c) => c !== null && (!Number.isFinite(c) || c < 0 || c > 1)))),
     )
   )
     throw new Error('Invalid native sweep event');

@@ -31,7 +31,7 @@ export const sweepPresets: { value: SweepPreset; label: string }[] = [
   { value: 'full', label: 'Full range · 1–6000 MHz' },
 ];
 
-type Span = [number, number];
+export type Span = [number, number];
 const ism24: Span[] = [[2400, 2500]];
 const wifi5: Span[] = [[5150, 5900]];
 const subghz: Span[] = [
@@ -129,7 +129,21 @@ export interface OccupancyRange {
   lastActive: Float64Array;
   /** Time history of max-hold, for the heat map. */
   history: HeatHistory;
+  /** HackRF sweeps, per 5 MHz slice (bins/clipFrames.length bins each):
+   * frames that reported the slice's clip share, those in which it exceeded
+   * sweepClipLimit, and the largest share seen. */
+  clipMeasured?: Uint32Array;
+  clipFrames?: Uint32Array;
+  clipMax?: Float32Array;
+  /** Set when this range was swept again at lower gain after overload (see
+   * backedOffRange): the dB added to every level, so that levels read as at
+   * the sweep's first gain, and the gain it was swept at. */
+  gainOffsetDb?: number;
+  gain?: { lna: number; vga: number; amp: boolean };
 }
+/** A sweep slice whose tuning had more than this share of its samples at
+ * full scale was overloaded in that frame. */
+export const sweepClipLimit = 1e-4;
 
 /** Rows of max-hold per column (one row per sweep frame), oldest overwritten:
  * the wire's one byte per value, q = 0 not measured. */
@@ -338,6 +352,20 @@ export class Occupancy {
         range.sum[i] += 10 ** (mean[i] / 10);
         range.mean[i] = 10 * Math.log10(range.sum[i] / range.frames[i]);
       }
+      if (wire.clipped?.length) {
+        const n = wire.clipped.length;
+        if (range.clipFrames?.length !== n) {
+          range.clipMeasured = new Uint32Array(n);
+          range.clipFrames = new Uint32Array(n);
+          range.clipMax = new Float32Array(n);
+        }
+        wire.clipped.forEach((share, i) => {
+          if (share === null) return;
+          range.clipMeasured![i]++;
+          if (share > sweepClipLimit) range.clipFrames![i]++;
+          range.clipMax![i] = Math.max(range.clipMax![i], share);
+        });
+      }
       history.times[history.head] = frame.time;
       history.head = (history.head + 1) % history.capacity;
       history.count = Math.min(history.capacity, history.count + 1);
@@ -380,6 +408,9 @@ export interface Emission {
   crest: number;
   /** Probably the receiver's own clock harmonic, not a signal on the air. */
   spur: boolean;
+  /** HackRF: the share of sweep frames in which a slice it lies in clipped
+   * (its levels and shape are then unreliable); absent when not measured. */
+  clipped?: number;
   /** Sweep times (ms) it was first and last seen above the floor; NaN when
    * only the accumulated averages show it. */
   firstSeen: number;
@@ -659,9 +690,85 @@ function emission(range: OccupancyRange, floor: Float32Array, a: number, z: numb
     lastSeen,
     candidates: [],
   };
+  const clipped = clippedShare(range, a, z);
+  if (clipped !== undefined) result.clipped = clipped;
   result.spur = hackrfSpurs && likelySpur(result);
   result.candidates = result.spur ? [] : classify(result);
   return result;
+}
+
+/** Bands swept again at lower gain after overload, in MHz. */
+export function backedOffSpans(occupancy: Occupancy) {
+  return occupancy.ranges
+    .filter((r) => r.gain)
+    .map((r) => ({
+      low: Math.round((r.startHz + r.binHz) / 1e6),
+      high: Math.round((r.startHz + r.binHz) / 1e6) + Math.round((r.peak.length * r.binHz) / 1e6),
+      gain: r.gain!,
+      offsetDb: r.gainOffsetDb ?? 0,
+    }));
+}
+/** The share of measuring frames in which the range's worst slice clipped. */
+export function rangeClipShare(range: OccupancyRange) {
+  if (!range.clipFrames || !range.clipMeasured) return 0;
+  let worst = 0;
+  range.clipFrames.forEach((frames, s) => {
+    if (range.clipMeasured![s]) worst = Math.max(worst, frames / range.clipMeasured![s]);
+  });
+  return worst;
+}
+/** A range swept again at lower gain, its levels raised by offsetDb so they
+ * read as at the first sweep's gain (and stay comparable with its other
+ * ranges and the decoder gain choice). Clip counts stay those of the new
+ * sweep. The heat history keeps the measured codes; typicalPeak adds the
+ * offset. */
+export function backedOffRange(
+  range: OccupancyRange,
+  offsetDb: number,
+  gain: { lna: number; vga: number; amp: boolean },
+): OccupancyRange {
+  const scale = 10 ** (offsetDb / 10);
+  return {
+    ...range,
+    peak: range.peak.map((v) => v + offsetDb),
+    mean: range.mean.map((v) => v + offsetDb),
+    sum: range.sum.map((v) => v * scale),
+    gainOffsetDb: offsetDb,
+    gain,
+  };
+}
+
+/** Merged spans (MHz) of the 5 MHz sweep slices that clipped in at least
+ * `minShare` of the frames that measured them, with the largest share. */
+export function clippedSpans(occupancy: Occupancy, minShare = 0.05) {
+  const out: { low: number; high: number; share: number }[] = [];
+  for (const range of occupancy.ranges) {
+    if (!range.clipFrames || !range.clipMeasured) continue;
+    const width = (range.peak.length / range.clipFrames.length) * range.binHz;
+    range.clipFrames.forEach((frames, s) => {
+      const share = range.clipMeasured![s] ? frames / range.clipMeasured![s] : 0;
+      if (share < minShare) return;
+      const low = (range.startHz + s * width) / 1e6,
+        high = low + width / 1e6,
+        last = out.at(-1);
+      if (last && Math.abs(last.high - low) < 0.01) {
+        last.high = high;
+        last.share = Math.max(last.share, share);
+      } else out.push({ low, high, share });
+    });
+  }
+  return out;
+}
+
+/** The largest share of sweep frames in which any slice over bins a..z clipped. */
+export function clippedShare(range: OccupancyRange, a: number, z: number) {
+  if (!range.clipFrames || !range.clipMeasured) return undefined;
+  const per = range.peak.length / range.clipFrames.length;
+  let share: number | undefined;
+  for (let s = Math.floor(a / per); s <= Math.floor(z / per) && s < range.clipFrames.length; s++)
+    if (range.clipMeasured[s])
+      share = Math.max(share ?? 0, range.clipFrames[s] / range.clipMeasured[s]);
+  return share;
 }
 
 // Short bursts land in single sweep captures (seen on real air as 1-5 MHz
@@ -678,7 +785,7 @@ function typicalPeak(range: OccupancyRange, a: number, z: number) {
     const row = heatRow(h, age)!;
     let q = 0;
     for (let x = from; x <= to; x++) q = Math.max(q, row[x]);
-    if (q) levels.push(q / 2 - 127.5);
+    if (q) levels.push(q / 2 - 127.5 + (range.gainOffsetDb ?? 0));
   }
   if (!levels.length) return NaN;
   levels.sort((x, y) => x - y);
@@ -1004,7 +1111,8 @@ export function verificationTargets(
           vga: base.vga,
           // Per-emission gain is the HackRF's; the Pluto and FSW keep their own.
           ...(sweep && (base.backend ?? 'hackrf') === 'hackrf'
-            ? decoderFrontEnd(e.peak, sweep)
+            ? // A clipped sweep under-reads the level: take it as full scale.
+              decoderFrontEnd(e.clipped ? Math.max(e.peak, 0) : e.peak, sweep)
             : {}),
           ...(base.backend === 'pluto' && base.iio ? { iio: { ...base.iio } } : {}),
           ...(base.backend === 'fsw' && base.fsw ? { fsw: { ...base.fsw } } : {}),

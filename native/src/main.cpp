@@ -735,7 +735,12 @@ int run_sweep(Device& device,const Config& config){
         for(std::size_t r=0;r<ranges.size();++r){
           const auto& range=ranges[r];
           out<<(r?",":"")<<"{\"startHz\":"<<std::setprecision(1)<<range.start_hz<<",\"stopHz\":"<<range.span.stop_mhz*1e6
-             <<",\"bins\":"<<range.peak.size()<<",\"peak\":\""<<sweep_encode(range.peak)<<"\",\"mean\":\""<<sweep_encode(range.mean)<<"\"}";
+             <<",\"bins\":"<<range.peak.size()<<",\"peak\":\""<<sweep_encode(range.peak)<<"\",\"mean\":\""<<sweep_encode(range.mean)<<"\",\"clipped\":[";
+          for(std::size_t i=0;i<range.clipped.size();++i){
+            out<<(i?",":"");
+            if(range.clipped[i]<0)out<<"null";else out<<std::setprecision(6)<<range.clipped[i]<<std::setprecision(1);
+          }
+          out<<"]}";
         }
         out<<"]}\n";
       }

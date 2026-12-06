@@ -11,6 +11,10 @@ import {
   mergeRanges,
   sweepRanges,
   verificationTargets,
+  clippedSpans,
+  backedOffRange,
+  backedOffSpans,
+  rangeClipShare,
 } from '../src/lib/sweep';
 import type { RadioConfig, SweepFrame } from '../src/lib/types';
 
@@ -333,4 +337,74 @@ test('a burst in one sweep sets max-hold but not the usual level', () => {
   expect(e.peak).toBeGreaterThanOrEqual(-22);
   expect(e.typical).toBeGreaterThanOrEqual(-45);
   expect(e.typical).toBeLessThanOrEqual(-42);
+});
+
+test('sweep clipping: per slice, per emission, and full-scale decoder gain', () => {
+  const occupancy = new Occupancy();
+  // 2400-2440 MHz: 8 slices of 5 MHz; the slice at 2420-2425 clips in 3 of 4 frames.
+  for (let n = 0; n < 4; n++) {
+    const r = frame(2400, 2440, [
+      [2419.2, 2420.8, -20, -38],
+      [2402, 2403, -30, -40],
+    ]);
+    occupancy.add(
+      sweep([
+        {
+          ...r,
+          clipped: [0, 0, 0, 0, n < 3 ? 0.01 : 0, 0.00005, n ? 0 : null, 0],
+        },
+      ]),
+    );
+  }
+  const range = occupancy.ranges[0];
+  expect([...range.clipFrames!]).toEqual([0, 0, 0, 0, 3, 0, 0, 0]);
+  expect([...range.clipMeasured!]).toEqual([4, 4, 4, 4, 4, 4, 3, 4]);
+  expect(clippedSpans(occupancy)).toEqual([
+    { low: expect.closeTo(2420, 1), high: expect.closeTo(2425, 1), share: 0.75 },
+  ]);
+  const emissions = detect(occupancy);
+  const strong = emissions.find((e) => e.centerHz > 2419e6 && e.centerHz < 2421e6)!,
+    weak = emissions.find((e) => e.centerHz < 2404e6)!;
+  expect(strong.clipped).toBe(0.75);
+  expect(weak.clipped).toBe(0);
+  // The clipped emission's decoder gain is chosen as if it were at 0 dBFS.
+  const front = { lna: 40, vga: 24, amp: true };
+  const [t] = verificationTargets([strong], base, front);
+  expect({ lna: t.config.lna, vga: t.config.vga, amp: t.config.amp }).toEqual(
+    decoderFrontEnd(0, front),
+  );
+  expect(verificationTargets([{ ...strong, clipped: undefined }], base, front)[0].config.amp).toBe(
+    decoderFrontEnd(strong.peak, front).amp,
+  );
+});
+
+test('sweep frames without clip shares leave clipping unmeasured', () => {
+  const occupancy = new Occupancy();
+  occupancy.add(sweep([frame(2400, 2440, [[2420.5, 2421.5, -20, -30]])]));
+  expect(occupancy.ranges[0].clipFrames).toBeUndefined();
+  expect(clippedSpans(occupancy)).toEqual([]);
+  expect(detect(occupancy).every((e) => e.clipped === undefined)).toBe(true);
+});
+
+test('a band swept again lower reads as at the first gain', () => {
+  const occupancy = new Occupancy();
+  for (let n = 0; n < 4; n++)
+    occupancy.add(
+      sweep([
+        {
+          ...frame(2400, 2440, [[2419.2, 2420.8, -34, -52]], n + 1),
+          clipped: Array(8).fill(n ? 0 : 0.2),
+        },
+      ]),
+    );
+  const range = occupancy.ranges[0];
+  expect(rangeClipShare(range)).toBe(0.25);
+  const lower = backedOffRange(range, 22, { lna: 32, vga: 24, amp: false });
+  occupancy.ranges = [lower];
+  const [e] = detect(occupancy).filter((x) => x.centerHz > 2419e6 && x.centerHz < 2421e6);
+  expect(e.peak).toBeGreaterThan(-34 + 22 - 1);
+  expect(e.typical).toBeGreaterThan(-34 + 22 - 1);
+  expect(backedOffSpans(occupancy)).toEqual([
+    { low: 2400, high: 2440, gain: { lna: 32, vga: 24, amp: false }, offsetDb: 22 },
+  ]);
 });

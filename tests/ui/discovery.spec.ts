@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
       release: () => {},
       // One sweep frame over the last start's ranges: noise with emitters
       // painted in as [lowMHz, highMHz, peak dB, mean dB].
-      sweep(emitters: [number, number, number, number][]) {
+      sweep(emitters: [number, number, number, number][], clipped?: number) {
         const c = probe.starts.at(-1);
         const binHz = 39062.5;
         const encode = (values: number[]) =>
@@ -33,7 +33,14 @@ test.beforeEach(async ({ page }) => {
             peak.push(e ? e[2] + jitter : -52 + jitter);
             mean.push(e ? e[3] + jitter : -62 + jitter);
           }
-          return { startHz, stopHz: stop * 1e6, bins, peak: encode(peak), mean: encode(mean) };
+          return {
+            startHz,
+            stopHz: stop * 1e6,
+            bins,
+            peak: encode(peak),
+            mean: encode(mean),
+            ...(clipped === undefined ? {} : { clipped: Array((stop - low) / 5).fill(clipped) }),
+          };
         });
         const frame = {
           time: Date.now(),
@@ -703,4 +710,55 @@ test('the slow AGC listens again one step lower where the receiver overloaded', 
       (c: any) => c.decoder === 'ble' && c.frequency !== 2402,
     ),
   ).toHaveLength(2);
+});
+
+test('a band whose sweep clipped is swept again lower, and reported', async ({ page }) => {
+  const starts = () => page.evaluate(() => (window as any).surveyTest.starts.length);
+  const progress = page.locator('.forensics-progress');
+  await page.getByRole('button', { name: 'Discovery', exact: true }).click();
+  await page.getByLabel('Discovery bands').selectOption('ism24');
+  await page.getByLabel('Sweep time').selectOption('5');
+  await page.getByLabel('Scan profile').selectOption('quick');
+  await page.getByRole('button', { name: 'Find signals', exact: true }).click();
+  await expect.poll(starts).toBe(1);
+  // 1 in 100 samples at the rails in every slice of the first sweep.
+  await page.evaluate(() => (window as any).surveyTest.sweep([[2425, 2427, -20, -40]], 0.01));
+  await expect.poll(starts, { timeout: 15000 }).toBe(2);
+  const again = await page.evaluate(() => (window as any).surveyTest.starts[1]);
+  expect([again.sweep, again.lna, again.vga, again.amp]).toEqual([[[2400, 2500]], 40, 24, false]);
+  // The lower sweep no longer clips: no third sweep.
+  for (let i = 0; i < 6; i++) {
+    await page.evaluate(() => {
+      const p = (window as any).surveyTest;
+      if (p.starts.at(-1).sweep) p.sweep([[2425, 2427, -34, -54]], 0);
+    });
+    await page.waitForTimeout(400);
+  }
+  let answered = 2;
+  // A decoder tuning that started during the loop above still needs its answer.
+  if (
+    (await starts()) > 2 &&
+    !(await page.evaluate(() => (window as any).surveyTest.starts.at(-1).sweep))
+  )
+    answered = 1;
+  while (!/Complete/.test((await progress.textContent()) ?? '')) {
+    if ((await starts()) > answered) {
+      answered = await starts();
+      await page.evaluate(() => (window as any).surveyTest.emit(2));
+    }
+    await page.waitForTimeout(50);
+  }
+  const all = await page.evaluate(() => (window as any).surveyTest.starts);
+  expect(all.filter((c: any) => c.sweep).length).toBe(2);
+  const report = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Text report' }).click();
+  const text = await (
+    await report
+  )
+    .createReadStream()
+    .then((s) => s.toArray())
+    .then((chunks) => Buffer.concat(chunks).toString());
+  expect(text).toContain(
+    'Sweep overloaded at 2400-2500 MHz: swept again at LNA 40 VGA 24 (14 dB less gain there)',
+  );
 });

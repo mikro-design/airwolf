@@ -49,11 +49,15 @@ public:
     SweepRange span;
     double start_hz=0;  // lower edge of the first output bin
     std::vector<float> peak,mean;
+    // Per 5 MHz slice: the share of the tuning's samples with I or Q at full
+    // scale (the front end clipped; the slice's levels are not to be trusted
+    // and intermodulation can smear strong signals). -1: not measured yet.
+    std::vector<float> clipped;
   };
 
   // full_scale: the sample magnitude of 0 dBFS (128 for HackRF int8; 2^(bits-1)
   // for the Pluto's signed ADC codes).
-  explicit SweepSpectrum(std::vector<SweepRange> ranges,float full_scale=128):fft_(full_scale){
+  explicit SweepSpectrum(std::vector<SweepRange> ranges,float full_scale=128):fft_(full_scale),clip_level_(full_scale-1){
     if(ranges.empty()||ranges.size()>10)throw std::invalid_argument("A sweep needs 1 to 10 frequency ranges");
     std::sort(ranges.begin(),ranges.end(),[](auto a,auto b){return a.start_mhz<b.start_mhz;});
     for(auto& r:ranges){
@@ -68,6 +72,8 @@ public:
       const std::size_t bins=(r.span.stop_mhz-r.span.start_mhz)/20*step_bins;
       r.peak.assign(bins,0);r.mean.assign(bins,0);
       peak_.emplace_back(bins,0.f);sum_.emplace_back(bins,0.0);count_.emplace_back(bins,0U);
+      const std::size_t slices=bins/(slice_bins/combine);
+      r.clipped.assign(slices,-1.f);clip_.emplace_back(slices,0U);seen_.emplace_back(slices,0U);
     }
   }
   const std::vector<Range>& ranges()const{return ranges_;}
@@ -114,6 +120,9 @@ public:
     }
     if(index==ranges_.size()||at%5000000){++rejected_;return false;}
     peak_fine_.fill(0);sum_fine_.fill(0);
+    std::uint64_t clipped=0;
+    for(std::size_t i=0;i<count*fft_size;++i)
+      if(std::abs(static_cast<float>(iq[2*i]))>=clip_level_||std::abs(static_cast<float>(iq[2*i+1]))>=clip_level_)++clipped;
     // The receiver's DC (LO leakage, I/Q bias) comes off before the FFT: each
     // window's own Hann-weighted mean, so its DC bin is exactly zero and the
     // bias cannot leak through the window into the kept slices. A window is
@@ -126,6 +135,10 @@ public:
     // DC-centered FFT bin k lies at LO + (k - N/2) * fft_bin_hz, LO = f + 7.5 MHz.
     place(index,at,fft_size/8,count);              // [f, f+5) MHz
     place(index,at+10000000,5*fft_size/8,count);   // [f+10, f+15) MHz
+    for(const auto slice:{at/5000000,at/5000000+2}){
+      if(slice>=clip_[index].size())continue;
+      clip_[index][slice]+=clipped;seen_[index][slice]+=count*fft_size;
+    }
     return true;
   }
 
@@ -151,6 +164,9 @@ public:
         out.mean[i]=decibels(static_cast<float>(sum_[r][i]/count_[r][i]));
       }
       std::fill(peak_[r].begin(),peak_[r].end(),0.f);std::fill(sum_[r].begin(),sum_[r].end(),0.0);std::fill(count_[r].begin(),count_[r].end(),0U);
+      for(std::size_t i=0;i<out.clipped.size();++i)
+        out.clipped[i]=seen_[r][i]?static_cast<float>(double(clip_[r][i])/seen_[r][i]):-1.f;
+      std::fill(clip_[r].begin(),clip_[r].end(),0U);std::fill(seen_[r].begin(),seen_[r].end(),0U);
     }
     return ranges_;
   }
@@ -174,6 +190,8 @@ private:
   std::vector<std::vector<float>> peak_;
   std::vector<std::vector<double>> sum_;
   std::vector<std::vector<std::uint32_t>> count_;
+  float clip_level_;
+  std::vector<std::vector<std::uint64_t>> clip_,seen_;
   std::uint64_t passes_=0,rejected_=0;
   bool started_=false;
 };

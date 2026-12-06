@@ -3,6 +3,7 @@
 // how it ran, what was and was not listened to, then each device.
 import { gainLabel, type Changes } from './baseline';
 import { frontOf, gainText } from './agc';
+import { backedOffSpans, clippedSpans } from './sweep';
 import { pcapUnsupported, writePcapng } from './capture';
 import type { DiscoveryState } from './discovery';
 import type { Device } from './inventory';
@@ -101,6 +102,16 @@ export function coverageGaps(state: DiscoveryState) {
   // FDD NR bands lie between 617 and 2690 MHz (n71 to n7), TDD up to 3800.
   if (covers(617, 3800) && !state.searches?.nr)
     gaps.push('5G NR cells below the noise (band search off)');
+  const clipped = clippedSpans(state.occupancy);
+  if (clipped.length)
+    gaps.push(
+      `weak signals near strong ones where the sweep overloaded (${clipped
+        .map(
+          (c) =>
+            `${c.low.toFixed(0)}-${c.high.toFixed(0)} MHz in ${Math.round(c.share * 100)}% of sweeps`,
+        )
+        .join(', ')})`,
+    );
   if (state.profile === 'quick') gaps.push('quick profile: fewer tunings, shorter listens, no GPS');
   const uncovered = [
     [2400, 2483.5, 'the 2.4 GHz ISM band'],
@@ -139,6 +150,10 @@ export function scanReportText(
       byDecoder.size ? ` (${[...byDecoder].map(([name, n]) => `${name} ${n}`).join(', ')})` : ''
     } · ${state.emissions.filter((e) => !e.spur).length} emissions in the sweep`,
   );
+  for (const b of backedOffSpans(state.occupancy))
+    lines.push(
+      `Sweep overloaded at ${b.low}-${b.high} MHz: swept again at ${gainText(b.gain)} (${b.offsetDb} dB less gain there)`,
+    );
   const lowered = tuned.filter((r) => r.gainSteps);
   if (lowered.length)
     lines.push(

@@ -7,6 +7,7 @@ import type { Emission } from './sweep';
 import type { Device } from './inventory';
 import { compareDevices, type Baseline } from './baseline';
 import { frontOf, gainText } from './agc';
+import { backedOffSpans, clippedSpans } from './sweep';
 
 export const mhz = (hz: number) => (hz / 1e6).toFixed(3);
 export const widthText = (hz: number) =>
@@ -131,6 +132,20 @@ export function activityReport(state: DiscoveryState, region: Region, baseline?:
     passes: state.occupancy.passes,
     lnaGain: state.occupancy.lna,
     vgaGain: state.occupancy.vga,
+    // HackRF: 5 MHz sweep slices whose front end clipped in at least 5% of sweeps.
+    sweepClipped: clippedSpans(state.occupancy).map((c) => ({
+      lowMHz: c.low,
+      highMHz: c.high,
+      share: c.share,
+    })),
+    // HackRF: bands swept again lower because the first sweep clipped there;
+    // their levels are raised by offsetDb to read as at lnaGain/vgaGain.
+    sweepBackoff: backedOffSpans(state.occupancy).map((b) => ({
+      lowMHz: b.low,
+      highMHz: b.high,
+      gain: gainText(b.gain),
+      offsetDb: b.offsetDb,
+    })),
     bandPlan: region,
     emissions: state.emissions.map((e) => ({
       lowHz: e.lowHz,
@@ -142,6 +157,7 @@ export function activityReport(state: DiscoveryState, region: Region, baseline?:
       firstSeen: Number.isNaN(e.firstSeen) ? null : new Date(e.firstSeen).toISOString(),
       lastSeen: Number.isNaN(e.lastSeen) ? null : new Date(e.lastSeen).toISOString(),
       likelySpur: e.spur,
+      ...(e.clipped !== undefined ? { sweepClippedShare: e.clipped } : {}),
       likelyUses: e.spur ? [] : likelyUses(e.centerHz, region).map((u) => u.label),
       candidates: e.candidates.map((c) => ({
         label: c.label,
