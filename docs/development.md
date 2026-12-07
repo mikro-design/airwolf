@@ -71,6 +71,17 @@ Baseline on 2026-12-07 (macOS arm64), lines:
 | `src/components`, `src/hooks`, `App.tsx` |     ~0% |
 | Native, our sources (`ctest`)            |   88.9% |
 
+### Sanitizers and fuzzing
+
+`npm run native:sanitize` builds the native tree with AddressSanitizer and UndefinedBehaviorSanitizer in `native/build-asan` (`-DAIRWOLF_SANITIZE=ON`, about 7 minutes with 4 jobs) and runs `ctest` with 3 jobs (about 17 minutes). UBSan reports an error and lets the process continue, so a test can pass with a report; the script writes reports to files and fails if there is any, from passing tests too. Extra arguments go to `ctest`, for example `-- -R gps`. Its first run found an out-of-bounds read in the GPS cross-correlation check (`native/gps/lock.hpp`), fixed with it. Run it after changing native parsing or buffer code; it is not part of the release workflow.
+
+`native/fuzz` holds fuzz harnesses for parsers of untrusted input, in the standard `LLVMFuzzerTestOneInput` form:
+
+- `fuzz_context.cpp`: packet-context files a person may open: EnOcean (AFER) and GPS (AWGP) contexts and LoRa (AWLR) metadata.
+- `fuzz_frames.cpp`: frames from the air: BLE extended advertising headers and periodic ACAD, BLE CONNECT_IND, Wi-Fi A-MPDU and HT-SIG, EnOcean, DSRC and ESB.
+
+Each harness can wrap its input in valid framing (pcap headers, magic numbers, CRCs) so mutations reach the parsing behind those checks; `native/fuzz/corpus` holds seeds. Apple Clang has no libFuzzer runtime, so by default the harnesses link a stand-alone driver: `ctest` (`native-fuzz-*`) replays the seeds and 20,000 seeded random mutations, without coverage guidance. Under `native:sanitize` this is a quick memory-safety regression check. For real fuzzing, configure with LLVM Clang and `-DAIRWOLF_LIBFUZZER=ON` (for example Homebrew `llvm` or Linux) together with `-DAIRWOLF_SANITIZE=ON`, then run `airwolf-fuzz-context native/fuzz/corpus/context`. The stand-alone driver writes a failing input to `fuzz-failure-<harness>.bin`; pass that file to the harness to reproduce it. The Wireshark-based decoder (`airwolf-decode`) is not covered by these harnesses.
+
 The native integration tests require `npm run native:build` first. Optional independent oracle tests using TShark skip when it is absent; TShark is never used by the app. `AIRWOLF_REFERENCE_CAPTURE` optionally points to a local BLE PCAP for comparison; `AIRWOLF_REFERENCE_REPORT` selects an aggregate JSON output path. Real captures and host-specific reports are excluded from Git. Do not add local radio captures to public commits accidentally.
 
 `native-channel` exercises the actual offset/filter/decimator path with generated BLE, O-QPSK and EnOcean IQ, including DC and adjacent-channel blockers. `native/build/airwolf-channel-tests benchmark` measures filter plus decoder throughput on zero-valued input at 20 MS/s; it is a CPU benchmark, not USB or RF validation. It has no fixed CI speed threshold. Hardware validation must separately check decoded frames and queue-drop counters.

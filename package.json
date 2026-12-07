@@ -24,6 +24,7 @@
     "lint": "eslint . --max-warnings 24",
     "coverage": "vitest run --coverage",
     "native:coverage": "node scripts/native-coverage.mjs",
+    "native:sanitize": "node scripts/native-sanitize.mjs",
     "native:build": "npm run native:deps && cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DAIRWOLF_WITH_IIO=ON && cmake --build native/build --config Release --parallel",
     "native:test": "npm run native:build && ctest --test-dir native/build -C Release --output-on-failure",
     "native:stage": "node scripts/stage-native.mjs && npm run native:source",

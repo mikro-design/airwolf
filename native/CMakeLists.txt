@@ -20,6 +20,16 @@ if(AIRWOLF_COVERAGE)
   add_compile_options(-fprofile-instr-generate -fcoverage-mapping)
   add_link_options(-fprofile-instr-generate)
 endif()
+# AddressSanitizer and UndefinedBehaviorSanitizer for the whole native tree
+# (Clang or GCC). See docs/development.md, "Sanitizers and fuzzing".
+option(AIRWOLF_SANITIZE "Build native code with ASan and UBSan" OFF)
+if(AIRWOLF_SANITIZE)
+  if(MSVC)
+    message(FATAL_ERROR "AIRWOLF_SANITIZE needs Clang or GCC")
+  endif()
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
+  add_link_options(-fsanitize=address,undefined)
+endif()
 find_package(Threads REQUIRED)
 option(AIRWOLF_WITH_DISSECTOR "Build the bundled native packet decoder" ON)
 if(AIRWOLF_WITH_DISSECTOR)
@@ -337,3 +347,25 @@ endif()
 
 # R&S FSW signal analyzer over LAN: no third-party library, always built.
 add_subdirectory(fsw)
+
+# Fuzz harnesses for parsers of untrusted input (native/fuzz). With
+# AIRWOLF_LIBFUZZER (LLVM Clang with its fuzzer runtime, not Apple Clang) they
+# build as libFuzzer targets to run by hand. Otherwise they use the
+# stand-alone driver, and ctest replays the seed corpus plus 20,000 seeded
+# mutations: a quick regression check, strongest with AIRWOLF_SANITIZE.
+option(AIRWOLF_LIBFUZZER "Build the fuzz harnesses as libFuzzer targets" OFF)
+foreach(harness context frames)
+  if(AIRWOLF_LIBFUZZER)
+    add_executable(airwolf-fuzz-${harness} fuzz/fuzz_${harness}.cpp)
+    target_compile_options(airwolf-fuzz-${harness} PRIVATE -fsanitize=fuzzer)
+    target_link_options(airwolf-fuzz-${harness} PRIVATE -fsanitize=fuzzer)
+  else()
+    add_executable(airwolf-fuzz-${harness} fuzz/fuzz_${harness}.cpp fuzz/driver.cpp)
+    add_test(NAME native-fuzz-${harness}
+      COMMAND airwolf-fuzz-${harness} "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/${harness}")
+    set_tests_properties(native-fuzz-${harness} PROPERTIES
+      ENVIRONMENT "AIRWOLF_FUZZ_RUNS=20000;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1"
+      TIMEOUT 300)
+  endif()
+  target_link_libraries(airwolf-fuzz-${harness} PRIVATE airwolf_dsp)
+endforeach()
