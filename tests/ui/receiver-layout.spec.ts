@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 for (const viewport of [
   { width: 1440, height: 1000 },
   { width: 1280, height: 720 },
+  // The desktop window's minimum size.
+  { width: 1000, height: 700 },
 ]) {
   test(`capture controls stay fixed as GPS tracking grows at ${viewport.width}×${viewport.height}`, async ({
     page,
@@ -32,9 +34,21 @@ for (const viewport of [
     const initial = await actions.boundingBox();
     expect(initial).not.toBeNull();
     expect(initial!.y + initial!.height).toBeLessThan(viewport.height);
-    for (const profile of ['GPS', 'BLE', 'LTE', 'Zigbee', 'GPS']) {
+    // The window never scrolls as a whole: the start button, gains and packet
+    // filter are always on screen, whatever the protocol.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+      viewport.height,
+    );
+    await expect(page.getByPlaceholder(/Filter by text/)).toBeInViewport();
+    // The sidebar header (name, help, settings) fits the sidebar's width.
+    expect(
+      await page.locator('.sidebar-brand').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    for (const profile of ['GPS', 'BLE', 'LTE', 'Zigbee', 'Wi-Fi', 'LoRa', 'DSRC', 'GPS']) {
       await page.getByRole('button', { name: profile, exact: true }).click();
       expect(await actions.boundingBox()).toEqual(initial);
+      await expect(page.getByLabel('LNA gain')).toBeInViewport({ ratio: 1 });
+      await expect(page.getByLabel('VGA gain')).toBeInViewport({ ratio: 1 });
     }
     await page.getByRole('button', { name: 'Start receiver', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Stop receiver', exact: true })).toBeInViewport();

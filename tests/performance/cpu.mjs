@@ -79,6 +79,10 @@ const snapshot = async () => ({
 try {
   const page = await app.firstWindow();
   await page.waitForSelector('.packet-panel');
+  // The intro animates for about 4 s; measuring during it inflates the first case.
+  await page.locator('.startup').waitFor({ state: 'detached', timeout: 15000 });
+  const performance = await page.context().newCDPSession(page);
+  await performance.send('Performance.enable', { timeDomain: 'threadTicks' });
   await page.evaluate(() => {
     window.benchmark = {
       spectra: 0,
@@ -111,9 +115,17 @@ try {
         batches: window.benchmark.batches,
       };
     });
+    // Renderer work counters: unlike CPU percentages they barely move with
+    // machine load, so two builds compare across sessions.
+    const metrics = async () =>
+      Object.fromEntries(
+        (await performance.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]),
+      );
+    const work = await metrics();
     const before = await snapshot();
     await page.waitForTimeout(seconds * 1000);
     const after = await snapshot();
+    const workAfter = await metrics();
     const elapsed = (after.time - before.time) / 1000;
     const processes = after.electron.map((p) => {
       const old = before.electron.find((b) => b.pid === p.pid);
@@ -151,6 +163,19 @@ try {
       longTasks: stats.longTasks.length,
       maxLongTaskMs: Math.max(0, ...stats.longTasks),
       rows: stats.rows,
+      renderer: Object.fromEntries(
+        [
+          ['layoutsPerSecond', 'LayoutCount', 1],
+          ['styleRecalcsPerSecond', 'RecalcStyleCount', 1],
+          ['layoutMsPerSecond', 'LayoutDuration', 1000],
+          ['styleMsPerSecond', 'RecalcStyleDuration', 1000],
+          ['scriptMsPerSecond', 'ScriptDuration', 1000],
+          ['taskMsPerSecond', 'TaskDuration', 1000],
+        ].map(([key, name, scale]) => [
+          key,
+          +((((workAfter[name] ?? 0) - (work[name] ?? 0)) * scale) / elapsed).toFixed(1),
+        ]),
+      ),
       last: after.native.length ? stats.last : null,
     };
     results.push(result);

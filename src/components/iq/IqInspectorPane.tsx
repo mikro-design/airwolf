@@ -50,22 +50,22 @@ export default function IqInspectorPane({
         }}
       />
       <aside className="iq-inspection">
-        <div className="iq-inspect-heading">
-          <b>Selection inspector</b>
-          <small>
-            {decoding
-              ? 'Waiting for native IQ replay'
-              : target
-                ? 'Recovered from selected IQ'
-                : 'Choose IQ to inspect recovered fields'}
-          </small>
-          {reference && (
-            <span>
-              Captured #{reference.id} · {reference.type} · {reference.bytes.length} B
-            </span>
-          )}
-        </div>
         <Inspector
+          emptyText={
+            decoding
+              ? 'Waiting for native IQ replay…'
+              : 'Select IQ, or a frame in the timeline, to inspect the fields recovered from it.'
+          }
+          note={
+            target || reference ? (
+              <>
+                {target && 'Recovered from the selected IQ'}
+                {target && reference && ' · '}
+                {reference &&
+                  `${target ? 'captured' : 'Captured'} #${reference.id} · ${reference.type} · ${reference.bytes.length} B`}
+              </>
+            ) : undefined
+          }
           expanded={false}
           onExpand={() => onWidth(width === 650 ? 360 : 650)}
           frame={inspectorFrame}

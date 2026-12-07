@@ -22,6 +22,7 @@ import {
   type SweepPreset,
 } from '../../lib/sweep';
 import type { DiscoveryChoices } from '../../hooks/useDiscovery';
+import ActionMenu from '../ActionMenu';
 
 export default function DiscoveryControls({
   choices,
@@ -170,53 +171,17 @@ export default function DiscoveryControls({
             {Math.ceil((nrSearchTunings * nrBandSearchDwell) / 60)} min more)
           </label>
         )}
-        <button
-          className="button"
-          disabled={!state || state.phase === 'verifying'}
-          onClick={onSave}
-        >
-          <Download size={14} /> Save results
-        </button>
-        <button
-          className="button"
-          disabled={!state?.emissions.length}
-          title="The emissions as a spreadsheet, one row each, in the current order"
-          onClick={onCsv}
-        >
-          <FileSpreadsheet size={14} /> Export CSV
-        </button>
-        <button
-          className="button"
-          disabled={!state?.devices?.length}
-          title="The devices as a spreadsheet, one row each"
-          onClick={onDevicesCsv}
-        >
-          <FileSpreadsheet size={14} /> Devices CSV
-        </button>
-        <button
-          className="button"
-          disabled={!state?.captured?.kept}
-          title={`Every valid frame the decoders heard in this scan, as one PCAPNG for Wireshark${state?.captured?.dropped ? ` (${state.captured.dropped.toLocaleString()} later frames were past the ${state.captured.kept.toLocaleString()}-frame limit)` : ''}`}
-          onClick={onPcap}
-        >
-          <Download size={14} /> Frames PCAP
-        </button>
-        <button
-          className="button"
-          disabled={!state}
-          title="A plain-text report in the manner of nmap: how the scan ran, what it did not cover, then each device"
-          onClick={onTextReport}
-        >
-          <FileText size={14} /> Text report
-        </button>
-        <button
-          className="button"
-          disabled={!state || (state.phase !== 'complete' && state.phase !== 'stopped')}
-          title="Keep this run as the reference; later runs report what is new, gone or stronger"
-          onClick={onBaseline}
-        >
-          <Bookmark size={14} /> Use as baseline
-        </button>
+      </div>
+      <div className="forensics-actions">
+        {running ? (
+          <button className="button" onClick={onStop}>
+            <Square size={13} /> Stop
+          </button>
+        ) : (
+          <button className="button primary" onClick={onStart}>
+            <Radar size={14} /> Find signals
+          </button>
+        )}
         {running && state?.phase === 'verifying' && state.profile === 'watch' && (
           <button
             className="button"
@@ -235,15 +200,58 @@ export default function DiscoveryControls({
             <StepForward size={13} /> Stop sweep and confirm
           </button>
         )}
-        {running ? (
-          <button className="button" onClick={onStop}>
-            <Square size={13} /> Stop
-          </button>
-        ) : (
-          <button className="button primary" onClick={onStart}>
-            <Radar size={14} /> Find signals
-          </button>
-        )}
+        <span className="forensics-actions-gap" />
+        <ActionMenu
+          label="Save and export"
+          icon={<Download size={14} />}
+          disabled={!state}
+          items={[
+            {
+              label: 'Save results',
+              icon: <Download size={14} />,
+              disabled: !state || state.phase === 'verifying',
+              title: 'The emissions, candidates and decoder results as JSON',
+              onSelect: onSave,
+            },
+            {
+              label: 'Export CSV',
+              icon: <FileSpreadsheet size={14} />,
+              disabled: !state?.emissions.length,
+              title: 'The emissions as a spreadsheet, one row each, in the current order',
+              onSelect: onCsv,
+            },
+            {
+              label: 'Devices CSV',
+              icon: <FileSpreadsheet size={14} />,
+              disabled: !state?.devices?.length,
+              title: 'The devices as a spreadsheet, one row each',
+              onSelect: onDevicesCsv,
+            },
+            {
+              label: 'Frames PCAP',
+              icon: <Download size={14} />,
+              disabled: !state?.captured?.kept,
+              title: `Every valid frame the decoders heard in this scan, as one PCAPNG for Wireshark${state?.captured?.dropped ? ` (${state.captured.dropped.toLocaleString()} later frames were past the ${state.captured.kept.toLocaleString()}-frame limit)` : ''}`,
+              onSelect: onPcap,
+            },
+            {
+              label: 'Text report',
+              icon: <FileText size={14} />,
+              disabled: !state,
+              title:
+                'A plain-text report in the manner of nmap: how the scan ran, what it did not cover, then each device',
+              onSelect: onTextReport,
+            },
+          ]}
+        />
+        <button
+          className="button"
+          disabled={!state || (state.phase !== 'complete' && state.phase !== 'stopped')}
+          title="Keep this run as the reference; later runs report what is new, gone or stronger"
+          onClick={onBaseline}
+        >
+          <Bookmark size={14} /> Use as baseline
+        </button>
       </div>
       <p className="forensics-note">
         {analyzer

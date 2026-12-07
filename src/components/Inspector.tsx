@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -26,6 +26,10 @@ interface Props {
   onViewIq?: () => void;
   iqRetrieving?: boolean;
   hideIqLink?: boolean;
+  /** Shown when no frame is selected. */
+  emptyText?: string;
+  /** A line under the heading saying where the frame comes from. */
+  note?: ReactNode;
 }
 export default function Inspector({
   expanded,
@@ -38,6 +42,8 @@ export default function Inspector({
   onViewIq,
   iqRetrieving,
   hideIqLink = false,
+  emptyText = 'Select a packet to inspect its fields and bytes.',
+  note,
 }: Props) {
   const [selected, setSelected] = useState('fc'),
     [open, setOpen] = useState(true),
@@ -166,8 +172,9 @@ export default function Inspector({
           </button>
         </div>
       </div>
+      {note && <div className="inspector-note">{note}</div>}
       {!frame ? (
-        <div className="empty">Select a packet to inspect its fields and bytes.</div>
+        <div className="empty">{emptyText}</div>
       ) : loading ? (
         <div className="empty inspector-loading" role="status">
           <span className="decode-spinner" aria-hidden="true" />
@@ -355,9 +362,15 @@ export default function Inspector({
                   <Copy size={13} />
                 </button>
               </div>
-              <div className="hex-columns">
-                <span>OFFSET</span>
-                <span>00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F</span>
+              <div className="hex-row hex-columns" aria-hidden="true">
+                <span className="hex-offset">OFFSET</span>
+                <div>
+                  {Array.from({ length: 16 }, (_, c) => (
+                    <span className="hex-col" key={c}>
+                      {hex(c, 2)}
+                    </span>
+                  ))}
+                </div>
               </div>
               {Array.from({ length: Math.ceil(frame.bytes.length / 16) }, (_, r) => (
                 <div className="hex-row" key={r}>

@@ -1,7 +1,8 @@
 // Runs Find signals: owns the discovery runner (src/lib/discovery.ts), its
 // state as it develops, starting, finishing and stopping it, and the data tee
 // copy of the report. Stops when the view is hidden or unmounted.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { settings } from '../lib/settings';
 import type { Region } from '../lib/bandplan';
 import { compare, loadBaseline } from '../lib/baseline';
 import { scanReportText } from '../lib/scan-report';
@@ -25,21 +26,9 @@ export function useDiscoveryOptions() {
   const [nrSearch, setNrSearch] = useState(false);
   const [wifi5Search, setWifi5Search] = useState(false);
   const [profile, setProfile] = useState<ScanProfile>('normal');
-  const [region, setRegion] = useState<Region>(() => {
-    try {
-      return localStorage.getItem('airwolf.bandPlan') === 'US' ? 'US' : 'EU';
-    } catch {
-      return 'EU';
-    }
-  });
-  const chooseRegion = (r: Region) => {
-    setRegion(r);
-    try {
-      localStorage.setItem('airwolf.bandPlan', r);
-    } catch {
-      // Not remembered; the choice still applies.
-    }
-  };
+  // Shared with Settings.
+  const region = useSyncExternalStore(settings.subscribe, settings.bandPlan);
+  const chooseRegion = (r: Region) => settings.setBandPlan(r);
   return {
     preset,
     setPreset,

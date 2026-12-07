@@ -3,11 +3,14 @@ const {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   net,
   protocol,
   session,
   safeStorage,
+  shell,
 } = require('electron');
+const { menuTemplate } = require('./app-menu.cjs');
 const path = require('node:path');
 const { createRadio, validate } = require('./radio.cjs');
 const { createIqCapture } = require('./iq-capture.cjs');
@@ -193,6 +196,16 @@ app.whenReady().then(() => {
   } catch {
     /* Not turned on yet. */
   }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      menuTemplate({
+        send: (command) => send('menu:command', command),
+        openExternal: (url) => void shell.openExternal(url),
+        version: app.getVersion(),
+        packaged: app.isPackaged,
+      }),
+    ),
+  );
   confineFileProtocol(protocol, net, path.join(__dirname, '../dist'));
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false),

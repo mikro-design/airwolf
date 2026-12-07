@@ -1,6 +1,6 @@
 // Find signals: scan controls, progress, what the decoders confirmed, changes
 // since the baseline and all detected energy. useDiscovery runs the scan.
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   activityCsv,
   activityReport,
@@ -30,10 +30,21 @@ interface Props {
   onEnd(): void;
   onOpen(target: SurveyTarget): Promise<void>;
   onControls(controls: { start(profile?: ScanProfile): void; stop(): Promise<void> }): void;
+  /** Whether Sensitive mode (gains set per tuning) is chosen. */
+  onSensitive?(sensitive: boolean): void;
 }
 
-export default function Discovery({ visible, config, onBegin, onEnd, onOpen, onControls }: Props) {
+export default function Discovery({
+  visible,
+  config,
+  onBegin,
+  onEnd,
+  onOpen,
+  onControls,
+  onSensitive,
+}: Props) {
   const choices = useDiscoveryOptions();
+  useEffect(() => onSensitive?.(choices.sensitive), [choices.sensitive, onSensitive]);
   // Kept while the view is hidden.
   const [showSpurs, setShowSpurs] = useState(false);
   const [sort, setSort] = useState<ReportSort>('frequency');

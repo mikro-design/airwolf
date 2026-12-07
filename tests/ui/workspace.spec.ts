@@ -1429,7 +1429,7 @@ for (const count of [2000, 10000]) {
     });
     await expect(page.locator('.table-footer')).toContainText(`${count} of ${count} frames`);
     const list = page.locator('.packet-scroll');
-    for (const width of [1512, 1000]) {
+    for (const width of [1512, 999]) {
       await page.setViewportSize({ width, height: 940 });
       expect(await list.evaluate((el) => getComputedStyle(el).overflowAnchor)).toBe('none');
       for (const view of ['Table', 'Frames']) {

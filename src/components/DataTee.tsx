@@ -86,9 +86,12 @@ export default function DataTee({ onClose }: { onClose: () => void }) {
                 onChange={() => void toggle()}
               />
               <span>
-                {state?.enabled
-                  ? `On · ${state.clients} client${state.clients === 1 ? '' : 's'} connected`
-                  : 'Off'}
+                Stream to local programs{' '}
+                <span className="muted">
+                  {state?.enabled
+                    ? `· on · ${state.clients} client${state.clients === 1 ? '' : 's'} connected`
+                    : '· off'}
+                </span>
               </span>
             </label>
             {state && window.tee.allowControl && (
@@ -102,9 +105,8 @@ export default function DataTee({ onClose }: { onClose: () => void }) {
                     onChange={() => void toggleControl()}
                   />
                   <span>
-                    {state.control
-                      ? 'Agents may control the radio'
-                      : 'Agents may not control the radio'}
+                    Allow agents to control the radio{' '}
+                    <span className="muted">{state.control ? '· allowed' : '· off'}</span>
                   </span>
                 </label>
                 <p className="tuning-note">

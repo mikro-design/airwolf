@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import './startup.css';
+import { settings } from '../lib/settings';
 
 /** A short, skippable intro. Unmount it entirely so no animation runs during capture. */
 export default function Startup({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<'intro' | 'leaving' | 'done'>(() =>
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'done' : 'intro',
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches || !settings.intro()
+      ? 'done'
+      : 'intro',
   );
   useEffect(() => {
     if (phase === 'done') return;

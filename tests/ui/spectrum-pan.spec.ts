@@ -64,7 +64,7 @@ test('drag pans across the sampled band and the wheel zooms, without retuning', 
   await expect(frequency).toHaveValue('2425.000');
 
   // Centred: the tone at 2428.5 MHz is off screen, so Peak finds nothing there.
-  await page.getByRole('button', { name: 'Peak', exact: true }).click();
+  await page.getByRole('button', { name: 'Peak search', exact: true }).click();
   await expect(page.locator('.spectrum-marker-table', { hasText: '2428.5' })).toHaveCount(0);
   const clear = page.getByRole('button', { name: 'Clear markers' });
   if (await clear.count()) await clear.click();
@@ -83,7 +83,7 @@ test('drag pans across the sampled band and the wheel zooms, without retuning', 
   await expect(frequency).toHaveValue('2425.000');
   expect(await page.evaluate(() => (window as any).panTest.configs.length)).toBe(1);
   await send(page);
-  await page.getByRole('button', { name: 'Peak', exact: true }).click();
+  await page.getByRole('button', { name: 'Peak search', exact: true }).click();
   await expect(page.getByLabel('Spectrum markers')).toContainText('2428.5');
   await page.getByRole('button', { name: 'Clear markers' }).click();
 

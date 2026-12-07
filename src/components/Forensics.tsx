@@ -10,10 +10,19 @@ interface Props {
   onEnd(): void;
   onOpen(target: SurveyTarget): Promise<void>;
   onControls(controls: { start(): void; stop(): Promise<void> }): void;
+  onSensitive?(sensitive: boolean): void;
 }
 // One flow: map where the energy is, let the decoders say what it is, and
 // list what was found by protocol. No channel lists to pick from.
-export default function Forensics({ visible, config, onBegin, onEnd, onOpen, onControls }: Props) {
+export default function Forensics({
+  visible,
+  config,
+  onBegin,
+  onEnd,
+  onOpen,
+  onControls,
+  onSensitive,
+}: Props) {
   // Hidden, not unmounted: the results stay for when the user comes back.
   return (
     <main
@@ -39,6 +48,7 @@ export default function Forensics({ visible, config, onBegin, onEnd, onOpen, onC
         onEnd={onEnd}
         onOpen={onOpen}
         onControls={onControls}
+        onSensitive={onSensitive}
       />
     </main>
   );

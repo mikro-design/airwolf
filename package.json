@@ -14,7 +14,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:ui": "playwright test",
-    "test:desktop": "node tests/desktop/lifecycle.mjs && node tests/desktop/discovery.mjs && node tests/desktop/discovery-pluto.mjs && node tests/desktop/follow.mjs && node tests/desktop/reception.mjs && node tests/desktop/wifi-ht.mjs && node tests/desktop/wifi-dsss.mjs && node tests/desktop/lte-paging.mjs && node tests/desktop/gps.mjs && node tests/desktop/iq.mjs && node tests/desktop/live-pcap.mjs && node tests/desktop/tee.mjs && node tests/desktop/mcp-control.mjs && node tests/desktop/mask.mjs && node tests/desktop/ble-periodic.mjs && node tests/desktop/pluto.mjs && npm run test:desktop:keys",
+    "test:desktop": "node tests/desktop/lifecycle.mjs && node tests/desktop/menu.mjs && node tests/desktop/discovery.mjs && node tests/desktop/discovery-pluto.mjs && node tests/desktop/follow.mjs && node tests/desktop/reception.mjs && node tests/desktop/wifi-ht.mjs && node tests/desktop/wifi-dsss.mjs && node tests/desktop/lte-paging.mjs && node tests/desktop/gps.mjs && node tests/desktop/iq.mjs && node tests/desktop/live-pcap.mjs && node tests/desktop/tee.mjs && node tests/desktop/mcp-control.mjs && node tests/desktop/mask.mjs && node tests/desktop/ble-periodic.mjs && node tests/desktop/pluto.mjs && npm run test:desktop:keys",
     "benchmark:cpu": "node tests/performance/cpu.mjs",
     "package": "npm run native:build && npm run build && npm run native:stage && electron-builder --publish never",
     "package:dir": "npm run native:build && npm run build && npm run native:stage && electron-builder --dir --publish never",
@@ -29,11 +29,6 @@
     "native:source": "node scripts/bundle-native-source.mjs",
     "test:desktop:keys": "node tests/desktop/zigbee-keys.mjs && node tests/desktop/lorawan-keys.mjs"
   },
-  "dependencies": {
-    "lucide-react": "^0.468.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
-  },
   "devDependencies": {
     "@playwright/test": "^1.56.0",
     "@types/node": "^24.0.0",
@@ -42,7 +37,10 @@
     "@vitejs/plugin-react": "^5.0.0",
     "electron": "^45.3.0",
     "electron-builder": "^26.18.0",
+    "lucide-react": "^0.468.0",
     "prettier": "^3.9.10",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "typescript": "^5.9.0",
     "vite": "^7.0.0",
     "vitest": "^4.1.12"
@@ -159,7 +157,7 @@
     }
   },
   "overrides": {
-    "minimatch": "^11.0.1"
+    "minimatch": "^11.0.10"
   },
   "homepage": "https://github.com/mikro-design/airwolf",
   "repository": {

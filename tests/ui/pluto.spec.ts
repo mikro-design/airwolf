@@ -69,7 +69,7 @@ test('Pluto has separate native receiver controls and preserves its settings int
   await page.getByRole('button', { name: 'BLE', exact: true }).click();
   await expect(page.getByLabel('Follow new connection')).toHaveCount(0);
   await page.getByRole('button', { name: 'Discovery', exact: true }).click();
-  await page.getByRole('button', { name: 'Start scan', exact: true }).click();
+  await page.getByRole('button', { name: 'Find signals', exact: true }).click();
   // Find signals steps the Pluto through the bands at one manual gain, on the
   // chosen receiver and RX input.
   await expect
@@ -83,7 +83,7 @@ test('Pluto has separate native receiver controls and preserves its settings int
   expect(
     await page.evaluate(() => (window as any).plutoStarts.at(-1).sweep.length),
   ).toBeGreaterThan(1);
-  await page.getByRole('button', { name: 'Stop scan', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
 });
 
 test('a late Pluto capability query cannot replace the selected HackRF device', async ({

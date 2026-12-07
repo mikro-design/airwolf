@@ -81,7 +81,7 @@ test('min hold, average trace and channel power', async ({ page }) => {
   };
 
   // A marker on the tone, then the three options from Display settings.
-  await page.getByRole('button', { name: 'Peak', exact: true }).click();
+  await page.getByRole('button', { name: 'Peak search', exact: true }).click();
   const m1 = page.getByLabel('Spectrum markers').locator('tbody tr').first();
   await expect(m1).toContainText('-30.0');
   await page.getByRole('button', { name: 'Display settings' }).click();

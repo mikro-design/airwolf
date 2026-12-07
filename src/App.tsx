@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Square, X } from 'lucide-react';
-import { HelpDialog, HexFrameDialog } from './components/AppDialogs';
+import { HelpDialog, HexFrameDialog, SettingsDialog } from './components/AppDialogs';
 import Catalog from './components/Catalog';
 import DataTee from './components/DataTee';
 import { useSpectrum } from './lib/spectrum-store';
@@ -42,6 +42,28 @@ import {
 import type { Frame } from './lib/types';
 import type { ScanProfile } from './lib/discovery';
 
+type AppCommand =
+  | 'workspace-live'
+  | 'workspace-discovery'
+  | 'workspace-iq'
+  | 'toggle-receiver'
+  | 'open-capture'
+  | 'export-capture'
+  | 'catalog'
+  | 'data-tee'
+  | 'help'
+  | 'settings';
+/** Ctrl (Windows, Linux) or ⌘ (macOS) plus these keys. The menu shows the same. */
+const SHORTCUTS: Record<string, AppCommand> = {
+  '1': 'workspace-live',
+  '2': 'workspace-discovery',
+  '3': 'workspace-iq',
+  enter: 'toggle-receiver',
+  o: 'open-capture',
+  e: 'export-capture',
+  ',': 'settings',
+};
+
 // Desktop starts idle with no fabricated traffic. Browser previews have no USB bridge.
 const initialMode: SourceMode = window.radio ? 'live' : 'demo';
 const initial = initialMode === 'demo' ? demoFrames() : [];
@@ -51,6 +73,8 @@ export default function App() {
   const [iqFocus, setIqFocus] = useState<{ id: string; packet: number } | null>(null);
   const [iqRetrieving, setIqRetrieving] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>('live');
+  // Discovery's Sensitive mode sets the gains itself; the sidebar then hides them.
+  const [discoverySensitive, setDiscoverySensitive] = useState(true);
   const surveyControls = useRef<{ start(profile?: ScanProfile): void; stop(): Promise<void> }>({
     start: () => {},
     stop: async () => {},
@@ -472,6 +496,74 @@ export default function App() {
     recordIq: (seconds) => recordIqRef.current(seconds),
   });
 
+  const primaryDisabled =
+    iqBusy || ((mode === 'live' || workspace === 'forensics') && !active && needsDeviceSelection);
+  /** The sidebar's primary button: start/stop the receiver, the demo or a Discovery scan. */
+  function primaryAction() {
+    if (workspace === 'forensics') {
+      if (survey.active) void surveyControls.current.stop().catch((e) => setNotice(e.message));
+      else surveyControls.current.start();
+    } else void toggleCapture();
+  }
+  // Commands from the keyboard and the application menu.
+  const commandRef = useRef<(command: AppCommand) => void>(() => {});
+  commandRef.current = (command) => {
+    switch (command) {
+      case 'workspace-live':
+        return void chooseWorkspace('live');
+      case 'workspace-discovery':
+        if (!iqBusy) void chooseWorkspace('forensics');
+        return;
+      case 'workspace-iq':
+        setIqFocus(null);
+        return void chooseWorkspace('iq');
+      case 'toggle-receiver':
+        if (
+          !primaryDisabled &&
+          (workspace === 'forensics' || (workspace === 'live' && mode !== 'import'))
+        )
+          primaryAction();
+        return;
+      case 'open-capture':
+        if (!iqBusy && !survey.active) fileRef.current?.click();
+        return;
+      case 'export-capture':
+        if (workspace === 'live' && filters.filtered.length) exportCapture();
+        return;
+      case 'catalog':
+        return dialogs.setCatalog(true);
+      case 'data-tee':
+        return dialogs.setTeeOpen(true);
+      case 'help':
+        return dialogs.setHelp(true);
+      case 'settings':
+        return dialogs.setSettingsOpen(true);
+    }
+  };
+  useEffect(() => {
+    // The menu shows the same keys. Whichever of window and menu sees a key
+    // second must not repeat it: a doubled Enter would start then stop.
+    let lastKey = { command: '', at: 0 };
+    const key = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const command = SHORTCUTS[event.key.toLowerCase()];
+      if (!command) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      lastKey = { command, at: performance.now() };
+      commandRef.current(command);
+    };
+    window.addEventListener('keydown', key);
+    const unsubscribe = window.appMenu?.onCommand((command) => {
+      if (command === lastKey.command && performance.now() - lastKey.at < 500) return;
+      commandRef.current(command as AppCommand);
+    });
+    return () => {
+      window.removeEventListener('keydown', key);
+      unsubscribe?.();
+    };
+  }, []);
+
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Receiver settings">
@@ -490,6 +582,7 @@ export default function App() {
           onOpenCapture={() => fileRef.current?.click()}
           onCatalog={() => dialogs.setCatalog(true)}
           onTee={() => dialogs.setTeeOpen(true)}
+          onSettings={() => dialogs.setSettingsOpen(true)}
         />
         <div className="receiver-scroll">
           <fieldset className="receiver-locked" disabled={iqBusy || survey.active}>
@@ -503,47 +596,55 @@ export default function App() {
                 )
               }
             />
-            <TuningControls
-              rx={rx}
-              onProfile={(p) => void chooseProfile(p)}
-              onTune={tune}
-              onSampleRate={(rate) => {
-                rx.setSampleRate(rate);
-                setData(null);
-              }}
-            />
-            <ProtocolSettings
-              rx={rx}
-              iqBusy={iqBusy}
-              spectrum={spectrum}
-              selectedFrame={selectedFrame}
-              addressFilter={filters.addressFilter}
-              onAddressFilter={filters.setAddressFilter}
-              onKeysChanged={dissection.keysChanged}
-              onTune={tune}
-              onNotice={setNotice}
-            />
-            {backend === 'hackrf' && <GainControls rx={rx} />}
+            {/* A scan chooses its own tunings: protocol, frequency and rate do not apply. */}
+            {workspace !== 'forensics' && (
+              <>
+                <TuningControls
+                  rx={rx}
+                  onProfile={(p) => void chooseProfile(p)}
+                  onTune={tune}
+                  onSampleRate={(rate) => {
+                    rx.setSampleRate(rate);
+                    setData(null);
+                  }}
+                />
+                <ProtocolSettings
+                  rx={rx}
+                  iqBusy={iqBusy}
+                  spectrum={spectrum}
+                  selectedFrame={selectedFrame}
+                  addressFilter={filters.addressFilter}
+                  onAddressFilter={filters.setAddressFilter}
+                  onKeysChanged={dissection.keysChanged}
+                  onTune={tune}
+                  onNotice={setNotice}
+                />
+              </>
+            )}
+            {workspace === 'forensics' && (
+              <p className="tuning-note">
+                A scan chooses its own tunings across the bands selected on the right.
+                {backend === 'hackrf' &&
+                  (discoverySensitive
+                    ? ' Sensitive sets the gains for each tuning; turn it off to use your own.'
+                    : ' It uses the gains below.')}
+              </p>
+            )}
           </fieldset>
         </div>
-        {(mode !== 'import' || workspace === 'forensics') && (
+        {/* Gains stay beside Start/Stop, outside the scrolling settings: they are what
+            people change while receiving. */}
+        {backend === 'hackrf' && !(workspace === 'forensics' && discoverySensitive) && (
+          <fieldset className="receiver-locked receiver-gains" disabled={iqBusy || survey.active}>
+            <GainControls rx={rx} />
+          </fieldset>
+        )}
+        {/* Discovery (Find signals) and IQ Capture (Record IQ) have their own primary action. */}
+        {workspace === 'live' && mode !== 'import' && (
           <div className="receiver-actions">
             {' '}
-            <button
-              className="button primary"
-              disabled={
-                iqBusy ||
-                ((mode === 'live' || workspace === 'forensics') && !active && needsDeviceSelection)
-              }
-              onClick={() => {
-                if (workspace === 'forensics') {
-                  if (survey.active)
-                    void surveyControls.current.stop().catch((e) => setNotice(e.message));
-                  else surveyControls.current.start();
-                } else void toggleCapture();
-              }}
-            >
-              {(workspace === 'forensics' ? survey.active : active) ? (
+            <button className="button primary" disabled={primaryDisabled} onClick={primaryAction}>
+              {active ? (
                 mode === 'demo' ? (
                   <Pause size={14} />
                 ) : (
@@ -552,21 +653,17 @@ export default function App() {
               ) : (
                 <Play size={14} />
               )}{' '}
-              {workspace === 'forensics'
-                ? survey.active
-                  ? 'Stop scan'
-                  : 'Start scan'
-                : active
-                  ? mode === 'demo'
-                    ? 'Pause demo'
-                    : 'Stop receiver'
-                  : mode === 'demo'
-                    ? 'Run demo'
-                    : 'Start receiver'}
+              {active
+                ? mode === 'demo'
+                  ? 'Pause demo'
+                  : 'Stop receiver'
+                : mode === 'demo'
+                  ? 'Run demo'
+                  : 'Start receiver'}
             </button>
           </div>
         )}
-        {mode === 'live' && (
+        {workspace === 'live' && mode === 'live' && (
           <p className="tuning-note">Receiver changes briefly restart reception.</p>
         )}
       </aside>
@@ -574,6 +671,7 @@ export default function App() {
         visible={workspace === 'forensics'}
         config={iqConfig}
         onControls={registerSurveyControls}
+        onSensitive={setDiscoverySensitive}
         onBegin={beginSurvey}
         onEnd={survey.end}
         onOpen={openSurveyResult}
@@ -640,6 +738,7 @@ export default function App() {
                 changePacketFollow(mode !== 'import');
               }}
               onExport={exportCapture}
+              onDemo={() => void chooseMode('demo')}
             />
             <Inspector
               expanded={inspectorExpanded}
@@ -721,6 +820,25 @@ export default function App() {
         />
       )}
       {dialogs.help && <HelpDialog onClose={() => dialogs.setHelp(false)} />}
+      {dialogs.settingsOpen && (
+        <SettingsDialog
+          frameHistory={session.frameHistory}
+          onFrameHistory={(limit) => session.chooseFrameHistory(limit, mode === 'import')}
+          onTee={
+            window.tee
+              ? () => {
+                  dialogs.setSettingsOpen(false);
+                  dialogs.setTeeOpen(true);
+                }
+              : undefined
+          }
+          onHelp={() => {
+            dialogs.setSettingsOpen(false);
+            dialogs.setHelp(true);
+          }}
+          onClose={() => dialogs.setSettingsOpen(false)}
+        />
+      )}
     </div>
   );
 }
