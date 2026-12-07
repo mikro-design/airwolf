@@ -53,6 +53,21 @@ npm run lint
 
 `npm run lint` runs ESLint (`eslint.config.js`): the recommended JavaScript and TypeScript rules and React's rules of hooks, with browser, Electron (CommonJS) and Node globals where each applies. It allows 24 known `react-hooks/exhaustive-deps` warnings; a new warning or any error fails. Formatting stays with Prettier.
 
+### Coverage
+
+`npm run coverage` measures what the unit tests (`npm test`) execute in `src/` and `electron/`, and writes `coverage/index.html`. UI and desktop tests are not counted, so React components, hooks and `electron/main.cjs` show close to 0% even though Playwright and the desktop scripts exercise them.
+
+`npm run native:coverage` builds an instrumented tree in `native/build-coverage` (Clang, about 7 minutes with 4 jobs and 560 MB on disk), runs `ctest` with 3 jobs, and writes `coverage/native/summary.txt` and `lcov.info`. It reports our own sources only: the pinned receivers under `native/*-deps` and the patched copies CMake generates from them are excluded. `main.cpp` and the decoder headers are built into several executables with different `AIRWOLF_*` definitions, so the script reads each executable separately and counts a line as covered if any variant ran it. A single multi-object `llvm-cov report` would keep one copy of each function and give a total that depends on argument order. `-- --report-only` re-reports from the last run. Unit tests that start the native decoder use the uninstrumented `native/build`, so decoder files such as `dissect_lora.hpp` read lower here than they are tested.
+
+Baseline on 2026-12-07 (macOS arm64), lines:
+
+| Area                                     | Covered |
+| ---------------------------------------- | ------: |
+| `src/lib` (unit tests)                   |   92.3% |
+| `electron/` (unit tests)                 |   83.6% |
+| `src/components`, `src/hooks`, `App.tsx` |     ~0% |
+| Native, our sources (`ctest`)            |   88.9% |
+
 The native integration tests require `npm run native:build` first. Optional independent oracle tests using TShark skip when it is absent; TShark is never used by the app. `AIRWOLF_REFERENCE_CAPTURE` optionally points to a local BLE PCAP for comparison; `AIRWOLF_REFERENCE_REPORT` selects an aggregate JSON output path. Real captures and host-specific reports are excluded from Git. Do not add local radio captures to public commits accidentally.
 
 `native-channel` exercises the actual offset/filter/decimator path with generated BLE, O-QPSK and EnOcean IQ, including DC and adjacent-channel blockers. `native/build/airwolf-channel-tests benchmark` measures filter plus decoder throughput on zero-valued input at 20 MS/s; it is a CPU benchmark, not USB or RF validation. It has no fixed CI speed threshold. Hardware validation must separately check decoded frames and queue-drop counters.
