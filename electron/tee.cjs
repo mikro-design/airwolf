@@ -34,7 +34,7 @@ function teeSocketPath(userData, platform = process.platform) {
 function createTee({
   socketPath,
   requests = {},
-  emit = () => {},
+  emit = (_state) => {},
   info = () => ({}),
   details = {},
 }) {

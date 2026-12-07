@@ -54,6 +54,10 @@ function createState() {
   };
 }
 
+/**
+ * @param {any} entry
+ * @param {{ protocol?: string, address?: string[], validOnly?: boolean, source?: string }} filter
+ */
 function matches(entry, { protocol, address, validOnly, source }) {
   const p = entry.data;
   if (protocol && p.protocol !== protocol) return false;
@@ -450,7 +454,7 @@ function createServer({ socketPath, write, connect = net.connect, retryMs = 2000
         }
       }
     });
-    s.on('error', (e) => {
+    s.on('error', (/** @type {NodeJS.ErrnoException} */ e) => {
       state.error =
         e.code === 'ENOENT' || e.code === 'ECONNREFUSED'
           ? 'Airwolf is not running, or its data tee is off. Ask the person to open Airwolf and turn on "Data tee" in its left sidebar (see the help tool)'

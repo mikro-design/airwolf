@@ -2,6 +2,10 @@
 const { envelope } = require('./zigbee-secrets.cjs');
 const { createKeyVault, newKeyId, validLabel } = require('./key-vault.cjs');
 const { installCodeKey } = require('./zigbee-install-code.cjs');
+/**
+ * @param {{ file: string, safeStorage: any, platform?: NodeJS.Platform,
+ *   filesystem?: typeof import('node:fs') }} options
+ */
 function createZigbeeKeyStore({ file, safeStorage, platform = process.platform, filesystem }) {
   const validate = ({ keys, securityLevel }) => {
     if (!Array.isArray(keys)) throw new Error('Invalid vault');

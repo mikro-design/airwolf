@@ -49,7 +49,10 @@ npm run test:ui -- --workers=1
 npm run build && npm run test:desktop
 npm run format:check
 npm run lint
+npm run typecheck
 ```
+
+`npm run typecheck` (also part of `npm run build`) type-checks the renderer and tests with `tsconfig.json`, and the Electron main process with `tsconfig.electron.json`: plain JavaScript checked by TypeScript (`checkJs`) through JSDoc annotations, not yet strict. Turning on `strictNullChecks` there reports 45 errors, mostly `let x = null` bindings that need a JSDoc type.
 
 `npm run lint` runs ESLint (`eslint.config.js`): the recommended JavaScript and TypeScript rules and React's rules of hooks, with browser, Electron (CommonJS) and Node globals where each applies. It allows 24 known `react-hooks/exhaustive-deps` warnings; a new warning or any error fails. Formatting stays with Prettier.
 

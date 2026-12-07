@@ -130,14 +130,21 @@ function snapshotConfig(iqConfig, packet) {
   }
   return config;
 }
+/**
+ * The receiver process, with the IQ state of its reception kept beside it.
+ * @typedef {import('node:child_process').ChildProcessWithoutNullStreams & {
+ *   iqRecording?: boolean, iqSession?: string, iqPackets?: Map<any, any>,
+ *   iqConfig?: any, iqSequence?: number, iqPaused?: boolean,
+ *   iqPauseComplete?: any, iqPending?: any }} RadioChild
+ */
 function createRadio(
   sendSpectrum,
   sendStatus,
   dependencies = { spawn, execFile },
-  sendPacket = () => {},
-  sendRecording = () => {},
-  sendSweep = () => {},
-  sendMaskTrigger = () => {},
+  sendPacket = (_packet) => {},
+  sendRecording = (_recording) => {},
+  sendSweep = (_sweep) => {},
+  sendMaskTrigger = (_trigger, _config) => {},
 ) {
   let processHandle = null,
     stopping = null,
@@ -268,17 +275,19 @@ function createRadio(
     const args = config.sweep
       ? sweepArguments(config)
       : receiverArguments(config, recording, maskDirectory);
-    const child = dependencies.spawn(
-      config.backend === 'fsw'
-        ? fsw.executable()
-        : config.backend === 'pluto'
-          ? iio.executable()
-          : executable(config.decoder),
-      args,
-      {
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsHide: true,
-      },
+    const child = /** @type {RadioChild} */ (
+      dependencies.spawn(
+        config.backend === 'fsw'
+          ? fsw.executable()
+          : config.backend === 'pluto'
+            ? iio.executable()
+            : executable(config.decoder),
+        args,
+        {
+          stdio: ['pipe', 'pipe', 'pipe'],
+          windowsHide: true,
+        },
+      )
     );
     child.iqRecording = Boolean(recording);
     child.iqSession = randomUUID();
@@ -418,7 +427,7 @@ function createRadio(
       errors = (errors + chunk.toString()).slice(-3000);
     });
     child.stdin.on('error', () => {}); // A device failure may close stdin before a stop request arrives.
-    child.on('error', (error) =>
+    child.on('error', (/** @type {NodeJS.ErrnoException} */ error) =>
       fail(
         error.code === 'ENOENT'
           ? 'Native receiver not found. Run npm run native:build or set AIRWOLF_RADIO_PATH.'

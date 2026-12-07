@@ -2,6 +2,10 @@
 // DevAddr: on air in the clear) and labels, never key material.
 const { validateLoRaWanKeys } = require('./lorawan-secrets.cjs');
 const { createKeyVault, newKeyId, validLabel } = require('./key-vault.cjs');
+/**
+ * @param {{ file: string, safeStorage: any, platform?: NodeJS.Platform,
+ *   filesystem?: typeof import('node:fs') }} options
+ */
 function createLoRaWanKeyStore({ file, safeStorage, platform = process.platform, filesystem }) {
   const validate = ({ keys }) => {
     validateLoRaWanKeys(keys);
