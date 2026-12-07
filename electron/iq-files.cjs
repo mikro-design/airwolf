@@ -53,7 +53,7 @@ async function publishNew(from, to) {
 // An export interrupted by a crash leaves its hidden working folder beside
 // the user's files. Only folders of exactly that shape are touched.
 async function sweepExportFolders(parent) {
-  let names = [];
+  let names;
   try {
     names = await fs.readdir(parent);
   } catch {

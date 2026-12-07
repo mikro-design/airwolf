@@ -78,9 +78,11 @@ function createKeyVault({
         try {
           if (Date.now() - filesystem.statSync(lock).mtimeMs > 10000)
             filesystem.rmSync(lock, { force: true });
-        } catch {}
+        } catch {
+          // Another instance removed or renewed it; keep waiting.
+        }
         if (Date.now() > deadline)
-          throw new Error('Key vault is locked by another Airwolf instance');
+          throw new Error('Key vault is locked by another Airwolf instance', { cause: error });
         pause(10);
       }
     }
@@ -89,7 +91,9 @@ function createKeyVault({
     } finally {
       try {
         filesystem.rmSync(lock, { force: true });
-      } catch {}
+      } catch {
+        // A stale lock is cleared by the next save after 10 s.
+      }
     }
   }
   const usable = () =>
@@ -116,7 +120,9 @@ function createKeyVault({
     } catch {
       try {
         filesystem.rmSync(temporary, { force: true });
-      } catch {}
+      } catch {
+        // Best effort: the keys themselves were not changed.
+      }
       throw new Error('Could not update OS-protected keys. No key changes were applied.');
     } finally {
       encrypted?.fill(0);

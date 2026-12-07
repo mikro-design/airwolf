@@ -189,7 +189,8 @@ describe('PCAPNG reader', () => {
     ]);
     const [loaded] = readPcap(buffer(file), true);
     expect(loaded.bytes).toEqual(zigbee.bytes);
-    expect(loaded.time).toBeCloseTo(1_700_000_000.123456789, 6);
+    // 1,700,000,000.123456789 s, to the microseconds a double holds here.
+    expect(loaded.time).toBeCloseTo(1_700_000_000.123457, 6);
   });
 
   test('skips unknown blocks and starts over at a new section', () => {

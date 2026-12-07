@@ -510,7 +510,8 @@ function createRadio(
         if (value && value.request !== request) return;
         clearTimeout(timer);
         child.iqPending = null;
-        error ? reject(error) : resolve(value);
+        if (error) reject(error);
+        else resolve(value);
       };
       child.iqPending = { finish };
       child.stdin.write(

@@ -334,6 +334,8 @@ try {
   // assertion diffs. Optional diagnostics stay beside the explicit local report.
   if (privatePath && process.env.AIRWOLF_PAGING_REPORT)
     writeFileSync(`${process.env.AIRWOLF_PAGING_REPORT}.error`, String(error.stack ?? error));
+  // Deliberately without the original error: it may contain identifiers.
+  // eslint-disable-next-line preserve-caught-error
   if (privatePath) throw new Error(`Private paging desktop gate failed at: ${stage}`);
   throw error;
 } finally {

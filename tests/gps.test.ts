@@ -8,7 +8,7 @@ import { writePcap } from '../src/lib/capture';
 import { receiverPresets } from '../src/lib/receiver';
 import type { NativePacket } from '../src/lib/types';
 const require = createRequire(import.meta.url);
-const { validate, validatePacket, validateSpectrum } = require('../electron/radio.cjs');
+const { validate, validatePacket } = require('../electron/radio.cjs');
 const { satellites, navigation } = require('../electron/gps-context.cjs');
 const { createDissector, validateRequest } = require('../electron/dissector.cjs');
 const packets = fixture.packets as NativePacket[];

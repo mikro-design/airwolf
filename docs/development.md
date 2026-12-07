@@ -48,7 +48,10 @@ npx playwright install --with-deps chromium
 npm run test:ui -- --workers=1
 npm run build && npm run test:desktop
 npm run format:check
+npm run lint
 ```
+
+`npm run lint` runs ESLint (`eslint.config.js`): the recommended JavaScript and TypeScript rules and React's rules of hooks, with browser, Electron (CommonJS) and Node globals where each applies. It allows 24 known `react-hooks/exhaustive-deps` warnings; a new warning or any error fails. Formatting stays with Prettier.
 
 The native integration tests require `npm run native:build` first. Optional independent oracle tests using TShark skip when it is absent; TShark is never used by the app. `AIRWOLF_REFERENCE_CAPTURE` optionally points to a local BLE PCAP for comparison; `AIRWOLF_REFERENCE_REPORT` selects an aggregate JSON output path. Real captures and host-specific reports are excluded from Git. Do not add local radio captures to public commits accidentally.
 

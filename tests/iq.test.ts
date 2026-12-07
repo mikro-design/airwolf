@@ -436,8 +436,8 @@ describe('native IQ capture contract', () => {
     async () => {
       const dir = await mkdtemp(join(tmpdir(), 'airwolf-iq-host-'));
       const config = { frequency: 2402, sampleRate: 8, lna: 16, vga: 20, decoder: 'ble' };
-      let output = join(dir, 'golden.sigmf-meta'),
-        input = output,
+      const output = join(dir, 'golden.sigmf-meta');
+      let input = output,
         service: any;
       const raw = Buffer.from(Array.from({ length: 8192 }, (_, i) => i % 256));
       const radio = {

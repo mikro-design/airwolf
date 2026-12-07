@@ -97,7 +97,9 @@ try {
   // Acquisition and native decoding continue while Electron's renderer is blocked.
   await page.evaluate(() => {
     const end = performance.now() + 3000;
-    while (performance.now() < end) {}
+    while (performance.now() < end) {
+      // Busy-wait: keep the renderer occupied on purpose.
+    }
   });
   await page.waitForFunction((n) => window.decodeTest.last.samples > n + 50000000, before, {
     timeout: 10000,

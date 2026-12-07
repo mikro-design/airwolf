@@ -3,7 +3,6 @@ import {
   Survey,
   channelPeak,
   surveyIntegrity,
-  surveyObservation,
   type SurveyResult,
   type SurveyTarget,
 } from '../src/lib/forensics';
