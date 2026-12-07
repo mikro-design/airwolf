@@ -1,0 +1,425 @@
+/* Capture controls, GPS tracking and Discovery (inventory and findings).
+   Part 5 of 6 of the stylesheet, imported in order by src/styles/index.css:
+   later parts override earlier ones, so a rule's file is part of its meaning. */
+/* Keep capture controls reachable as protocol settings and GPS tracking grow. */
+@media (min-width: 741px) {
+  .sidebar {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sidebar > .nav-item,
+  .sidebar > .tuning-note {
+    flex-shrink: 0;
+  }
+  .receiver-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 740px) {
+  .receiver-scroll {
+    max-height: 45vh;
+    overflow-y: auto;
+  }
+}
+
+.forensics-workspace {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  overflow: hidden;
+}
+.forensics-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.forensics-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  margin: 0;
+}
+.forensics-heading p,
+.forensics-note {
+  color: #8f9ca6;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+.forensics-controls,
+.forensics-filters,
+.forensics-progress {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.forensics-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.forensics-actions-gap {
+  flex: 1;
+}
+.action-menu {
+  position: relative;
+}
+.action-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  background: #1b232a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+.action-menu-list [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.action-menu-list [role='menuitem']:is(:hover, :focus-visible):not(:disabled) {
+  background: #26313a;
+  outline: none;
+}
+.action-menu-list [role='menuitem']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.forensics-controls label,
+.forensics-filters label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.forensics-controls select,
+.forensics-filters select {
+  width: auto;
+}
+.forensics-progress {
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: #1b252b;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.forensics-results {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  overflow-anchor: none;
+  border: 1px solid #2b353e;
+  border-radius: 5px;
+}
+.forensics-results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.forensics-results thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #1b242b;
+}
+.forensics-results th,
+.forensics-results td {
+  height: 34px;
+  padding: 0 9px;
+  text-align: left;
+  border-bottom: 1px solid #252e36;
+}
+.forensics-results tr[aria-hidden] td {
+  padding: 0;
+  border: 0;
+  height: inherit;
+}
+.forensics-results tr.receiving {
+  background: #28342e;
+}
+.forensics-results td .text-button {
+  white-space: nowrap;
+}
+/* Discovery's device inventory: one row per transmitter, details on request. */
+.forensics-workspace:has(.device-inventory) {
+  overflow: auto;
+}
+.device-inventory h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--green);
+}
+.device-inventory h3 .muted,
+.device-inventory .muted {
+  font-weight: 400;
+  color: #8f9ca6;
+}
+.device-inventory td .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}
+.device-change {
+  color: #f3c98b;
+  font-weight: 600;
+  font-size: 11px;
+}
+.device-details td {
+  background: #151d1a;
+}
+.device-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+.device-details dt {
+  color: #8f9ca6;
+}
+.device-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Find signals: confirmed signals first, by protocol; raw energy on request. */
+.forensics-workspace:has(.findings) {
+  overflow: auto;
+}
+.findings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 10px;
+}
+.finding-group {
+  padding: 10px 12px;
+  border: 1px solid #2f4a3d;
+  border-radius: 5px;
+  background: #151d1a;
+}
+.finding-group h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--green);
+}
+.finding-group h3 .muted {
+  font-weight: 400;
+  color: #8f9ca6;
+}
+.finding-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.finding-group li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid #22302a;
+  font-size: 12px;
+}
+.finding-group li:first-child {
+  border-top: 0;
+}
+.finding-title {
+  font-weight: 600;
+}
+.finding-detail {
+  grid-column: 1;
+  color: #aab5bd;
+  overflow-wrap: anywhere;
+}
+.finding-group li .text-button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  white-space: nowrap;
+}
+.findings-empty,
+.findings-absent {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #8f9ca6;
+  font-size: 12px;
+}
+.findings-empty {
+  padding: 14px 12px;
+  border: 1px dashed #2b353e;
+  border-radius: 5px;
+}
+.finding-new {
+  display: inline-block;
+  margin: 0 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: #4a3b1d;
+  color: #f3c98b;
+  font-size: 11px;
+  font-weight: 600;
+}
+.changes {
+  padding: 10px 12px;
+  border: 1px solid #4a3b1d;
+  border-radius: 5px;
+  background: #1c1912;
+  font-size: 12px;
+}
+.changes h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #f3c98b;
+}
+.changes p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.changes .changes-gone strong {
+  color: #e39a8f;
+}
+.changes .changes-new strong {
+  color: #f3c98b;
+}
+.energy-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.energy-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #aab5bd;
+  padding: 4px 0;
+}
+.energy-details[open] {
+  display: flex;
+}
+.energy-details > * + * {
+  margin-top: 10px;
+}
+.energy-details .forensics-results {
+  max-height: 60vh;
+}
+.forensics-empty {
+  padding: 50px 15px;
+  text-align: center;
+  color: #8f9ca6;
+}
+.discovery-strips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
+}
+.discovery-strip {
+  margin: 0;
+  padding: 6px 8px 4px;
+  border: 1px solid #2b353e;
+  border-radius: 5px;
+  background: #12171c;
+}
+.discovery-strip canvas {
+  display: block;
+  width: 100%;
+  height: 64px;
+}
+.discovery-strip figcaption {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-top: 3px;
+}
+.discovery-heat {
+  margin: 4px 0 0;
+}
+.discovery-heat canvas {
+  display: block;
+  width: 100%;
+  height: 140px;
+  background: #080a18;
+  cursor: crosshair;
+}
+.discovery-heat figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-top: 3px;
+}
+.discovery-heat-spans {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+}
+.discovery-heat-spans .text-button.active {
+  color: var(--text, #e6edf3);
+  text-decoration: underline;
+}
+.forensics-error,
+.survey-invalid {
+  color: #ed9693;
+}
+.survey-valid {
+  color: #8bc9a5;
+}
+
+.pluto-actions {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+.pluto-settings .tuning-note {
+  overflow-wrap: anywhere;
+}
+
+.pluto-settings .control-label input {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  margin-top: 5px;
+  padding: 4px 8px;
+  border: 1px solid #37404a;
+  border-radius: 4px;
+  background: #10151a;
+  color: #dce0e4;
+  font: 11px var(--mono);
+}
+.pluto-settings .control-label input:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+.pluto-actions > button {
+  flex: 1;
+}

@@ -1,0 +1,143 @@
+/* Protocol settings panels and the Settings dialog.
+   Part 6 of 6 of the stylesheet, imported in order by src/styles/index.css:
+   later parts override earlier ones, so a rule's file is part of its meaning. */
+/* One panel for the selected protocol's own settings (contents vary). */
+.protocol-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 4px 0 6px;
+  padding: 8px 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-width: 0;
+}
+.protocol-panel-title {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #73808d;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.protocol-panel-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.protocol-panel .lora-settings {
+  margin: 0;
+}
+/* Device-address filter: first row of every protocol's settings panel. */
+.address-filter {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+.address-filter .control-label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+.address-filter input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 4px;
+  font: 11px var(--mono);
+}
+.address-filter-button {
+  padding: 5px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tee-modal {
+  width: min(680px, 100%);
+}
+.tee-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 26px 26px;
+}
+.tee-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.tee-code {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid #3d4852;
+  border-radius: 6px;
+  background: #0f1419;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.tee-error {
+  color: #ff8a80;
+}
+.nav-count.tee-on {
+  color: #7ee2a8;
+}
+.mask-controls .control-label {
+  color: #ffb3aa;
+}
+.mask-controls input[type='number'] {
+  width: 58px;
+  padding: 2px 4px;
+  font: 11px var(--mono);
+}
+.mask-note {
+  color: #f0a39a;
+  font-size: 11px;
+}
+.tag.mask-armed {
+  color: #ffb3aa;
+  border-color: #ff7a6c88;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-row b {
+  font-weight: 500;
+  font-size: 13px;
+}
+.settings-row small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.settings-row select {
+  width: auto;
+  flex-shrink: 0;
+}
+.settings-more {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.settings-more .text-button {
+  display: inline;
+  padding: 0;
+}
