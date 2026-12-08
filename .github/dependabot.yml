@@ -1,0 +1,25 @@
+# Monthly, grouped version updates. Pull requests do not start the release
+# build (check.yml runs on v* tags only), so each update is checked locally
+# before merging, like any other change.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      # Patch and minor updates of everything in one pull request.
+      npm-minor:
+        update-types: [minor, patch]
+    ignore:
+      # Electron majors change Chromium and the native ABI: update deliberately.
+      - dependency-name: electron
+        update-types: [version-update:semver-major]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

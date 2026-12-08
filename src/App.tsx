@@ -11,6 +11,10 @@ import PacketPanel from './components/PacketPanel';
 import PacketSplit from './components/PacketSplit';
 import SpectrumSplit from './components/SpectrumSplit';
 import StatusBar from './components/StatusBar';
+import UpdateNotice from './components/UpdateNotice';
+import ReportProblem from './components/ReportProblem';
+import { buildRevision } from './lib/build';
+import { recordProblem, watchWindowErrors } from './lib/diagnostics';
 import GainControls from './components/sidebar/GainControls';
 import ProtocolSettings from './components/sidebar/ProtocolSettings';
 import ReceiverSource from './components/sidebar/ReceiverSource';
@@ -52,7 +56,8 @@ type AppCommand =
   | 'catalog'
   | 'data-tee'
   | 'help'
-  | 'settings';
+  | 'settings'
+  | 'report-problem';
 /** Ctrl (Windows, Linux) or ⌘ (macOS) plus these keys. The menu shows the same. */
 const SHORTCUTS: Record<string, AppCommand> = {
   '1': 'workspace-live',
@@ -70,6 +75,7 @@ const initial = initialMode === 'demo' ? demoFrames() : [];
 
 export default function App() {
   const [notice, setNotice] = useNotice();
+  useEffect(watchWindowErrors, []);
   const [iqFocus, setIqFocus] = useState<{ id: string; packet: number } | null>(null);
   const [iqRetrieving, setIqRetrieving] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>('live');
@@ -147,6 +153,9 @@ export default function App() {
     },
   });
   const { radioStatus, spectrum, setData, receiverWanted, survey } = reception;
+  useEffect(() => {
+    if (radioStatus.state === 'error') recordProblem('receiver', radioStatus.message);
+  }, [radioStatus.state, radioStatus.message]);
   // Only these values of each live frame reach App; the frame itself goes
   // straight to the spectrum view.
   const liveFrequencyHz = useSpectrum(spectrum, (d) => d?.frequencyHz);
@@ -538,6 +547,8 @@ export default function App() {
         return dialogs.setHelp(true);
       case 'settings':
         return dialogs.setSettingsOpen(true);
+      case 'report-problem':
+        return dialogs.setReportOpen(true);
     }
   };
   useEffect(() => {
@@ -800,6 +811,26 @@ export default function App() {
             <X size={14} />
           </button>
         </div>
+      )}
+      <UpdateNotice />
+      {dialogs.reportOpen && (
+        <ReportProblem
+          view={{
+            build: buildRevision,
+            workspace: { live: 'Live analysis', forensics: 'Discovery', iq: 'IQ Capture' }[
+              workspace
+            ],
+            source: mode,
+            backend,
+            protocol: profile.short,
+            frequencyMHz: frequency,
+            sampleRateMSps: sampleRate,
+            receiver: { state: radioStatus.state, message: radioStatus.message },
+            frames: frames.length,
+            viewport: `${window.innerWidth}×${window.innerHeight}`,
+          }}
+          onClose={() => dialogs.setReportOpen(false)}
+        />
       )}
       {dialogs.teeOpen && <DataTee onClose={() => dialogs.setTeeOpen(false)} />}
       {dialogs.catalog && (

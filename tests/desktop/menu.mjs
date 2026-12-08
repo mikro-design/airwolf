@@ -38,6 +38,7 @@ try {
     'toggle-receiver',
     'settings',
     'help',
+    'report-problem',
   ])
     assert.ok(ids.includes(id), `menu item ${id} missing`);
   const labels = menu.map((item) => item.label).join(' | ');
@@ -61,6 +62,16 @@ try {
   await click('settings');
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
   await page.keyboard.press('Escape');
+
+  // Report a problem opens a summary in the window; nothing leaves the app.
+  await click('report-problem');
+  const report = page.getByRole('dialog', { name: 'Report a problem' });
+  const summary = report.getByLabel('Diagnostic summary');
+  await expect(summary).toHaveValue(/### Airwolf diagnostics/);
+  await expect(summary).toHaveValue(/Native programs: 8 bundled/);
+  await expect(summary).toHaveValue(/Runtime: Electron \d+/);
+  await page.keyboard.press('Escape');
+  await expect(report).toHaveCount(0);
 
   // The shortcut and the menu command it may also trigger start the demo once.
   await page.getByLabel('Input source').selectOption('demo');

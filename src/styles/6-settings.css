@@ -141,3 +141,56 @@
   display: inline;
   padding: 0;
 }
+.settings-row small .text-button {
+  display: inline;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* A newer release, offered once at launch (UpdateNotice). */
+.update-notice {
+  position: fixed;
+  z-index: 20;
+  bottom: 44px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
+  background: #2c363f;
+  border: 1px solid #56616a;
+  box-shadow: 0 10px 40px #0008;
+  font-size: 12px;
+}
+.update-notice b {
+  font-weight: 600;
+}
+.update-notice .text-button {
+  color: #e6b478;
+  font-size: 12px;
+}
+
+/* Help → Report a problem. */
+.report-modal {
+  width: min(640px, calc(100vw - 48px));
+}
+.report-intro {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.report-text {
+  width: 100%;
+  height: 260px;
+  resize: vertical;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.report-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}

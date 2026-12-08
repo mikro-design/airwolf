@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in Airwolf does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suspected security problem (a crash or misbehaviour caused by a received frame or a file)? Report it privately instead: see SECURITY.md.
+        Captures can contain other people's traffic. Trim or describe them rather than attaching them here.
+  - type: input
+    id: build
+    attributes:
+      label: Airwolf build
+      description: Shown at the top of the Help dialog (the ? button), for example "AIRWOLF 0.1 · v0.1.0-preview.3".
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows x64
+        - Debian / Ubuntu x64
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: radio
+    attributes:
+      label: Receiver
+      options:
+        - HackRF One
+        - Pluto / Pluto+
+        - R&S FSW
+        - None (demo, file or IQ recording)
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Protocol, frequency and sample rate
+      description: For example "BLE, 2402 MHz, 4 MS/s", or "Discovery, Normal profile".
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Status bar messages or errors
+      description: Text from the status bar, an error dialog, or the terminal if you started Airwolf from one.
+      render: text

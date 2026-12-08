@@ -27,19 +27,3 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
--------------------------------------------------------------------------------
-
-Scope
-
-This license covers Airwolf's own source code. Exceptions keep their own
-license: files whose SPDX-License-Identifier header names another license
-(native/lte/phy-fixes.cmake and native/lte/viterbi-fix.cmake carry srsRAN code,
-AGPL-3.0-or-later; the GPS files marked BSD-2-Clause), patches to upstream
-projects (native/decoder/patches/, native/lora/patches/), third-party code and
-data under third_party/, and test fixtures that carry their own license.
-
-Some native workers are built from Airwolf's code together with GPL or AGPL
-libraries (Wireshark, srsRAN, gr-lora_sdr, FFTW). Each such compiled worker is
-a combined work distributed under the license named in THIRD_PARTY_NOTICES.md;
-the Airwolf source files in it remain available under this license.

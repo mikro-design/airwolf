@@ -10,6 +10,7 @@ export function useDialogs(filterRef: RefObject<HTMLInputElement | null>) {
     [teeOpen, setTeeOpen] = useState(false),
     [help, setHelp] = useState(false),
     [settingsOpen, setSettingsOpen] = useState(false),
+    [reportOpen, setReportOpen] = useState(false),
     [hexModal, setHexModal] = useState(false),
     // The raw-frame input persists while the dialog is closed.
     [hexInput, setHexInput] = useState(''),
@@ -23,6 +24,7 @@ export function useDialogs(filterRef: RefObject<HTMLInputElement | null>) {
         setHexModal(false);
         setHelp(false);
         setSettingsOpen(false);
+        setReportOpen(false);
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
@@ -33,7 +35,7 @@ export function useDialogs(filterRef: RefObject<HTMLInputElement | null>) {
     return () => window.removeEventListener('keydown', key);
   }, []);
   useEffect(() => {
-    if (!catalog && !hexModal && !help && !teeOpen && !settingsOpen) return;
+    if (!catalog && !hexModal && !help && !teeOpen && !settingsOpen && !reportOpen) return;
     const regions = document.querySelectorAll<HTMLElement>('.sidebar, .workspace, .statusbar');
     regions.forEach((region) => (region.inert = true));
     const dialog = document.querySelector<HTMLElement>('[role=dialog]');
@@ -61,7 +63,7 @@ export function useDialogs(filterRef: RefObject<HTMLInputElement | null>) {
       regions.forEach((region) => (region.inert = false));
       document.removeEventListener('keydown', trap);
     };
-  }, [catalog, hexModal, help, teeOpen, settingsOpen]);
+  }, [catalog, hexModal, help, teeOpen, settingsOpen, reportOpen]);
   return {
     catalog,
     setCatalog,
@@ -71,6 +73,8 @@ export function useDialogs(filterRef: RefObject<HTMLInputElement | null>) {
     setHelp,
     settingsOpen,
     setSettingsOpen,
+    reportOpen,
+    setReportOpen,
     hex: {
       open: hexModal,
       input: hexInput,

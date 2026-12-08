@@ -1,0 +1,97 @@
+# Changelog
+
+Notable changes per release. `docs/release-notes.md` describes the current state of the whole app as published with each release; this file lists what changed between releases. Numbers in brackets are pull requests.
+
+## Unreleased
+
+### Added
+
+- Discovery device inventory: each device found is listed with its protocol, identifiers, vendor and signal level, like an nmap host list [#109].
+- Discovery baseline compares devices as well as energy: new, gone and changed [#110].
+- Discovery scan profiles: Quick, Normal, Thorough and Watch [#111]. Quick shares its tunings across protocols and skips BLE data channels [#114].
+- Discovery exports: the scan as PCAPNG, an nmap-style text report, and the MCP `scan_report` tool [#112].
+- Per-frame signal level from the native receivers [#113].
+- Slow AGC for the HackRF in Discovery [#115].
+- Settings dialog (gear button, Ctrl/⌘ ,): live frame history, band plan, and whether the intro plays at launch [#117].
+- Keyboard: ↑/↓ move the packet selection; Ctrl/⌘ 1–3 switch views; Enter starts or stops; O opens and E exports [#117].
+- Application menu with Help links, instead of Electron's default menu [#117].
+- "Try the demo" when no HackRF is found [#117].
+- New-version check: at launch the desktop app asks GitHub for the latest release and offers its page when it is newer. It can be turned off in Settings; nothing is downloaded.
+- Help → Report a problem: a diagnostic summary without packet bytes, keys, serial numbers or addresses, to copy or take to a prefilled GitHub issue. Nothing is sent automatically.
+
+### Changed
+
+- Readable type: text is at least 11 px (10 px for all-caps labels) in every view [#117].
+- Each view has one main action: Start/Stop in Live analysis, Find signals in Discovery, Record IQ in IQ Capture. Discovery's file actions are in one "Save and export" menu [#117].
+- The packet list scrolls once per screen refresh, not once per batch [#117].
+- Each protocol has its own icon; "Peak" is now "Peak search" [#117].
+
+### Fixed
+
+- Out-of-bounds read in the GPS cross-correlation check during the first 6 seconds of reception, found with UndefinedBehaviorSanitizer [#118].
+- The layout at the minimum window size: the sidebar scrolls and nothing is clipped [#117].
+- With Follow on, selecting a packet no longer jumps back to the newest packet [#117].
+- The user guide and GPS docs said the RF amplifier and antenna power are always off at start; both are remembered settings [#117].
+
+### Development
+
+- ESLint, an Electron main-process type check, unit and native coverage reports, and native sanitizer runs with fuzz harnesses for the capture-file and frame parsers [#118].
+- `SECURITY.md`, `CONTRIBUTING.md`, this changelog, issue templates and Dependabot.
+
+## 0.1.0-preview.3 (2026-12-03)
+
+### Added
+
+- Discovery (formerly Forensics): one Find signals flow on HackRF and Pluto with results by protocol, operator names, band-plan LTE bands and baseline change detection [#72, #73, #74, #75, #78].
+- Experimental 5G NR SS/PBCH block search with MIB reception, and an opt-in search of NR bands below the noise [#76, #77].
+- LTE: follow every cell in view [#69]; TDD paging with SIB1's Release 11 special subframe pattern [#70].
+- LoRa: LoRaWAN Class B beacons [#66], explicit-header frames with an empty payload [#71], LoRaTap v1 export [#58].
+- Zigbee: install-code link keys and the ZigBeeAlliance09 key [#63]; NWK frame counters that do not advance are flagged [#64].
+- Spectrum markers, peak search and cursor readout [#79]; persistence view [#80]; min-hold and average traces and channel power [#81]; drag to pan and wheel to zoom [#97].
+- R&S FSW receiver over LAN [#82] with Explore and Discovery sweeps [#87], and IEEE 802.15.4 HRP UWB through the FSW [#83].
+- Data tee to local programs, and a bundled MCP server [#84, #86]; opt-in radio control for agents [#88].
+- Frequency-mask trigger that records IQ around mask crossings [#85].
+- Pluto: automatic USB discovery and connection [#99, #100]; no sample loss at 8 MS/s, with overflow reporting [#102].
+- Reception resumes when a USB receiver is unplugged and plugged back in [#103].
+- Receiver failure counts where failed frames are not listed [#61].
+
+### Changed
+
+- Airwolf's own source is licensed under BSD-3-Clause [#104, #105].
+- Spectrum: receiver DC removed with a 1.5 kHz DC blocker [#96, #101]; the center frequency is always the plot center [#98].
+
+### Fixed
+
+- Windows NR build and timing-dependent FSW and tee tests [#106, #107, #108].
+- A failed agent start left the receiver wanted [#91]; choosing UWB kept the old frequency [#90].
+
+## 0.1.0-preview.2 (2026-11-26)
+
+### Added
+
+- Native reception of Wi-Fi (HT20 and non-HT OFDM), LTE broadcast and paging, GPS L1 C/A, LoRa, ESB and DSRC, with authenticated Zigbee decoding and periodic BLE advertising [#1, #3, #4].
+- IQ timeline with native selection replay and linked inspection [#2].
+- Forensics workspace, now Discovery [#10].
+- Pluto+ receiver over USB and Ethernet, with full-precision signed-16 IQ [#11].
+- BLE: finding running connections [#18], following connections through missed PHY updates and silences [#33, #35, #38, #39], advertising on any channel and PHY [#19].
+- Wi-Fi CCK recovery under multipath [#49]; LTE cell SNR, RSRP and RSRQ [#45, #48].
+- LoRaWAN 1.0.x verification and decryption with user-supplied keys [#40].
+- Custom GFSK and O-QPSK formats for proprietary radios, with IQ replay [#51, #52].
+- Signal intelligence: band monitor with heat map, band-plan names for unconfirmed emissions, and a live signal report with CSV export [#42, #43, #44].
+- PCAPNG open and save with every link type in one file [#31]; Capture to file during live reception [#29].
+- Opt-in display of checksum-valid frames that break their format [#50]; device-address filter [#20].
+- Wireshark plugin for LoRa and EnOcean exports [#13].
+
+### Changed
+
+- 60 dB Kaiser channel filters for all protocols [#25].
+- Decoder CPU reductions for Wi-Fi, 802.15.4, BLE discovery and DSRC [#14, #16, #17, #21, #22, #23, #24].
+
+### Fixed
+
+- LTE MIB decoding no longer depends on heap contents [#56]; Pluto LTE flakes [#55].
+- GPS sample queue absorbs the start-up burst [#34]; IQ history blocks are reused [#28].
+
+## 0.1.0-preview.1 (2026-11-12)
+
+First tester preview: native HackRF spectrum, packet, field and byte inspection with CRC status, an optional Wireshark-based decoder, experimental BLE, 802.15.4 and EnOcean receivers, and experimental BLE LE 1M connection following. Boards are selected by serial number.

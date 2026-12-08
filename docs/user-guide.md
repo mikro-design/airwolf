@@ -163,7 +163,11 @@ If the display process crashes, Airwolf stops the receiver and reloads the works
 
 ## Settings and keyboard
 
-The gear beside the help button (or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>,</kbd>, or **Settings…** in the menu) opens **Settings**: how many live frames are kept (the same choice as **Latest … frames** under the packet list), the band plan Discovery uses (the same as its **Band plan**), and whether the intro plays at launch. All three are remembered between launches.
+The gear beside the help button (or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>,</kbd>, or **Settings…** in the menu) opens **Settings**: how many live frames are kept (the same choice as **Latest … frames** under the packet list), the band plan Discovery uses (the same as its **Band plan**), whether the intro plays at launch, and whether Airwolf checks for new versions. All four are remembered between launches.
+
+With **Check for new versions** on (the default), the desktop app asks GitHub for the latest release once at launch. When a newer one exists, a notice at the bottom right offers its release page; nothing is downloaded or installed, and the request carries only the app version. Dismissing the notice hides it until the next release. **Check now** asks again at any time, and turning the setting off stops the launch request.
+
+**Help → Report a problem…** opens a diagnostic summary to attach to a bug report: the build and versions, the operating system, which bundled native programs were found, the receiver settings and state, and the last 30 notices and errors. Packet bytes, keys, serial numbers, network addresses and home-folder paths are left out. Read and edit it, then **Copy** it or **Open the issue form**, which fills it into a new GitHub issue for you to complete. Airwolf sends nothing by itself.
 
 With <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac): <kbd>1</kbd>, <kbd>2</kbd> and <kbd>3</kbd> switch to Live analysis, Discovery and IQ Capture; <kbd>Enter</kbd> starts or stops the receiver in Live analysis and the scan in Discovery; <kbd>O</kbd> opens a capture; <kbd>E</kbd> exports the visible packets; <kbd>K</kbd> moves to the packet filter. With a packet selected, <kbd>↑</kbd> and <kbd>↓</kbd> select the previous and next packet. The window zooms with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>+</kbd> and <kbd>−</kbd>.
 
