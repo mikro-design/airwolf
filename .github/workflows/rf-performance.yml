@@ -22,7 +22,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Header before the radix-4 FFT
@@ -69,11 +69,11 @@ jobs:
       matrix:
         runner: [macos-15-intel, macos-15, ubuntu-24.04]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Linux dependencies
@@ -94,7 +94,7 @@ jobs:
       - name: Recover a 750 ms worker pause without losing GPS samples
         if: always() && !cancelled()
         run: python native/gps/tests/benchmark.py native/build/gps/airwolf-gps-benchmark native/build/gps/airwolf-gps-transport-tests --output test-results/gps-performance-stall.json --require-realtime --stall-ms 750
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: gps-performance-${{ matrix.runner }}
