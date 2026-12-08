@@ -1,4 +1,6 @@
 import type { Frame } from './types';
+import { uwbFrequency } from './uwb';
+import { fcs32 } from './wpan';
 
 // LINKTYPE_IEEE802_15_4_TAP (283): a TLV header before the PSDU, so the FCS
 // type, channel and signal strength survive export. TLVs are little-endian,
@@ -21,7 +23,7 @@ function oqpskChannel(f: Frame): number | null {
 export function writeWpanTap(f: Frame): Uint8Array<ArrayBuffer> {
   const tlvs: { type: number; value: Uint8Array }[] = [
     // FCS type 1: 16-bit CRC, 2: 32-bit CRC (HRP UWB frames may carry either).
-    { type: FCS_TYPE, value: new Uint8Array([f.hasFcs ? (f.uwb?.fcsBits === 32 ? 2 : 1) : 0]) },
+    { type: FCS_TYPE, value: new Uint8Array([f.hasFcs ? (fcs32(f) ? 2 : 1) : 0]) },
   ];
   // Demo frames carry invented radio context; only their FCS flag is real.
   const measured = f.origin !== 'demo';
@@ -59,6 +61,10 @@ export interface WpanTapContext {
   channel: number | null;
   frequency: number | null;
   rssi: number | null;
+  /** The FCS is the 4-octet CRC-32. */
+  fcs32: boolean;
+  /** Channel page 4: an HRP UWB frame. */
+  uwb: boolean;
 }
 export function readWpanTap(data: Uint8Array): WpanTapContext {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -69,7 +75,8 @@ export function readWpanTap(data: Uint8Array): WpanTapContext {
   let fcsType: number | undefined,
     channel: number | null = null,
     frequency: number | null = null,
-    rssi: number | null = null;
+    rssi: number | null = null,
+    uwb = false;
   for (let offset = 4; offset < length;) {
     if (offset + 4 > length) throw new Error('IEEE 802.15.4 TAP TLV runs past its header');
     const type = view.getUint16(offset, true),
@@ -87,12 +94,24 @@ export function readWpanTap(data: Uint8Array): WpanTapContext {
       if (page === 0 && number >= 11 && number <= 26) {
         channel = number;
         frequency = channelMhz(number);
+      } else if (page === 4) {
+        // HRP UWB, as Airwolf writes it; an unknown channel keeps no frequency.
+        uwb = true;
+        frequency = uwbFrequency(number);
+        channel = frequency === null ? null : number;
       }
     }
     offset = value + ((size + 3) & ~3);
   }
   if (fcsType === undefined) throw new Error('IEEE 802.15.4 TAP header has no FCS type');
-  if (fcsType === 2) throw new Error('IEEE 802.15.4 frames with a 32-bit FCS are not supported');
   if (fcsType > 2) throw new Error('Invalid IEEE 802.15.4 TAP FCS type');
-  return { bytes: [...data.subarray(length)], fcs: fcsType === 1, channel, frequency, rssi };
+  return {
+    bytes: [...data.subarray(length)],
+    fcs: fcsType !== 0,
+    fcs32: fcsType === 2,
+    channel,
+    frequency,
+    rssi,
+    uwb,
+  };
 }

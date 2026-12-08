@@ -28,6 +28,8 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 
 ### Fixed
 
+- HRP UWB captures with a 4-octet FCS, which Airwolf wrote, could not be opened again; they now reopen as UWB on their channel with the CRC-32 checked.
+- Sweep events whose bins are not base64 are rejected by the main process instead of failing in the window, found by the new parser fuzz test.
 - Out-of-bounds read in the GPS cross-correlation check during the first 6 seconds of reception, found with UndefinedBehaviorSanitizer [#118].
 - The layout at the minimum window size: the sidebar scrolls and nothing is clipped [#117].
 - With Follow on, selecting a packet no longer jumps back to the newest packet [#117].
@@ -37,6 +39,7 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 
 - ESLint, an Electron main-process type check, unit and native coverage reports, and native sanitizer runs with fuzz harnesses for the capture-file and frame parsers [#118].
 - `SECURITY.md`, `CONTRIBUTING.md`, this changelog, issue templates and Dependabot.
+- A fuzz test for the JavaScript capture-file and native-event parsers, seeded with recorded native events.
 
 ## 0.1.0-preview.3 (2026-12-03)
 

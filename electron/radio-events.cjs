@@ -325,6 +325,7 @@ function validateSnapshot(event) {
     throw new Error('Invalid native IQ snapshot event');
   return event;
 }
+const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
 function validateSweepEvent(event) {
   if (
     event.version !== 1 ||
@@ -345,6 +346,8 @@ function validateSweepEvent(event) {
     event.ranges.length > 10 ||
     event.ranges.some(
       (r) =>
+        !r ||
+        typeof r !== 'object' ||
         !Number.isFinite(r.startHz) ||
         !Number.isFinite(r.stopHz) ||
         !Number.isInteger(r.bins) ||
@@ -352,7 +355,10 @@ function validateSweepEvent(event) {
         typeof r.peak !== 'string' ||
         typeof r.mean !== 'string' ||
         r.peak.length !== 4 * Math.ceil(r.bins / 3) ||
-        r.mean.length !== r.peak.length,
+        r.mean.length !== r.peak.length ||
+        // The window decodes them with atob, which throws on anything else.
+        !base64.test(r.peak) ||
+        !base64.test(r.mean),
     )
   )
     throw new Error('Invalid native sweep event');

@@ -293,6 +293,9 @@ function validatePacket(event) {
       (event.bytes[4] & 15) !== 7)
   )
     throw new Error('Invalid captured BLE auxiliary subtype');
+  // The PHY's value is checked per protocol below; its type before any use.
+  if (event.phy !== undefined && typeof event.phy !== 'string')
+    throw new Error('Invalid native packet PHY');
   if (
     event.bleRole !== undefined &&
     (event.protocol !== 'ble' ||
