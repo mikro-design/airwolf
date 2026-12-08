@@ -60,10 +60,14 @@ test('TAP from other tools: unknown TLVs are skipped, other channel pages keep n
     channel: null,
     frequency: null,
   });
-  // The FCS type is mandatory; a 32-bit FCS is not something Airwolf checks.
+  // The FCS type is mandatory; type 2 is the 4-octet CRC-32, beyond it invalid.
   expect(() => readWpanTap(new Uint8Array([0, 0, 4, 0, ...psdu]))).toThrow('no FCS type');
-  expect(() => readWpanTap(new Uint8Array([0, 0, 12, 0, 0, 0, 1, 0, 2, 0, 0, 0]))).toThrow(
-    '32-bit FCS',
+  expect(readWpanTap(new Uint8Array([0, 0, 12, 0, 0, 0, 1, 0, 2, 0, 0, 0]))).toMatchObject({
+    fcs: true,
+    fcs32: true,
+  });
+  expect(() => readWpanTap(new Uint8Array([0, 0, 12, 0, 0, 0, 1, 0, 3, 0, 0, 0]))).toThrow(
+    'Invalid IEEE 802.15.4 TAP FCS type',
   );
 });
 

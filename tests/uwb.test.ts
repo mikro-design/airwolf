@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream';
 import { createRequire } from 'node:module';
 import { decode, crc16 } from '../src/lib/decoder';
 import { writeWpanTap } from '../src/lib/wpan-capture';
+import { readPcap, writePcap, writePcapng } from '../src/lib/capture';
 import { dissectionRequest } from '../src/lib/dissection';
 import { wifiCrc32 } from '../src/lib/wifi';
 import { receiverPresets } from '../src/lib/receiver';
@@ -219,6 +220,26 @@ test('a UWB frame is shown as an 802.15.4 MAC frame with its PHY details', () =>
   expect(tap[8]).toBe(1);
   expect(Array.from(tap.slice(16, 19))).toEqual([5, 0, 4]);
   expect(writeWpanTap(wide)[8]).toBe(2);
+  // Saved and opened again: still UWB on its channel, either FCS length checked.
+  const damaged = [...long];
+  damaged[2] ^= 1;
+  const bad = decode(damaged, 'uwb', {
+    id: 3,
+    time: 0,
+    channel: 9,
+    origin: 'live',
+    uwb: { ...uwb, fcsBits: 32 },
+  });
+  for (const write of [writePcap, writePcapng]) {
+    const loaded = readPcap(write([frame, wide, bad]).buffer as ArrayBuffer);
+    expect(loaded.map((f) => [f.protocol, f.channel, f.frequency, f.integrity, f.bytes])).toEqual([
+      ['uwb', 5, 6489.6, 'valid', psdu],
+      ['uwb', 9, 7987.2, 'valid', long],
+      ['uwb', 9, 7987.2, 'invalid', damaged],
+    ]);
+    expect(loaded[1].checksum?.algorithm).toMatch(/CRC-32/);
+    expect(loaded[1].fields.find((f) => f.id === 'fcs')?.length).toBe(4);
+  }
   // The native inspector reads it as 802.15.4; a 4-octet FCS stays local.
   expect(dissectionRequest([frame], frame).frames[0].protocol).toBe('15p4');
   expect(() => dissectionRequest([wide], wide)).toThrow(/2-octet FCS/);

@@ -233,13 +233,16 @@ class RecordReader {
             ? radioProtocol
             : link === 251 || link === 256
               ? 'ble'
-              : this.zigbee
-                ? 'zigbee'
-                : '15p4',
+              : tap?.uwb
+                ? 'uwb'
+                : this.zigbee
+                  ? 'zigbee'
+                  : '15p4',
       {
         id: this.frames.length + 1,
         time,
         fcs: radiotap ? radiotap.fcs : tap ? tap.fcs : link === 105 ? wifiFcs : link !== 230,
+        fcs32: tap?.fcs32,
         crcInit:
           (link === 251 || link === 256) && !bleRadio?.bleRole
             ? connections.get(bytes.slice(0, 4).join(','))

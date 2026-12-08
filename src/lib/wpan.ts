@@ -1,6 +1,10 @@
 import type { Field, Frame } from './types';
 import { textRuns } from './text';
 
+/** The frame's FCS is the 4-octet CRC-32 (HRP UWB may use either length). */
+export const fcs32 = (frame: Pick<Frame, 'uwb' | 'fcs32'>) =>
+  frame.fcs32 === true || frame.uwb?.fcsBits === 32;
+
 const hex = (n: number, width = 2) => n.toString(16).padStart(width, '0').toUpperCase();
 const raw = (b: number[]) => b.map((n) => hex(n)).join(' ');
 
@@ -8,7 +12,7 @@ const raw = (b: number[]) => b.map((n) => hex(n)).join(' ');
 // dissection and reassembly are performed by the bundled native inspector.
 export function dissectWpan(frame: Frame) {
   const b = frame.bytes;
-  let end = b.length - (frame.hasFcs ? (frame.uwb?.fcsBits === 32 ? 4 : 2) : 0);
+  let end = b.length - (frame.hasFcs ? (fcs32(frame) ? 4 : 2) : 0);
   const need = (at: number, size: number) => {
     if (at < 0 || size < 0 || at + size > end)
       throw new Error(`Truncated frame at byte ${at}: expected ${size} bytes`);

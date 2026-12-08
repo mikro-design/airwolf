@@ -1,4 +1,5 @@
 import type { DissectorBridge, Field, Frame, Protocol } from './types';
+import { fcs32 } from './wpan';
 import { textRuns } from './text';
 // The host IQ reference starts with a UUID for this native receiver process.
 // captureEpoch changes on BLE retunes, so it must not break connection context.
@@ -29,7 +30,7 @@ export function dissectionRequest(
       : frames;
   if (!nativeDissection(target.protocol))
     throw new Error('This protocol has no native dissector; its fields are decoded here.');
-  if (target.uwb?.fcsBits === 32)
+  if (fcs32(target))
     throw new Error(
       'The native inspector reads 802.15.4 frames with a 2-octet FCS; this frame’s 4-octet FCS is checked and its MAC header decoded here.',
     );
@@ -41,7 +42,7 @@ export function dissectionRequest(
       // An empty record (valid in PCAP) gives no context and the worker rejects
       // it; an empty LoRa target is still inspected for its header and CRC.
       (frame.bytes.length > 0 || frame === target) &&
-      frame.uwb?.fcsBits !== 32 &&
+      !fcs32(frame) &&
       (frame.protocol === target.protocol || (isWpan(frame) && isWpan(target))) &&
       frame.hasFcs === target.hasFcs &&
       frame.origin === target.origin &&

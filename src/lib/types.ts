@@ -183,6 +183,8 @@ export interface Frame extends GpsMetadata {
   wifiPhy?: 'ofdm' | 'dsss' | 'cck' | 'ht';
   wifiHt?: WifiHt;
   uwb?: UwbInfo;
+  /** IEEE 802.15.4 with the 4-octet CRC-32 FCS, known without UwbInfo (an imported capture). */
+  fcs32?: boolean;
   wifiPreamble?: 'long' | 'short';
   ltePci?: number;
   ltePrb?: number;
