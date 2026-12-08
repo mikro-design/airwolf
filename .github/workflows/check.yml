@@ -19,11 +19,11 @@ jobs:
       TSAN_OPTIONS: halt_on_error=1
       CMAKE_OSX_DEPLOYMENT_TARGET: '15.0'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: brew install fftw cmake pkg-config libgcrypt
@@ -41,7 +41,7 @@ jobs:
             airwolf-lte-transport-tests airwolf-lte-si-fixture airwolf-lte-si-stream-feed
       - name: Check concurrent decoding and exact selected-IQ replay
         run: ctest --test-dir native/build-tsan --output-on-failure -R '^native-lte-(viterbi-instances|receiver-threads|system-information-stream)$'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: diagnostics-lte-tsan
@@ -96,8 +96,8 @@ jobs:
           sed -i 's/Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates git curl build-essential cmake pkg-config libhackrf-dev libusb-1.0-0-dev libfftw3-dev hackrf python3 python3-numpy python3-scipy xvfb xauth rpm libarchive-tools ninja-build flex bison libglib2.0-dev libgcrypt20-dev libc-ares-dev libpcre2-dev libxml2-dev libzstd-dev patchelf
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -137,7 +137,7 @@ jobs:
           "$env:MSYS2_LOCATION\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
           "MSYSTEM=UCRT64" | Out-File -FilePath $env:GITHUB_ENV -Append
           "CMAKE_GENERATOR=Ninja" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: runner.os != 'Linux'
         with:
           python-version: '3.12'
@@ -148,18 +148,18 @@ jobs:
       - run: npm run format:check
       # 24 react-hooks/exhaustive-deps warnings are known; a new one fails.
       - run: npm run lint
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: decoder-cache
         with:
           path: |
             native/decoder-deps
           key: decoder-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('scripts/build-dissector.mjs', 'native/decoder/patches/*.patch') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: native/gps-deps
           key: gps-source-${{ runner.os }}-${{ hashFiles('scripts/prepare-gps.mjs', 'native/gps/patches/*.patch') }}
       - run: npm run native:build
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.decoder-cache.outputs.cache-hit != 'true'
         with:
           path: native/decoder-deps
@@ -182,7 +182,7 @@ jobs:
       # carries its checksum prefix or exact package version, and Homebrew
       # sources are checksum-verified on every use, so a restored older cache
       # only skips downloads. A runner DNS outage failed packaging twice.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .local/native-source-cache
           key: native-source-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('scripts/bundle-native-source.mjs') }}
@@ -241,7 +241,7 @@ jobs:
         run: xvfb-run -a node tests/desktop/gps.mjs
       - name: Upload test diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: diagnostics-${{ matrix.artifact }}
           path: |
@@ -249,7 +249,7 @@ jobs:
             native/build/Testing/Temporary/
             release/packaged-smoke.*
       - name: Upload installers
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           if-no-files-found: error
@@ -269,8 +269,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: airwolf-*
           path: artifacts
