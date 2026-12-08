@@ -29,6 +29,9 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'frames', label: 'Frames' },
 ];
 
+// One empty list, so the memos below do not recompute on every render.
+const noDevices: Device[] = [];
+
 function levelText(d: Device) {
   if (!d.level) return '—';
   const v = d.level.best.toFixed(d.level.kind === 'C/N0 dB-Hz' ? 0 : 1);
@@ -65,7 +68,7 @@ export default function DeviceInventory({
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('protocol');
   const [open, setOpen] = useState<string | null>(null);
-  const devices = state?.devices ?? [];
+  const devices = state?.devices ?? noDevices;
   const latest = devices.reduce((m, d) => Math.max(m, d.lastSeen), 0);
   const protocols = useMemo(() => [...new Set(devices.map((d) => d.protocol))].sort(), [devices]);
   const listed = useMemo(() => {
