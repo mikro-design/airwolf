@@ -89,7 +89,7 @@ try {
     await page.getByRole('button', { name: /^Data tee/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Data tee' });
     await dialog.getByRole('checkbox', { name: 'Data tee' }).click();
-    await expect(dialog.getByText(/^On · 0 clients connected/)).toBeVisible();
+    await expect(dialog.getByText(/^· on · 0 clients connected/)).toBeVisible();
     socketPath = await dialog.getByLabel('Tee socket').innerText();
     const allow = dialog.getByRole('checkbox', { name: 'Allow agents to control the radio' });
     await expect(allow).not.toBeChecked();

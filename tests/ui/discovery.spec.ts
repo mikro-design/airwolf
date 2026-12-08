@@ -204,6 +204,23 @@ test('Discovery is one Find signals flow: no channel list to pick from', async (
   await expect(page.getByRole('button', { name: 'Find signals', exact: true })).toBeVisible();
 });
 
+for (const width of [1000, 1512]) {
+  test(`Find signals keeps the first place in the action row at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Discovery', exact: true }).click();
+    const find = page.getByRole('button', { name: 'Find signals', exact: true });
+    await expect(find).toBeInViewport({ ratio: 1 });
+    const row = page.locator('.forensics-actions');
+    const [findBox, rowBox] = [await find.boundingBox(), await row.boundingBox()];
+    expect(findBox!.x - rowBox!.x).toBeLessThan(2);
+    expect(findBox!.y - rowBox!.y).toBeLessThan(4);
+    // Before a scan there is nothing to save; the menu opens once there is.
+    await expect(page.getByRole('button', { name: 'Save and export' })).toBeDisabled();
+    await page.screenshot({ path: `test-results/discovery-toolbar-${width}.png` });
+  });
+}
+
 test('the 5G band search is opt-in, states its cost and needs decoder confirmation', async ({
   page,
 }) => {
@@ -294,7 +311,8 @@ test('Find signals sweeps, confirms with the decoders and lists networks and adv
   await expect(devices.locator('tbody tr')).toHaveCount(1);
   await page.getByLabel('Device protocol').selectOption('all');
   const csv = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Devices CSV' }).click();
+  await page.getByRole('button', { name: 'Save and export' }).click();
+  await page.getByRole('menuitem', { name: 'Devices CSV' }).click();
   const rows = (await (await csv).createReadStream())
     .toArray()
     .then((chunks) => Buffer.concat(chunks).toString().trim().split('\r\n'));
@@ -302,7 +320,8 @@ test('Find signals sweeps, confirms with the decoders and lists networks and adv
   // The scan's frames as one PCAPNG (section header block first), and the
   // nmap-style text report.
   const pcap = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Frames PCAP' }).click();
+  await page.getByRole('button', { name: 'Save and export' }).click();
+  await page.getByRole('menuitem', { name: 'Frames PCAP' }).click();
   const pcapBytes = await (
     await pcap
   )
@@ -312,7 +331,8 @@ test('Find signals sweeps, confirms with the decoders and lists networks and adv
   expect((await pcap).suggestedFilename()).toMatch(/^airwolf-scan-\d+\.pcapng$/);
   expect(pcapBytes.readUInt32LE(0)).toBe(0x0a0d0d0a);
   const report = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Text report' }).click();
+  await page.getByRole('button', { name: 'Save and export' }).click();
+  await page.getByRole('menuitem', { name: 'Text report' }).click();
   const text = await (
     await report
   )
@@ -476,9 +496,9 @@ test('a scan started from a demo session is a new live session, without the demo
   await page.getByLabel('Input source').selectOption('demo');
   await expect(rows).toHaveCount(36);
   await page.getByRole('button', { name: 'Discovery', exact: true }).click();
-  await page.getByRole('button', { name: 'Start scan', exact: true }).click();
+  await page.getByRole('button', { name: 'Find signals', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).surveyTest.starts.length)).toBe(1);
-  await page.getByRole('button', { name: 'Stop scan', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await page.getByRole('button', { name: 'Live analysis', exact: true }).click();
   await expect(page.getByLabel('Input source')).toHaveValue('live');
   await expect(rows).toHaveCount(0);

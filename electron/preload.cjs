@@ -59,6 +59,9 @@ contextBridge.exposeInMainWorld('iq', {
   onState: (fn) => subscribe('iq:state', fn),
 });
 
+contextBridge.exposeInMainWorld('appMenu', {
+  onCommand: (fn) => subscribe('menu:command', fn),
+});
 contextBridge.exposeInMainWorld('livePcap', {
   start: () => ipcRenderer.invoke('pcap-live:start'),
   append: (batches) => ipcRenderer.invoke('pcap-live:append', batches),

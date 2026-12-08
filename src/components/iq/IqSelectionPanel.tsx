@@ -1,5 +1,6 @@
 // The selected IQ: its waveform with estimated PHY intervals, and what the
 // native replay of just those samples recovered. Resizable from above.
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import type { Frame, IqTake, RadioConfig } from '../../lib/types';
 import { iqPhySections } from '../../lib/iq';
@@ -34,6 +35,7 @@ export default function IqSelectionPanel({
   onDetailHeight(height: number): void;
   onClear(): void;
 }) {
+  const [detailScale, setDetailScale] = useState<number | null>(null);
   const { selection, explicit, dragging, selectedPacket, selectPacket } = sel;
   const { current, replay, decoding, recovered, target, resultIndex, setResultIndex } = run;
   const partial =
@@ -114,11 +116,15 @@ export default function IqSelectionPanel({
             )}
             <span>
               I <i /> Q · normalized amplitude
+              {explicit && !dragging && run.detailPlot && detailScale !== null
+                ? ` · ±${detailScale.toFixed(3)} FS${auto ? ' · auto' : ''}`
+                : ''}
             </span>
             <IqWaveform
               overview={explicit && !dragging ? run.detailPlot : null}
               mode="both"
               auto={auto}
+              onScale={setDetailScale}
             />
             <small>
               {explicit

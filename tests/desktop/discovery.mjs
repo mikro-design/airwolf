@@ -86,7 +86,8 @@ try {
       });
     });
   }, exported);
-  await page.getByRole('button', { name: 'Export CSV' }).click();
+  await page.getByRole('button', { name: 'Save and export' }).click();
+  await page.getByRole('menuitem', { name: 'Export CSV' }).click();
   await expect.poll(() => app.evaluate(() => globalThis.activityDownload)).toBe('completed');
   const csv = await readFile(exported, 'utf8');
   assert.match(csv, /^center_mhz,/);

@@ -619,6 +619,8 @@ declare global {
     lorawanKeys?: LoRaWanKeyBridge;
     livePcap?: LivePcapBridge;
     tee?: TeeBridge;
+    /** Commands chosen in the desktop application menu. */
+    appMenu?: { onCommand(fn: (command: string) => void): () => void };
   }
 }
 export interface TeeState {

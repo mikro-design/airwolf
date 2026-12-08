@@ -60,7 +60,7 @@ test('the Data tee panel turns the tee on and off and shows the socket and MCP c
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
-  await expect(dialog.getByText('On · 2 clients connected')).toBeVisible();
+  await expect(dialog.getByText('· on · 2 clients connected')).toBeVisible();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

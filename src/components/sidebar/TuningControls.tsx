@@ -1,7 +1,41 @@
-import { Bluetooth, Check, Radio, Wifi } from 'lucide-react';
+import {
+  Bluetooth,
+  Car,
+  Check,
+  Crosshair,
+  Hexagon,
+  Leaf,
+  Mouse,
+  Network,
+  Radio,
+  RadioTower,
+  Satellite,
+  Signal,
+  SlidersHorizontal,
+  Waves,
+  Wifi,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReceiverSettings } from '../../hooks/useReceiverSettings';
 import { profiles, type Profile } from '../../lib/protocols';
 import { UWB_SAMPLE_RATE } from '../../lib/uwb';
+
+/** One icon per receiver, so the chips can be told apart at a glance. */
+const PROTOCOL_ICONS: Record<string, LucideIcon> = {
+  gps: Satellite,
+  wifi: Wifi,
+  lte: RadioTower,
+  nr: Signal,
+  zigbee: Hexagon,
+  ble: Bluetooth,
+  dsrc: Car,
+  esb: Mouse,
+  '15p4': Network,
+  uwb: Crosshair,
+  enocean: Leaf,
+  lora: Waves,
+  custom: SlidersHorizontal,
+};
 
 // The protocols offered in the sidebar; the catalog lists every profile.
 const SIDEBAR_PROTOCOLS = [
@@ -51,7 +85,10 @@ export default function TuningControls({
               className={profile.id === p.id ? 'selected' : ''}
               onClick={() => onProfile(p)}
             >
-              {p.id === 'ble' ? <Bluetooth size={14} /> : <Wifi size={14} />}
+              {(() => {
+                const Icon = PROTOCOL_ICONS[p.id] ?? Radio;
+                return <Icon size={14} aria-hidden />;
+              })()}
               <span>{p.short}</span>
               {profile.id === p.id && <Check size={13} />}
             </button>

@@ -64,7 +64,7 @@ test('markers find peaks, read out level and delta, and leave click-to-tune alon
   await expect(page.getByRole('button', { name: 'Next peak' })).toBeDisabled();
 
   // Peak puts M1 on the strongest tone.
-  await page.getByRole('button', { name: 'Peak', exact: true }).click();
+  await page.getByRole('button', { name: 'Peak search', exact: true }).click();
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.locator('tbody tr').first()).toContainText('M1');
   await expect(table.locator('tbody tr').first()).toContainText('2439.0020');

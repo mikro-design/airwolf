@@ -29,8 +29,24 @@ export default memo(function PacketTable({
   const appliedTop = useRef(0);
   const intentPaused = useRef(false);
   const previousFollow = useRef(followLatest);
-  const current = useRef({ frames, rowHeight, followLatest, followEnabled, onFollowChange });
-  current.current = { frames, rowHeight, followLatest, followEnabled, onFollowChange };
+  const current = useRef({
+    frames,
+    rowHeight,
+    followLatest,
+    followEnabled,
+    onFollowChange,
+    selectedId,
+    onSelect,
+  });
+  current.current = {
+    frames,
+    rowHeight,
+    followLatest,
+    followEnabled,
+    onFollowChange,
+    selectedId,
+    onSelect,
+  };
   const measure = () => {
     const element = scrollRef.current;
     if (!element) return;
@@ -59,6 +75,37 @@ export default memo(function PacketTable({
       if (event.deltaY < 0 && !event.ctrlKey) pause();
     };
     const key = (event: KeyboardEvent) => {
+      // With a packet selected, ↑/↓ select the previous/next packet and keep it in view.
+      const { frames, selectedId, onSelect, rowHeight } = current.current;
+      const at = selectedId === undefined ? -1 : frames.findIndex((f) => f.id === selectedId);
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && at >= 0) {
+        event.preventDefault();
+        const next = Math.min(
+          frames.length - 1,
+          Math.max(0, at + (event.key === 'ArrowUp' ? -1 : 1)),
+        );
+        if (next === at) return;
+        pause();
+        onSelect(frames[next].id);
+        // Rows start below the 25 px header, which stays at the top while scrolling.
+        // One pixel to spare: the list's height can be fractional and scroll
+        // positions round, which would leave part of the row hidden.
+        const top = 25 + next * rowHeight;
+        if (top < element.scrollTop + 25)
+          element.scrollTo({ top: top - 25 - 1, behavior: 'instant' });
+        else if (top + rowHeight > element.scrollTop + element.clientHeight - 1)
+          element.scrollTo({
+            top: top + rowHeight - element.clientHeight + 1,
+            behavior: 'instant',
+          });
+        const id = frames[next].id;
+        requestAnimationFrame(() =>
+          element
+            .querySelector<HTMLElement>(`tr[data-packet-id="${id}"]`)
+            ?.focus({ preventScroll: true }),
+        );
+        return;
+      }
       const destinations: Record<string, number> = {
         Home: 0,
         End: element.scrollHeight,

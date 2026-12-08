@@ -6,7 +6,7 @@ The frame inspector represents packets as colored byte ranges. MAC, network, app
 
 - Cross-platform Electron host with a sandboxed renderer, isolated preload, constrained receiver IPC, denied permission requests, and blocked external navigation/window creation.
 - React workspace with spectrum/waterfall, frequency/rate/gain controls, explicit source selection, packet filtering, PCAP IO, hex decoding, and protocol catalog.
-- Standalone C++17 receiver linked to libhackrf. The USB callback copies samples into a bounded 8 MiB SPSC queue; a native processor computes the FFT; a separate native publisher emits reduced display events. JavaScript handles controls and presentation only on the live path. RF amplifier and antenna power remain off. FFT power is uncalibrated dBFS.
+- Standalone C++17 receiver linked to libhackrf. The USB callback copies samples into a bounded 8 MiB SPSC queue; a native processor computes the FFT; a separate native publisher emits reduced display events. JavaScript handles controls and presentation only on the live path. The RF amplifier and antenna-port power are off unless the person turns them on; Discovery's Sensitive mode uses the amplifier, never antenna power. FFT power is uncalibrated dBFS.
 - Stable capture-time packet summaries plus selected-packet native dissection. The inspector links pinned Wireshark dissectors for BLE, IEEE 802.15.4/Zigbee, Wi-Fi and LTE RRC, with a native EnOcean parser. Checksums, capture-reported integrity and authentication remain distinct.
 - Separate states for synthetic demo, live IQ, and imported packets. Imported packet data never generates a fake spectrum; live IQ never generates fake decoded packets.
 

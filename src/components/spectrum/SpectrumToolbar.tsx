@@ -51,7 +51,7 @@ export default function SpectrumToolbar({
           {mode === 'demo'
             ? 'SYNTHETIC IQ'
             : mode === 'live'
-              ? `HANN · 2,048 FFT · ${detector === 'mean' ? 'MEAN' : 'PEAK'}`
+              ? `HANN · 2,048 FFT · ${detector === 'mean' ? 'MEAN' : 'PEAK'} DETECTOR`
               : 'NO IQ'}
         </span>
         {mode !== 'import' && (
@@ -61,7 +61,7 @@ export default function SpectrumToolbar({
               onClick={() => onPeakSearch(false)}
               title="Put the active marker (or a new one) on the strongest peak in view"
             >
-              Peak
+              Peak search
             </button>
             <button
               className="text-button"

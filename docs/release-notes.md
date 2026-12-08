@@ -13,7 +13,7 @@ This update expands native reception and preserves the context needed to inspect
 - Experimental **Custom** formats for radios that follow no published standard (for example CC1101/CC2500, Si4x6x, SX127x FSK and nRF raw mode): 2-FSK/GFSK with a user-defined preamble, sync word, length field, whitening and CRC, or O-QPSK at 250 kb/s with a user-defined SFD on 802.15.4-style chips. Chip presets load common defaults. Rows are labelled Custom and the inspector warns that field boundaries come from the user's settings. Custom frames replay from saved IQ with the format they were received with. Validated with generated signals; over-the-air reception of custom formats is unverified.
 - GPS L1 C/A: one continuous observation with code, bit and word synchronization, decoded navigation subframes and per-word parity in the inspector.
 - **Show non-conformant frames** (BLE, 802.15.4 and Zigbee; off by default) also shows frames whose checksum is correct but whose header breaks the standard, marked as such.
-- Spectrum markers: right-click or **Peak**/**Next peak** places up to four markers with a live table of frequency, level, max hold and delta to M1, and hovering reads out frequency and level (and waterfall row age).
+- Spectrum markers: right-click or **Peak search**/**Next peak** places up to four markers with a live table of frequency, level, max hold and delta to M1, and hovering reads out frequency and level (and waterfall row age).
 - Spectrum persistence: a density of how often each level occurs at each frequency under the live trace, with an adjustable fade and the share of time in the cursor readout.
 - Spectrum min-hold and average traces (with marker columns), and channel power with 99% occupied bandwidth over the channel guide's band.
 

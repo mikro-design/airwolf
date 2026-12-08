@@ -1,4 +1,13 @@
-import { Activity, CircleHelp, FolderOpen, Layers, Radio, Search, Share2 } from 'lucide-react';
+import {
+  Activity,
+  CircleHelp,
+  FolderOpen,
+  Layers,
+  Radio,
+  Search,
+  Settings,
+  Share2,
+} from 'lucide-react';
 import { buildRevision } from '../../lib/build';
 import { profiles } from '../../lib/protocols';
 
@@ -16,6 +25,7 @@ export default function SidebarNav({
   onOpenCapture,
   onCatalog,
   onTee,
+  onSettings,
 }: {
   workspace: Workspace;
   iqBusy: boolean;
@@ -28,6 +38,7 @@ export default function SidebarNav({
   onOpenCapture(): void;
   onCatalog(): void;
   onTee(): void;
+  onSettings(): void;
 }) {
   return (
     <>
@@ -49,21 +60,35 @@ export default function SidebarNav({
         >
           <CircleHelp size={15} />
         </button>
+        <button
+          className="icon-button"
+          title="Settings (Ctrl/⌘ ,)"
+          aria-label="Settings"
+          onClick={onSettings}
+        >
+          <Settings size={15} />
+        </button>
       </div>
       <button
         className={`nav-item ${workspace === 'live' ? 'active' : ''}`}
+        aria-current={workspace === 'live' ? 'page' : undefined}
         onClick={() => onWorkspace('live')}
       >
         <Activity size={17} /> Live analysis
       </button>
       <button
         className={`nav-item ${workspace === 'forensics' ? 'active' : ''}`}
+        aria-current={workspace === 'forensics' ? 'page' : undefined}
         disabled={iqBusy}
         onClick={() => onWorkspace('forensics')}
       >
         <Search size={17} /> Discovery
       </button>
-      <button className={`nav-item ${workspace === 'iq' ? 'active' : ''}`} onClick={onIqWorkspace}>
+      <button
+        className={`nav-item ${workspace === 'iq' ? 'active' : ''}`}
+        aria-current={workspace === 'iq' ? 'page' : undefined}
+        onClick={onIqWorkspace}
+      >
         <Radio size={17} /> IQ Capture
       </button>
       <button className="nav-item" disabled={iqBusy || surveyActive} onClick={onOpenCapture}>

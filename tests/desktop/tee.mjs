@@ -79,7 +79,7 @@ try {
     await page.getByRole('button', { name: /^Data tee/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Data tee' });
     await dialog.getByRole('checkbox', { name: 'Data tee' }).click();
-    await expect(dialog.getByText(/^On · 0 clients connected/)).toBeVisible();
+    await expect(dialog.getByText(/^· on · 0 clients connected/)).toBeVisible();
     socketPath = await dialog.getByLabel('Tee socket').innerText();
     mcpCommand = await dialog.getByLabel('MCP command').innerText();
     // A socket file on macOS and Linux; on Windows a named pipe, which the
@@ -95,7 +95,7 @@ try {
     const raw = net.connect(socketPath);
     lines(raw, events);
     raw.write(JSON.stringify({ subscribe: ['packet', 'status'], protocols: ['zigbee'] }) + '\n');
-    await expect(dialog.getByText(/^On · 1 client connected/)).toBeVisible();
+    await expect(dialog.getByText(/^· on · 1 client connected/)).toBeVisible();
 
     // The MCP server, started as the dialog says: the app's runtime as Node.
     const { command, args } = (await page.evaluate(() => window.tee.state())).mcp;
@@ -185,7 +185,7 @@ try {
     await page.getByRole('button', { name: /^Data tee/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Data tee' });
     await dialog.getByRole('checkbox', { name: 'Data tee' }).click();
-    await expect(dialog.getByText(/^Off$/)).toBeVisible();
+    await expect(dialog.getByText(/^· off$/)).toBeVisible();
     assert.ok(!existsSync(socketPath), 'Off removes the socket');
   } finally {
     await app.close();

@@ -43,6 +43,7 @@ export default function PacketPanel({
   onHex,
   onClear,
   onExport,
+  onDemo,
 }: {
   rx: ReceiverSettings;
   mode: SourceMode;
@@ -65,6 +66,8 @@ export default function PacketPanel({
   onHex(): void;
   onClear(): void;
   onExport(): void;
+  /** Switches to the synthetic demo; offered when no receiver is connected. */
+  onDemo(): void;
 }) {
   const gpsSatellites = useSpectrum(spectrum, (d) =>
     d?.decoder === 'gps' ? d.gpsSatellites : undefined,
@@ -217,6 +220,17 @@ export default function PacketPanel({
             <span>
               {emptyHint({ rx, mode, framesCount: frames.length, active, displayFrequency })}
             </span>
+            {mode === 'live' &&
+              !active &&
+              !frames.length &&
+              rx.backend === 'hackrf' &&
+              rx.device &&
+              !rx.device.available &&
+              !rx.device.serials?.length && (
+                <button className="text-button empty-action" onClick={onDemo}>
+                  No HackRF found · try the demo
+                </button>
+              )}
           </div>
         )}
       </div>

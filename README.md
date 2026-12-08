@@ -11,7 +11,7 @@
 ## Try it
 
 1. Download the installer for your computer from **Releases**: Windows x64 `.exe`, Debian/Ubuntu x64 `.deb`, or macOS `.dmg` for Apple Silicon (`arm64`) / Intel (`x64`). macOS builds target macOS 15 or newer; Debian builds target Debian 12+ and Ubuntu 24.04+.
-2. Install and open **Airwolf**. The paused demo works without radio hardware. Choose **Run demo** to explore packet selection, decoded fields, strings and CRC status.
+2. Install and open **Airwolf**. Without radio hardware, choose **No HackRF found · try the demo** in the packet list (or **Input source → Demo · synthetic packets**), then **Run demo** to explore packet selection, decoded fields, strings and CRC status.
 3. For live reception, connect HackRF One, choose **HackRF One · USB**, select **BLE → CH 37 / 2402 MHz**, use **8 MS/s**, **LNA 24 dB**, **VGA 24 dB**, then **Start receiver**. Adjust gain for your signal.
 4. With two boards, select the device serial in the left menu. Run two independent Airwolf instances to use both; see [multi-device setup](docs/user-guide.md#two-hackrf-boards).
 5. Select a packet to inspect its fields and bytes. BLE and Zigbee details are decoded by the bundled native worker; no external analyzer is needed.
@@ -47,7 +47,7 @@ C++17 and `libhackrf` handle USB acquisition, IQ buffering, FFT, demodulation, f
 
 Use **IQ Capture** to record a take, trim a burst and export untouched IQ with settings and a SHA-512 digest for regression fixtures. See the [IQ workflow](docs/user-guide.md#iq-capture-and-golden-samples).
 
-The receiver is RX-only. No transmit control is exposed; the RF amplifier and antenna power remain disabled.
+The receiver is RX-only. No transmit control is exposed. The HackRF RF amplifier (+14 dB) and 3.3 V antenna-port power are off unless you turn them on in the sidebar; Discovery's **Sensitive** option (on by default) switches the amplifier on and backs it off when a tuning overloads. Antenna power is never switched on automatically.
 
 ## Development
 

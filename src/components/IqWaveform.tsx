@@ -8,14 +8,19 @@ export default memo(function IqWaveform({
   first,
   end,
   auto = true,
+  onScale,
 }: {
   overview: IqOverview | null;
   mode?: 'i' | 'q' | 'both' | 'spectrum' | 'thumb';
   first?: number;
   end?: number;
   auto?: boolean;
+  /** Receives the amplitude scale (full scale = 1) instead of it being drawn over the trace. */
+  onScale?(scale: number): void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const scaleHandler = useRef(onScale);
+  scaleHandler.current = onScale;
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
@@ -94,8 +99,9 @@ export default memo(function IqWaveform({
         }
         c.stroke();
       }
-      if (mode !== 'thumb') {
-        c.font = '8px monospace';
+      if (scaleHandler.current) scaleHandler.current(scale);
+      else if (mode !== 'thumb') {
+        c.font = '10px monospace';
         c.fillStyle = '#b4c8d1';
         c.fillText(`±${scale.toFixed(3)} FS${auto ? ' · auto' : ''}`, 5, 10);
       }

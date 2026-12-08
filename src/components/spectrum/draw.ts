@@ -262,11 +262,22 @@ function layout(ctx: CanvasRenderingContext2D, w: number, h: number, input: Fram
   };
 }
 
+/**
+ * Every how many of the five level grid lines carries a label, so 11 px labels
+ * never overlap when the spectrum is short: 1 (all), 2 (lines 1, 3 and 5),
+ * 4 (top and bottom) or 5 (the top line only).
+ */
+export function levelLabelStep(plotH: number) {
+  const spacing = (plotH - 22) / 4;
+  return spacing >= 13 ? 1 : spacing >= 6.5 ? 2 : spacing >= 3.25 ? 4 : 5;
+}
+
 /** Background, level and frequency grid with their labels. */
 function drawAxes({ ctx, w, h, plotH, left, right, reference, range, center, span }: Plot) {
   ctx.fillStyle = '#10151a';
   ctx.fillRect(0, 0, w, h);
-  ctx.font = '10px ui-monospace, monospace';
+  ctx.font = '11px ui-monospace, monospace';
+  const levelStep = levelLabelStep(plotH);
   for (let i = 0; i < 5; i++) {
     const y = 12 + (i * (plotH - 22)) / 4;
     ctx.strokeStyle = '#242c33';
@@ -274,6 +285,7 @@ function drawAxes({ ctx, w, h, plotH, left, right, reference, range, center, spa
     ctx.moveTo(left, y);
     ctx.lineTo(right, y);
     ctx.stroke();
+    if (i % levelStep) continue;
     ctx.fillStyle = '#71808a';
     ctx.fillText(String(reference - (i * range) / 4), 6, y + 4);
   }

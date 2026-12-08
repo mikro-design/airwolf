@@ -169,6 +169,10 @@ The CPU benchmark now loads the actual packet relay from the target app; `--pack
 
 These are total Electron process CPU, with 100% representing one core; no radio is opened. Both runs reported zero host packet drops and no renderer tasks over 50 ms. The old relay often delivered the first packet separately from the remaining 15, producing about 118 batches/s in the 60-input-batches/s case. The new relay coalesces those arrivals before sending and bounds subsequent update cadence. These figures are distinct from the earlier benchmark that injected batches directly into IPC.
 
+Re-measured on 2026-12-07 (same Mac model, macOS 27.2), the 7.4% figure did not reproduce for the same build `c6b3d09`: three ten-second runs gave medians of 16.9% and 22.9% for the two rows above. Whole-app CPU on this Mac moves by a third between sessions: the installed preview.3 measured 33.9% at about 947 packets/s in the morning and 25.0% in the afternoon. Compare builds only when they are measured alternately in the same session. A bisect over the 505 commits between `c6b3d09` and `b08df76` found no single change that raised renderer CPU.
+
+The benchmark now starts measuring after the intro animation has gone, so its idle case reads 0.2–0.3%. It also reports renderer work per second from Chromium's performance counters (`renderer` in each result: layouts, layout, style, script and task milliseconds). These depend far less on machine load. At about 947 packets/s the renderer does one layout per packet batch (about 20 per second), costing about 1.5 ms each. Rendering the newest rows directly while following, and CSS containment on the packet list, were both tried and changed none of these counters.
+
 ### Installed application with a real HackRF
 
 Ten-second measurements on the same Mac compared the previously installed `b4e2f01` with installed `c6b3d09`, including all sensitivity, continuous-spectrum and packet-pacing changes. Both used BLE advertising channel 37, LNA/VGA gains of 24 dB and separate temporary application profiles. The benchmark explicitly sets a 4 MHz display span at 8 MS/s; at 20 MS/s the same zoom setting shows 10 MHz.

@@ -1,7 +1,7 @@
 // The selected take's timeline: zoom and lane tools, the I/Q tracks, frame
 // lanes, RF activity and spectrogram, selection dragging, panning and the
 // frame and activity pickers.
-import { useMemo, useRef, type RefObject } from 'react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
 import { Maximize2, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Frame, IqOverview, IqTake } from '../../lib/types';
 import { iqLane } from '../../lib/iq';
@@ -46,6 +46,9 @@ export default function IqTimeline({
   onClear(): void;
   timeline: RefObject<HTMLDivElement | null>;
 }) {
+  // The I and Q traces share one amplitude scale, shown with their labels.
+  const [scale, setScale] = useState<number | null>(null);
+  const scaleText = plot && scale !== null ? `±${scale.toFixed(3)} FS${auto ? ' · auto' : ''}` : '';
   const { selection, setSelection, view, setView, explicit, setExplicit } = sel;
   const { selectedPacket, setSelectedPacket, selectedActivity, setSelectedActivity } = sel;
   const { setDragging, selectPacket, selectRange, edge, zoom } = sel;
@@ -133,10 +136,12 @@ export default function IqTimeline({
           <div>
             <b>I · In-phase</b>
             <small>Original samples</small>
+            {scaleText && <small>{scaleText}</small>}
           </div>
           <div>
             <b>Q · Quadrature</b>
             <small>Original samples</small>
+            {scaleText && <small>{scaleText}</small>}
           </div>
           <div className="iq-lane-labels">
             {visibleLanes.map(([key, frames]) => (
@@ -226,8 +231,8 @@ export default function IqTimeline({
               </span>
             ))}
           </div>
-          <IqWaveform overview={plot} mode="i" auto={auto} />
-          <IqWaveform overview={plot} mode="q" auto={auto} />
+          <IqWaveform overview={plot} mode="i" auto={auto} onScale={setScale} />
+          <IqWaveform overview={plot} mode="q" auto={auto} onScale={setScale} />
           <div className="iq-lanes">
             {visibleLanes.map(([key, frames]) => (
               <div className="iq-lane" key={key}>
