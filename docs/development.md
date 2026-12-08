@@ -243,6 +243,12 @@ The installed-app hardware acceptance check received 193 packets, including CRC-
 
 `AIRWOLF_RADIO_PATH` overrides the receiver executable for development; `AIRFRAME_RADIO_PATH` remains accepted. `AIRWOLF_DECODER_PATH` overrides the native packet worker for tests/development. `AIRWOLF_TSHARK` applies only to the optional independent test oracle. Native sample/packet queues are bounded. IQ recording is bounded to 256 MiB per take and ends on a sample gap; it is not an unlimited lossless recorder.
 
+### Memory soak
+
+`node tests/performance/soak.mjs --minutes 60` (after `npm run build`) runs the desktop app with a continuous source and samples the resident memory of every Airwolf process (main, renderer, GPU, native workers) once a minute. It reports quarter means and the renderer's JS heap; with a HackRF attached, `--source live --protocol ble` adds the native receiver and USB, and `--output file.json` keeps every sample. On macOS, RSS moves by 10-20 MiB as pages are compressed and reclaimed, so read the quarter means rather than single samples: a leak raises each one.
+
+On 2026-12-08 (M5, 16 GB, default 2,000-frame history, Zigbee demo for 60 minutes, about 2.2 frames/s), the history filled at minute 15 and memory then held. Quarter means were 230, 169, 154 and 162 MiB in total (renderer about 100 MiB), and the JS heap stayed at 10-13 MiB (slope −0.4 MiB/h over the second half). This covers the window, packet list, inspector and spectrum with the demo source only. Not yet measured: a live receiver, the 20,000-frame maximum history, and runs of several hours.
+
 ## Packages
 
 ```sh
