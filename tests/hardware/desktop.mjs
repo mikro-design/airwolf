@@ -31,7 +31,9 @@ try {
   // Deliberately block the renderer's JS thread. USB reception must continue in C++.
   await page.evaluate(() => {
     const end = performance.now() + 3000;
-    while (performance.now() < end) {}
+    while (performance.now() < end) {
+      // Busy-wait: keep the renderer occupied on purpose.
+    }
   });
   await page.waitForFunction(
     (previous) => window.rfHardwareTest.last.samples > previous + 50_000_000,

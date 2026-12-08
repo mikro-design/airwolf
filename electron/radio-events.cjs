@@ -417,7 +417,9 @@ function eventReader(onEvent, onInvalid) {
           if (!onInvalid) throw error;
           ++invalid;
           if (++run >= invalidEventRun)
-            throw new Error(`${run} consecutive invalid native events; last: ${error.message}`);
+            throw new Error(`${run} consecutive invalid native events; last: ${error.message}`, {
+              cause: error,
+            });
           onInvalid(error, invalid);
           continue;
         }

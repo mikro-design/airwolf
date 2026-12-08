@@ -39,7 +39,7 @@ export async function openWorkspace(app, { timeout = 60000 } = {}) {
       return page;
     } catch (error) {
       if (Date.now() < deadline) continue;
-      let state = 'unavailable';
+      let state;
       try {
         state = JSON.stringify(
           await page.evaluate(() => ({

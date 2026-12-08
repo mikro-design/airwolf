@@ -65,7 +65,9 @@ public:
       for (std::int64_t last = now - shift; last - block + 1 >= now - window + 1 + shift; last -= block) {
         double sum = 0; int present = 0;
         for (std::int64_t ms = last - block + 1; ms <= last; ++ms) {
-          if (ms < 0) continue;
+          // Both indices must be non-negative: (ms + k) % size is negative for
+          // ms + k < 0 and would index before the reference's history.
+          if (ms < 0 || ms + k < 0) continue;
           const auto i = std::size_t(ms % size), j = std::size_t((ms + k) % size);
           if (c.at[i] != ms || r.at[j] != ms + k || r.prompt[j] == 0) continue;
           sum += r.prompt[j] > 0 ? c.prompt[i] : -c.prompt[i]; ++present;

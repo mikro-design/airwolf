@@ -48,7 +48,39 @@ npx playwright install --with-deps chromium
 npm run test:ui -- --workers=1
 npm run build && npm run test:desktop
 npm run format:check
+npm run lint
+npm run typecheck
 ```
+
+`npm run typecheck` (also part of `npm run build`) type-checks the renderer and tests with `tsconfig.json`, and the Electron main process with `tsconfig.electron.json`: plain JavaScript checked by TypeScript (`checkJs`) through JSDoc annotations, not yet strict. Turning on `strictNullChecks` there reports 45 errors, mostly `let x = null` bindings that need a JSDoc type.
+
+`npm run lint` runs ESLint (`eslint.config.js`): the recommended JavaScript and TypeScript rules and React's rules of hooks, with browser, Electron (CommonJS) and Node globals where each applies. It allows 24 known `react-hooks/exhaustive-deps` warnings; a new warning or any error fails. Formatting stays with Prettier.
+
+### Coverage
+
+`npm run coverage` measures what the unit tests (`npm test`) execute in `src/` and `electron/`, and writes `coverage/index.html`. UI and desktop tests are not counted, so React components, hooks and `electron/main.cjs` show close to 0% even though Playwright and the desktop scripts exercise them.
+
+`npm run native:coverage` builds an instrumented tree in `native/build-coverage` (Clang, about 7 minutes with 4 jobs and 560 MB on disk), runs `ctest` with 3 jobs, and writes `coverage/native/summary.txt` and `lcov.info`. It reports our own sources only: the pinned receivers under `native/*-deps` and the patched copies CMake generates from them are excluded. `main.cpp` and the decoder headers are built into several executables with different `AIRWOLF_*` definitions, so the script reads each executable separately and counts a line as covered if any variant ran it. A single multi-object `llvm-cov report` would keep one copy of each function and give a total that depends on argument order. `-- --report-only` re-reports from the last run. Unit tests that start the native decoder use the uninstrumented `native/build`, so decoder files such as `dissect_lora.hpp` read lower here than they are tested.
+
+Baseline on 2026-12-07 (macOS arm64), lines:
+
+| Area                                     | Covered |
+| ---------------------------------------- | ------: |
+| `src/lib` (unit tests)                   |   92.3% |
+| `electron/` (unit tests)                 |   83.6% |
+| `src/components`, `src/hooks`, `App.tsx` |     ~0% |
+| Native, our sources (`ctest`)            |   88.9% |
+
+### Sanitizers and fuzzing
+
+`npm run native:sanitize` builds the native tree with AddressSanitizer and UndefinedBehaviorSanitizer in `native/build-asan` (`-DAIRWOLF_SANITIZE=ON`, about 7 minutes with 4 jobs) and runs `ctest` with 3 jobs (about 17 minutes). UBSan reports an error and lets the process continue, so a test can pass with a report; the script writes reports to files and fails if there is any, from passing tests too. Extra arguments go to `ctest`, for example `-- -R gps`. Its first run found an out-of-bounds read in the GPS cross-correlation check (`native/gps/lock.hpp`), fixed with it. Run it after changing native parsing or buffer code; it is not part of the release workflow.
+
+`native/fuzz` holds fuzz harnesses for parsers of untrusted input, in the standard `LLVMFuzzerTestOneInput` form:
+
+- `fuzz_context.cpp`: packet-context files a person may open: EnOcean (AFER) and GPS (AWGP) contexts and LoRa (AWLR) metadata.
+- `fuzz_frames.cpp`: frames from the air: BLE extended advertising headers and periodic ACAD, BLE CONNECT_IND, Wi-Fi A-MPDU and HT-SIG, EnOcean, DSRC and ESB.
+
+Each harness can wrap its input in valid framing (pcap headers, magic numbers, CRCs) so mutations reach the parsing behind those checks; `native/fuzz/corpus` holds seeds. Apple Clang has no libFuzzer runtime, so by default the harnesses link a stand-alone driver: `ctest` (`native-fuzz-*`) replays the seeds and 20,000 seeded random mutations, without coverage guidance. Under `native:sanitize` this is a quick memory-safety regression check. For real fuzzing, configure with LLVM Clang and `-DAIRWOLF_LIBFUZZER=ON` (for example Homebrew `llvm` or Linux) together with `-DAIRWOLF_SANITIZE=ON`, then run `airwolf-fuzz-context native/fuzz/corpus/context`. The stand-alone driver writes a failing input to `fuzz-failure-<harness>.bin`; pass that file to the harness to reproduce it. The Wireshark-based decoder (`airwolf-decode`) is not covered by these harnesses.
 
 The native integration tests require `npm run native:build` first. Optional independent oracle tests using TShark skip when it is absent; TShark is never used by the app. `AIRWOLF_REFERENCE_CAPTURE` optionally points to a local BLE PCAP for comparison; `AIRWOLF_REFERENCE_REPORT` selects an aggregate JSON output path. Real captures and host-specific reports are excluded from Git. Do not add local radio captures to public commits accidentally.
 

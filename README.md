@@ -58,7 +58,7 @@ npm ci
 npm run desktop
 ```
 
-Browser-only demo: `npm run dev`. Checks: `npm test`, `npm run native:test`, `npm run test:ui`, `npm run format:check`. See [development and packaging](docs/development.md) for prerequisites on each OS.
+Browser-only demo: `npm run dev`. Checks: `npm test`, `npm run native:test`, `npm run test:ui`, `npm run format:check`, `npm run lint`. See [development and packaging](docs/development.md) for prerequisites on each OS.
 
 GitHub Actions checks and packages **Windows x64, Debian x64, macOS arm64 and macOS x64**, then launches each packaged app, tests its native receiver and decodes BLE/Zigbee packets with the bundled worker. Pushes and PRs produce downloadable Actions artifacts; version tags publish release installers, the user guide and SHA-256 checksums. CI has no HackRF attached, so USB reception still needs hardware testing on each platform.
 

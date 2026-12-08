@@ -198,12 +198,15 @@ app.whenReady().then(() => {
   }
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
-      menuTemplate({
-        send: (command) => send('menu:command', command),
-        openExternal: (url) => void shell.openExternal(url),
-        version: app.getVersion(),
-        packaged: app.isPackaged,
-      }),
+      // Plain objects; tests/desktop/menu.mjs checks the built menu.
+      /** @type {Electron.MenuItemConstructorOptions[]} */ (
+        menuTemplate({
+          send: (command) => send('menu:command', command),
+          openExternal: (url) => void shell.openExternal(url),
+          version: app.getVersion(),
+          packaged: app.isPackaged,
+        })
+      ),
     ),
   );
   confineFileProtocol(protocol, net, path.join(__dirname, '../dist'));
@@ -226,7 +229,7 @@ app.whenReady().then(() => {
     if (win && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
       spectrumRelay.acknowledge(sequence);
   });
-  for (const [channel, fn] of [
+  for (const [channel, fn] of /** @type {[string, (...args: any[]) => any][]} */ ([
     ['pcap-live:start', () => livePcap.start()],
     ['pcap-live:append', (batches) => livePcap.append(batches)],
     ['pcap-live:stop', () => livePcap.stop()],
@@ -368,7 +371,7 @@ app.whenReady().then(() => {
         tee.publish('finding', report);
       },
     ],
-  ]) {
+  ])) {
     ipcMain.handle(channel, (event, ...args) => {
       if (
         !win ||

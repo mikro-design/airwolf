@@ -37,3 +37,4 @@ native/gps-deps
 
 native/iio-build/
 native/iio-deps
+coverage/

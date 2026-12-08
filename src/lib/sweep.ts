@@ -238,7 +238,7 @@ export function localFloor(values: Float32Array, paths?: Uint8Array): Float32Arr
     }
     // The k-th smallest of the window, k = floor(quantile * (total - 1)).
     let rank = Math.floor(floorQuantile * (total - 1)),
-      value = NaN;
+      value: number;
     if (at.length < members.length) at = new Int32Array(members.length);
     at.fill(0);
     for (;;) {

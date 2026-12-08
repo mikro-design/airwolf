@@ -50,6 +50,8 @@ export function verifyDecoderCache(prefix, source = root, expectedPrefix) {
     });
     return actual;
   } catch (error) {
-    throw new Error(`Unverified native decoder cache: ${error.message}. ${remedy}`);
+    throw new Error(`Unverified native decoder cache: ${error.message}. ${remedy}`, {
+      cause: error,
+    });
   }
 }

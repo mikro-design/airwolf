@@ -3,7 +3,6 @@ import { createRequire } from 'node:module';
 import { flattenFields } from '../src/lib/dissection';
 import type { Dissection } from '../src/lib/types';
 import {
-  appKey,
   cmac,
   dataUp,
   devAddr,

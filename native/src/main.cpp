@@ -171,7 +171,8 @@ Config parse(int argc,char**argv){
 #ifdef AIRWOLF_GPS
 &&value!="gps"
 #endif
-)throw std::runtime_error("Unknown decoder");c.decoder=value;continue;}
+)throw std::runtime_error("Unknown decoder");
+      c.decoder=value;continue;}
     if(key=="--ble-phy"){if(value!="1m"&&value!="2m"&&value!="coded")throw std::runtime_error("Unsupported BLE PHY");c.ble_phy=value;continue;}
     if(key=="--custom"){c.custom=value;continue;}
     if(key=="--esb-rate"){if(value!="250k"&&value!="1m"&&value!="2m")throw std::runtime_error("ESB data rate must be 250k, 1m or 2m");c.esb_rate=value;c.esb_set=true;continue;}

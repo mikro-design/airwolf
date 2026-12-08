@@ -307,7 +307,7 @@ test('directional L2CAP reassembly separates interleaved senders and unmapped re
         .toLowerCase(),
     ).toBe(selected === 3 ? '48656c6c6f' : '576f726c64');
     expect(fields.find((field) => field.filter === 'btatt.value')?.value).toContain(
-      selected === 3 ? 'UTF-8 candidate: \"Hello\"' : 'UTF-8 candidate: \"World\"',
+      selected === 3 ? 'UTF-8 candidate: "Hello"' : 'UTF-8 candidate: "World"',
     );
     expect(fields.some((field) => field.filter === 'btle.l2cap.fragment.count')).toBe(true);
   }

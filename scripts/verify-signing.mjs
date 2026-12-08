@@ -24,7 +24,9 @@ const run = (command, args) => {
   try {
     return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (error) {
-    throw new Error(`${command} ${args.join(' ')} failed:\n${error.stdout}${error.stderr}`);
+    throw new Error(`${command} ${args.join(' ')} failed:\n${error.stdout}${error.stderr}`, {
+      cause: error,
+    });
   }
 };
 const failures = [];
