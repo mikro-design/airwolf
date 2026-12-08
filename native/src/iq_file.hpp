@@ -20,7 +20,7 @@ struct IqFileFormat {
 // Set by the validated CLI suffix before opening any file; no implicit format guessing.
 inline IqFileFormat iq_file_format{};
 inline void iq_format_arguments(int& argc,char** argv){
-  if(argc<4||std::string(argv[argc-3])!="--iq-format")return;
+  if(argc<4||std::string(argv[argc-3])!="--iq-format")return; // NOLINT(clang-analyzer-security.ArrayBound): argc >= 4 here
   const std::string datatype=argv[argc-2];const auto bits=iq_number(argv[argc-1]);
   if((datatype!="ci8"&&datatype!="ci16_le")||(datatype=="ci8"&&bits!=8)||(datatype=="ci16_le"&&(bits<2||bits>16)))
     throw std::runtime_error("Unsupported IQ sample format or ADC bit depth");
@@ -47,7 +47,7 @@ struct IqSource {
     for(std::size_t at=0;at<scalars;){
       const auto n=std::min(scalars-at,buffer.size()/format.scalar_bytes);read(buffer.data(),n*format.scalar_bytes);
       for(std::size_t i=0;i<n;++i){
-        int value=buffer[i];
+        int value=buffer[i]; // NOLINT(bugprone-signed-char-misuse): 8-bit IQ is signed
         if(format.scalar_bytes==2){const unsigned word=static_cast<std::uint8_t>(buffer[2*i])|(unsigned(static_cast<std::uint8_t>(buffer[2*i+1]))<<8);value=int(word^32768U)-32768;}
         if(value< -format.full_scale()||value>=format.full_scale())throw std::runtime_error("IQ sample exceeds declared ADC bit depth");
         out[at+i]=value*scale;

@@ -20,7 +20,7 @@ npm run test:ui -- --workers=1
 npm run build && npm run test:desktop
 ```
 
-After changing native parsing or buffer handling, also run `npm run native:sanitize` (AddressSanitizer and UndefinedBehaviorSanitizer, about 25 minutes on an M-series Mac).
+After changing native parsing or buffer handling, also run `npm run native:sanitize` (AddressSanitizer and UndefinedBehaviorSanitizer, about 25 minutes on an M-series Mac) and `npm run native:tidy` (clang-tidy, about 6 minutes; needs `brew install llvm` on macOS).
 
 ## What a change should include
 

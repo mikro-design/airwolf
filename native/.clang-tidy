@@ -1,0 +1,29 @@
+# Static analysis for native/: run with `npm run native:tidy`.
+# The checks look for defects, not style. Every check here ran clean over the
+# product sources on 2026-12-08; a new warning is a regression to fix or to
+# mark with NOLINT(check) and a reason.
+#
+# Left out, after each warning was reviewed:
+#   bugprone-misplaced-widening-cast  products of sample counts (sps_ * 32 and
+#                                     the like) that never approach 2^31
+#   bugprone-integer-division         intended midpoints and whole decimations
+#   bugprone-branch-clone             table-like switches with equal entries
+#   security.insecureAPI.*            flags every memcpy and sprintf variant
+#   optin.performance.Padding         struct layout, not a defect
+Checks: >
+  -*,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.*,
+  -clang-analyzer-optin.performance.Padding,
+  bugprone-use-after-move,
+  bugprone-sizeof-expression,
+  bugprone-infinite-loop,
+  bugprone-dangling-handle,
+  bugprone-undefined-memory-manipulation,
+  bugprone-signed-char-misuse,
+  bugprone-suspicious-memset-usage,
+  bugprone-string-constructor,
+  bugprone-unused-return-value,
+  bugprone-incorrect-roundings
+WarningsAsErrors: ''
+HeaderFilterRegex: 'native/(src|gps|lte|lora|iio|fsw)/[^/]*$'

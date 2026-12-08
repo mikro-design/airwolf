@@ -280,7 +280,7 @@ private:
     // visit; moving to the next phase, that lane's next visit (one sample
     // from now) is this symbol again.
     f.skip=offset>0;
-    *slot=std::move(f);f.end();
+    *slot=std::move(f);f.end(); // NOLINT(bugprone-use-after-move): end() resets every field
   }
   void decode(Frame& f,float value,std::uint64_t index){
     if(f.stage==1){

@@ -80,7 +80,7 @@ class DsssReceiver {
     std::optional<C> at(double t)const{
       if(!std::isfinite(t)||t<7||end<16)return {};
       const auto center=static_cast<std::uint64_t>(t);
-      auto start=center-7;auto phase=static_cast<unsigned>((t-center)*256+.5);
+      auto start=center-7;auto phase=static_cast<unsigned>((t-center)*256+.5); // NOLINT(bugprone-incorrect-roundings): t >= center
       if(phase==256){++start;phase=0;}
       if(start<begin||start>end-16)return {};
       return dot(start,fine[phase]);

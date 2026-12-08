@@ -54,7 +54,7 @@ npm run typecheck
 
 `npm run typecheck` (also part of `npm run build`) type-checks the renderer and tests with `tsconfig.json`, and the Electron main process with `tsconfig.electron.json`: plain JavaScript checked by TypeScript (`checkJs`) through JSDoc annotations, not yet strict. Turning on `strictNullChecks` there reports 45 errors, mostly `let x = null` bindings that need a JSDoc type.
 
-`npm run lint` runs ESLint (`eslint.config.js`): the recommended JavaScript and TypeScript rules and React's rules of hooks, with browser, Electron (CommonJS) and Node globals where each applies. It allows 24 known `react-hooks/exhaustive-deps` warnings; a new warning or any error fails. Formatting stays with Prettier.
+`npm run lint` runs ESLint (`eslint.config.js`): the recommended JavaScript and TypeScript rules and React's rules of hooks, with browser, Electron (CommonJS) and Node globals where each applies. It allows 21 known `react-hooks/exhaustive-deps` warnings; a new warning or any error fails. Each was reviewed on 2026-12-08 and none reads a stale value: the effects deliberately rerun only on the listed values (an effect always runs with the closure of the render that triggered it), and the callbacks and memos they flag read refs or stable state setters. Formatting stays with Prettier.
 
 ### Coverage
 
@@ -92,7 +92,9 @@ cp -R native/fuzz/corpus/context /tmp/context   # libFuzzer adds to the director
 native/build-fuzz/airwolf-fuzz-context /tmp/context -max_total_time=600 -max_len=4096
 ```
 
-On 2026-12-08, 10 minutes per harness (1.5 million context inputs and 24 million frame inputs) found no fault. The corpus they grew, minimised with `-merge=1`, is the seed set in `native/fuzz/corpus`, so `ctest` replays that coverage without libFuzzer. The same day `clang-tidy` (LLVM 23) ran the static analyser and the bug-prone checks over the 19 native product sources. All 27 warnings were checked and none is a defect: the multiplications behind the widening casts are a few hundred at most, the divisions are intended midpoints, and the rest are analyser false positives. The Wireshark-based decoder (`airwolf-decode`) is not covered by these harnesses.
+On 2026-12-08, 10 minutes per harness (1.5 million context inputs and 24 million frame inputs) found no fault. The corpus they grew, minimised with `-merge=1`, is the seed set in `native/fuzz/corpus`, so `ctest` replays that coverage without libFuzzer. The same day `clang-tidy` (LLVM 23) ran the static analyser and the bug-prone checks over the 19 native product sources. All 27 warnings were checked and none is a defect: the multiplications behind the widening casts are a few hundred at most, the divisions are intended midpoints, and the rest are analyser false positives.
+
+`npm run native:tidy` repeats that check with the configuration in `native/.clang-tidy`: the analyser and the bug-prone checks that found nothing to excuse (the left-out checks and why are listed there). It reads `native/build`'s compile database, runs three files at a time (`AIRWOLF_JOBS`), takes about 6 minutes, and fails on any warning; pass file paths to check only those. A reviewed false positive gets `// NOLINT(check): reason` on the reported line. On macOS it needs `brew install llvm`, since Apple's toolchain has no clang-tidy. The Wireshark-based decoder (`airwolf-decode`) is not covered by these harnesses.
 
 The JavaScript parsers that read untrusted input have their own fuzz test, `tests/fuzz-parsers.test.ts`, part of `npm test`. It covers capture files a person opens (`readPcap`, PCAP and PCAPNG) and the native workers' event stream (`eventReader` and the validators behind it). Seeds are real: 77 events recorded from the unit tests' native runs (`tests/fixtures/native-events.jsonl`, at least one per event type and packet protocol), and the captures written from them. Each run mutates 3,000 events and 3,000 captures from a fixed seed. A parser must accept an input or reject it with its own `Error`. A `TypeError` or `RangeError` means malformed input reached code that had not checked it. Every packet event the validator accepts must also become a frame in the window. For a longer run, set `AIRWOLF_FUZZ_RUNS=30000 AIRWOLF_FUZZ_SEED=7 npx vitest run tests/fuzz-parsers.test.ts`. Its first runs found:
 
@@ -240,6 +242,12 @@ These are short, uncontrolled RF comparisons: observed BLE packet rates ranged f
 The installed-app hardware acceptance check received 193 packets, including CRC-valid BLE frames. It verified 8/20 MS/s live reception, channel/gain changes, display controls, spectrum resizing, stable explicit packet selection, no dissection before selection and PCAP export. Acquisition advanced by 59.1 million samples while the renderer was blocked for three seconds; queues reported no drops and stopping took 16 ms. This checks reception and application behavior, not calibrated sensitivity or analog filter response. Desktop and hardware tests now use isolated profiles so they do not change the user's saved settings.
 
 `AIRWOLF_RADIO_PATH` overrides the receiver executable for development; `AIRFRAME_RADIO_PATH` remains accepted. `AIRWOLF_DECODER_PATH` overrides the native packet worker for tests/development. `AIRWOLF_TSHARK` applies only to the optional independent test oracle. Native sample/packet queues are bounded. IQ recording is bounded to 256 MiB per take and ends on a sample gap; it is not an unlimited lossless recorder.
+
+### Memory soak
+
+`node tests/performance/soak.mjs --minutes 60` (after `npm run build`) runs the desktop app with a continuous source and samples the resident memory of every Airwolf process (main, renderer, GPU, native workers) once a minute. It reports quarter means and the renderer's JS heap; with a HackRF attached, `--source live --protocol ble` adds the native receiver and USB, and `--output file.json` keeps every sample. On macOS, RSS moves by 10-20 MiB as pages are compressed and reclaimed, so read the quarter means rather than single samples: a leak raises each one.
+
+On 2026-12-08 (M5, 16 GB, default 2,000-frame history, Zigbee demo for 60 minutes, about 2.2 frames/s), the history filled at minute 15 and memory then held. Quarter means were 230, 169, 154 and 162 MiB in total (renderer about 100 MiB), and the JS heap stayed at 10-13 MiB (slope −0.4 MiB/h over the second half). This covers the window, packet list, inspector and spectrum with the demo source only. Not yet measured: a live receiver, the 20,000-frame maximum history, and runs of several hours.
 
 ## Packages
 

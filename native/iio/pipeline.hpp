@@ -51,7 +51,7 @@ public:
   // power_track.hpp); cells and satellites carry their own measurements.
   PowerTrack power_;
   Pipeline(const DecodeConfig& config,std::uint32_t rate,std::uint64_t frequency,std::function<void(Packet)> deliver):config_(config),power_(rate,128.0){
-    auto emit=[this,deliver=std::move(deliver)](Packet packet){
+    auto emit=[this,deliver=std::move(deliver)](Packet packet){ // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): std::function owns it
       if(!packet.capture_epoch&&!packet.sample_rate&&packet.protocol!="lte"&&packet.protocol!="nr"&&packet.protocol!="gps")
         packet.level_db=static_cast<float>(power_.level(packet.first_sample,packet.end_sample));
       deliver(std::move(packet));

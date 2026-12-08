@@ -54,7 +54,7 @@ export default function Inspector({
     setSelected(frame?.fields[0]?.id ?? 'fc');
     setTextRange(null);
   }, [frame?.id, frame?.fields]);
-  const fields = loading ? [] : (frame?.fields ?? []),
+  const fields = loading ? noFields : (frame?.fields ?? noFields),
     all = flattenFields(fields),
     active = all.find((f) => f.id === selected);
   const initiallyExpanded = useMemo(() => {
@@ -454,6 +454,9 @@ export default function Inspector({
     </section>
   );
 }
+
+// One empty list, so the memo below does not recompute on every render.
+const noFields: Field[] = [];
 
 function DecodedField({
   field,

@@ -25,7 +25,7 @@ struct Activity { unsigned first,last,low,high;float peak; };
 std::vector<Activity> activity(const std::vector<float>& power,const std::vector<unsigned>& windows,unsigned bins){
   const unsigned times=static_cast<unsigned>(windows.size());
   std::vector<Activity> events;
-  if(std::count_if(windows.begin(),windows.end(),[](unsigned n){return n>0;})<8)return events;
+  if(!bins||std::count_if(windows.begin(),windows.end(),[](unsigned n){return n>0;})<8)return events;
   std::vector<bool> mask(power.size(),false);
   for(unsigned f=0;f<bins;++f){
     std::vector<float> values;
