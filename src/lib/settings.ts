@@ -43,4 +43,18 @@ export const settings = {
   setIntro(on: boolean) {
     write('airwolf.intro', on ? 'on' : 'off');
   },
+  /** Whether the desktop app asks GitHub for a newer release at launch. */
+  updateCheck(): boolean {
+    return read('airwolf.updateCheck') !== 'off';
+  },
+  setUpdateCheck(on: boolean) {
+    write('airwolf.updateCheck', on ? 'on' : 'off');
+  },
+  /** The release whose notice was dismissed; a later one is shown again. */
+  dismissedUpdate(): string {
+    return read('airwolf.updateDismissed') ?? '';
+  },
+  dismissUpdate(version: string) {
+    write('airwolf.updateDismissed', version);
+  },
 };

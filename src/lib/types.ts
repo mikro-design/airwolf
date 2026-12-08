@@ -621,7 +621,24 @@ declare global {
     tee?: TeeBridge;
     /** Commands chosen in the desktop application menu. */
     appMenu?: { onCommand(fn: (command: string) => void): () => void };
+    updates?: UpdateBridge;
+    diagnostics?: {
+      collect(): Promise<import('./diagnostics').MainDiagnostics>;
+      /** Opens the bug-report form with the build and report filled in. */
+      report(build: string, report: string): Promise<void>;
+    };
   }
+}
+export interface UpdateCheckResult {
+  current: string;
+  latest: string;
+  newer: boolean;
+  url: string;
+}
+export interface UpdateBridge {
+  /** automatic: the launch check; null when this build skips it (development, tests). */
+  check(automatic?: boolean): Promise<UpdateCheckResult | null>;
+  open(url: string): Promise<void>;
 }
 export interface TeeState {
   enabled: boolean;

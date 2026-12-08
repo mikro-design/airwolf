@@ -11,6 +11,8 @@ const {
   shell,
 } = require('electron');
 const { menuTemplate } = require('./app-menu.cjs');
+const { createUpdateCheck, isReleasePage } = require('./update-check.cjs');
+const { collectDiagnostics, issueUrl } = require('./diagnostics.cjs');
 const path = require('node:path');
 const { createRadio, validate } = require('./radio.cjs');
 const { createIqCapture } = require('./iq-capture.cjs');
@@ -153,6 +155,11 @@ app.whenReady().then(() => {
       });
       return result.canceled ? null : result.filePath;
     },
+  });
+  const updateCheck = createUpdateCheck({
+    fetch: (url, init) => net.fetch(url, init),
+    version: app.getVersion(),
+    ...(process.env.AIRWOLF_UPDATE_URL ? { url: process.env.AIRWOLF_UPDATE_URL } : {}),
   });
   const teeSettings = path.join(app.getPath('userData'), 'tee-settings.json');
   const teeExports = path.join(app.getPath('userData'), 'tee-exports');
@@ -334,6 +341,36 @@ app.whenReady().then(() => {
       },
     ],
     ['dissector:stop', () => dissector.stop()],
+    [
+      // automatic: the launch check, which development builds and test runs
+      // skip unless AIRWOLF_UPDATE_URL points them at a stand-in server.
+      'updates:check',
+      (automatic) =>
+        automatic === true &&
+        (process.env.AIRWOLF_UPDATE_CHECK === '0' ||
+          (!app.isPackaged && !process.env.AIRWOLF_UPDATE_URL))
+          ? null
+          : updateCheck(),
+    ],
+    [
+      'diagnostics:collect',
+      () => collectDiagnostics({ version: app.getVersion(), packaged: app.isPackaged }),
+    ],
+    [
+      'diagnostics:report',
+      (build, report) => {
+        if (typeof build !== 'string' || typeof report !== 'string')
+          throw new Error('A report is text');
+        return shell.openExternal(issueUrl(build, report));
+      },
+    ],
+    [
+      'updates:open',
+      (url) => {
+        if (!isReleasePage(url)) throw new Error('Not an Airwolf release page');
+        return shell.openExternal(url);
+      },
+    ],
     ['tee:state', () => teeState()],
     [
       'tee:enable',

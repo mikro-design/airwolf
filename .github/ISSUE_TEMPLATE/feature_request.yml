@@ -1,0 +1,20 @@
+name: Feature request
+description: A protocol, receiver or workflow Airwolf should support.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or question, rather than a particular solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Signals or devices to test with
+      description: Standards, chip names, example devices or public recordings that would let the feature be verified.

@@ -93,7 +93,7 @@ function menuTemplate({
         },
         { label: 'Release notes', click: () => openExternal(`${REPOSITORY}/releases`) },
         { type: 'separator' },
-        { label: 'Report a problem…', click: () => openExternal(`${REPOSITORY}/issues/new`) },
+        command('Report a problem…', 'report-problem'),
       ],
     },
   ];

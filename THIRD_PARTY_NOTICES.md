@@ -1,6 +1,12 @@
 # Third-party notices
 
-Airwolf's own source is licensed under the BSD 3-Clause License (`LICENSE`), copyright Vemund Kval Bakken, except the files named in `LICENSE` that keep another license (two srsRAN build fixes, the BSD-2-Clause GPS files and patches to upstream projects). The separate native packet worker (`native/src/dissect_main.cpp`, `native/decoder/CMakeLists.txt`) links Wireshark's libraries, so the compiled worker is distributed under GPL-2.0-or-later; its Airwolf source files and build scripts are BSD-3-Clause. Official preview builds are provided for evaluation. Third-party components keep their own licenses and notices.
+Airwolf's own source is licensed under the BSD 3-Clause License (`LICENSE`), copyright Vemund Kval Bakken, except the files listed under [License scope](#license-scope) that keep another license. The separate native packet worker (`native/src/dissect_main.cpp`, `native/decoder/CMakeLists.txt`) links Wireshark's libraries, so the compiled worker is distributed under GPL-2.0-or-later; its Airwolf source files and build scripts are BSD-3-Clause. Official preview builds are provided for evaluation. Third-party components keep their own licenses and notices.
+
+## License scope
+
+`LICENSE` covers Airwolf's own source code. Exceptions keep their own license: files whose `SPDX-License-Identifier` header names another license (`native/lte/phy-fixes.cmake` and `native/lte/viterbi-fix.cmake` carry srsRAN code, AGPL-3.0-or-later; the GPS files marked BSD-2-Clause), patches to upstream projects (`native/decoder/patches/`, `native/lora/patches/`), third-party code and data under `third_party/`, and test fixtures that carry their own license.
+
+Some native workers are built from Airwolf's code together with GPL or AGPL libraries (Wireshark, srsRAN, gr-lora_sdr, FFTW). Each such compiled worker is a combined work distributed under the license named in this file; the Airwolf source files in it remain available under the BSD 3-Clause License.
 
 ## Native receiver libraries
 

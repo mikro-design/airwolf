@@ -36,6 +36,8 @@ delete env.AIRWOLF_IQ_PATH;
 delete env.AIRWOLF_GPS_RADIO_PATH;
 delete env.AIRWOLF_IIO_PATH;
 env.AIRWOLF_TSHARK = path.join(os.tmpdir(), 'must-not-call-tshark');
+// The packaged app checks GitHub for a newer release at launch; not in a smoke test.
+env.AIRWOLF_UPDATE_CHECK = '0';
 env.AIRFRAME_TSHARK = env.AIRWOLF_TSHARK;
 // Do not let an installed SDK mask missing bundled dylibs/DLLs.
 if (process.platform === 'win32')

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/mikro-design/airwolf/security/advisories/new
+    about: Report privately; see SECURITY.md.
+  - name: User guide
+    url: https://github.com/mikro-design/airwolf/blob/main/docs/user-guide.md
+    about: Setup, receiver settings and what each view does.

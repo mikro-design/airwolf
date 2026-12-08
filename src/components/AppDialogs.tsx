@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
+import { updates, type UpdateState } from '../lib/updates';
 import { buildRevision } from '../lib/build';
 import { FRAME_HISTORY_OPTIONS } from '../lib/frame-history';
 import { settings } from '../lib/settings';
@@ -176,6 +177,21 @@ export function HelpDialog({ onClose }: { onClose(): void }) {
 }
 
 /** Preferences kept between launches. */
+function updateStatus(state: UpdateState): string {
+  switch (state.status) {
+    case 'checking':
+      return 'Checking…';
+    case 'current':
+      return `${state.current} is the latest release.`;
+    case 'available':
+      return `${state.latest} is available.`;
+    case 'failed':
+      return `Last check failed: ${state.message}.`;
+    default:
+      return '';
+  }
+}
+
 export function SettingsDialog({
   frameHistory,
   onFrameHistory,
@@ -191,6 +207,8 @@ export function SettingsDialog({
 }) {
   const intro = useSyncExternalStore(settings.subscribe, settings.intro);
   const bandPlan = useSyncExternalStore(settings.subscribe, settings.bandPlan);
+  const updateCheck = useSyncExternalStore(settings.subscribe, settings.updateCheck);
+  const update = useSyncExternalStore(updates.subscribe, updates.state);
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <section
@@ -259,6 +277,30 @@ export function SettingsDialog({
               onChange={(e) => settings.setIntro(e.target.checked)}
             />
           </label>
+          {updates.supported() && (
+            <div className="settings-row">
+              <span>
+                <b>Check for new versions</b>
+                <small>
+                  At launch, asks GitHub for the latest release. Nothing is downloaded or sent
+                  besides the request. {updateStatus(update)}{' '}
+                  <button
+                    className="text-button"
+                    disabled={update.status === 'checking'}
+                    onClick={() => void updates.check()}
+                  >
+                    Check now
+                  </button>
+                </small>
+              </span>
+              <input
+                type="checkbox"
+                aria-label="Check for new versions at launch"
+                checked={updateCheck}
+                onChange={(e) => settings.setUpdateCheck(e.target.checked)}
+              />
+            </div>
+          )}
           <p className="settings-more">
             Zoom the whole window with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>+</kbd> and <kbd>−</kbd>.{' '}
             {onTee && (

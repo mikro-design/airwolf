@@ -62,6 +62,14 @@ contextBridge.exposeInMainWorld('iq', {
 contextBridge.exposeInMainWorld('appMenu', {
   onCommand: (fn) => subscribe('menu:command', fn),
 });
+contextBridge.exposeInMainWorld('diagnostics', {
+  collect: () => ipcRenderer.invoke('diagnostics:collect'),
+  report: (build, report) => ipcRenderer.invoke('diagnostics:report', build, report),
+});
+contextBridge.exposeInMainWorld('updates', {
+  check: (automatic) => ipcRenderer.invoke('updates:check', automatic === true),
+  open: (url) => ipcRenderer.invoke('updates:open', url),
+});
 contextBridge.exposeInMainWorld('livePcap', {
   start: () => ipcRenderer.invoke('pcap-live:start'),
   append: (batches) => ipcRenderer.invoke('pcap-live:append', batches),
