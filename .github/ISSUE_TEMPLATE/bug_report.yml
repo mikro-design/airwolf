@@ -11,7 +11,7 @@ body:
     id: build
     attributes:
       label: Airwolf build
-      description: Shown at the top of the Help dialog (the ? button), for example "AIRWOLF 0.1 · v0.1.0-preview.3".
+      description: Shown at the top of the Help dialog (the ? button), for example "AIRWOLF 0.1 · v0.1.0-preview.4".
     validations:
       required: true
   - type: dropdown

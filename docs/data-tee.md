@@ -32,7 +32,7 @@ The folder is readable only by your user account (0700) and the socket by you al
 One JSON object per line in each direction. Every server line has `v` (1), `seq` (rising across all events), `time` (Unix seconds) and `kind`. On connect the server sends `hello` with the app version, the kinds, the requests it answers and the last receiver status.
 
 ```json
-{"v":1,"seq":1,"time":1764500000.1,"kind":"hello","data":{"app":"Airwolf","version":"0.1.0-preview.3","kinds":["status","packet","spectrum","sweep","finding","iq"],"subscribed":["status","packet","finding","iq"],"requests":["iq_takes","iq_export"],"status":null}}
+{"v":1,"seq":1,"time":1764500000.1,"kind":"hello","data":{"app":"Airwolf","version":"0.1.0-preview.4","kinds":["status","packet","spectrum","sweep","finding","iq"],"subscribed":["status","packet","finding","iq"],"requests":["iq_takes","iq_export"],"status":null}}
 {"v":1,"seq":7,"time":1764500001.4,"kind":"packet","source":"live","data":{"protocol":"zigbee","bytes":[65,136,...],"channel":15,"frequencyHz":2425000000,"integrity":"valid",...}}
 ```
 

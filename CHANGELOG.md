@@ -2,7 +2,7 @@
 
 Notable changes per release. `docs/release-notes.md` describes the current state of the whole app as published with each release; this file lists what changed between releases. Numbers in brackets are pull requests.
 
-## Unreleased
+## 0.1.0-preview.4 (2026-12-09)
 
 ### Added
 
@@ -16,8 +16,8 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 - Keyboard: ↑/↓ move the packet selection; Ctrl/⌘ 1–3 switch views; Enter starts or stops; O opens and E exports [#117].
 - Application menu with Help links, instead of Electron's default menu [#117].
 - "Try the demo" when no HackRF is found [#117].
-- New-version check: at launch the desktop app asks GitHub for the latest release and offers its page when it is newer. It can be turned off in Settings; nothing is downloaded.
-- Help → Report a problem: a diagnostic summary without packet bytes, keys, serial numbers or addresses, to copy or take to a prefilled GitHub issue. Nothing is sent automatically.
+- New-version check: at launch the desktop app asks GitHub for the latest release and offers its page when it is newer. It can be turned off in Settings; nothing is downloaded [#119].
+- Help → Report a problem: a diagnostic summary without packet bytes, keys, serial numbers or addresses, to copy or take to a prefilled GitHub issue. Nothing is sent automatically [#119].
 
 ### Changed
 
@@ -28,18 +28,24 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 
 ### Fixed
 
-- HRP UWB captures with a 4-octet FCS, which Airwolf wrote, could not be opened again; they now reopen as UWB on their channel with the CRC-32 checked.
-- Sweep events whose bins are not base64 are rejected by the main process instead of failing in the window, found by the new parser fuzz test.
+- HRP UWB captures with a 4-octet FCS, which Airwolf wrote, could not be opened again; they now reopen as UWB on their channel with the CRC-32 checked [#124].
+- Sweep events whose bins are not base64 are rejected by the main process instead of failing in the window, found by the new parser fuzz test [#124].
 - Out-of-bounds read in the GPS cross-correlation check during the first 6 seconds of reception, found with UndefinedBehaviorSanitizer [#118].
 - The layout at the minimum window size: the sidebar scrolls and nothing is clipped [#117].
 - With Follow on, selecting a packet no longer jumps back to the newest packet [#117].
 - The user guide and GPS docs said the RF amplifier and antenna power are always off at start; both are remembered settings [#117].
+- On ARM Linux the GPS receiver took about 45 s to start, because FFTW measured each FFT plan against a coarse clock; planning is now bounded to 0.5 s per size. Seen on Debian 12 arm64; on macOS the same planning takes under 0.1 s [#129].
 
 ### Development
 
 - ESLint, an Electron main-process type check, unit and native coverage reports, and native sanitizer runs with fuzz harnesses for the capture-file and frame parsers [#118].
-- `SECURITY.md`, `CONTRIBUTING.md`, this changelog, issue templates and Dependabot.
-- A fuzz test for the JavaScript capture-file and native-event parsers, seeded with recorded native events.
+- `SECURITY.md`, `CONTRIBUTING.md`, this changelog, issue templates and Dependabot [#119].
+- A fuzz test for the JavaScript capture-file and native-event parsers, seeded with recorded native events [#124].
+- The native fuzz harnesses start from a corpus grown with libFuzzer [#126].
+- `npm run native:tidy` (clang-tidy, fails on any warning), a review of the React hook-dependency warnings, and a one-hour memory soak test [#127].
+- Release tags run the native tests under AddressSanitizer and UndefinedBehaviorSanitizer [#128].
+- `npm run native:build` compiles with 4 jobs; an unbounded `make -j` ran an 8 GiB Linux machine out of memory [#129].
+- Dependencies: Vite 8 and @vitejs/plugin-react 6 [#125], npm minor updates [#121], GitHub Actions major versions [#120], and tar 8 under electron-builder, which clears the one high npm advisory [#130].
 
 ## 0.1.0-preview.3 (2026-12-03)
 
