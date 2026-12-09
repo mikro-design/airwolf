@@ -46,6 +46,50 @@ jobs:
         with:
           name: diagnostics-lte-tsan
           path: native/build-tsan/Testing/Temporary/
+  # Every native test under AddressSanitizer and UndefinedBehaviorSanitizer,
+  # including the fuzz corpora, for code that parses hostile RF input. Same
+  # platform as `npm run native:sanitize` on a developer Mac; the bundled
+  # Wireshark decoder (upstream code) is left out to keep the job short.
+  native-sanitizers:
+    name: Native ASan and UBSan
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CMAKE_OSX_DEPLOYMENT_TARGET: '15.0'
+      AIRWOLF_JOBS: '3'
+      AIRWOLF_WITH_DISSECTOR: '0'
+      # Real-time pacing tests run for sanitizer reports only; the builds gate on them.
+      AIRWOLF_REALTIME: report
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: brew install hackrf fftw cmake pkg-config libgcrypt libusb libxml2 zstd
+      - run: python -m pip install -r native/tests/independent/requirements.txt
+      - uses: actions/cache@v6
+        with:
+          path: native/gps-deps
+          key: gps-source-${{ runner.os }}-${{ hashFiles('scripts/prepare-gps.mjs', 'native/gps/patches/*.patch') }}
+      - name: Prepare LTE, LoRa, GPS and libiio sources
+        run: |
+          node scripts/prepare-lte.mjs
+          node scripts/prepare-lora.mjs
+          node scripts/prepare-gps.mjs
+          node scripts/prepare-iio.mjs
+      # Builds native/build-asan, runs ctest, and fails on any failed test or
+      # any sanitizer report (UBSan reports go to files and are checked after).
+      - run: node scripts/native-sanitize.mjs
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: diagnostics-native-sanitizers
+          path: |
+            native/build-asan/sanitizer-logs/
+            native/build-asan/Testing/Temporary/
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
@@ -263,7 +307,7 @@ jobs:
             release/*-native-source.tar.gz
   release:
     name: Publish tagged release
-    needs: [build, lte-races]
+    needs: [build, lte-races, native-sanitizers]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
