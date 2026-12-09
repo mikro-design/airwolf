@@ -2,7 +2,7 @@
 
 Notable changes per release. `docs/release-notes.md` describes the current state of the whole app as published with each release; this file lists what changed between releases. Numbers in brackets are pull requests.
 
-## 0.1.0-preview.4 (2026-12-09)
+## 0.1.0-preview.4 (2026-12-10)
 
 ### Added
 
