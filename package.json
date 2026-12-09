@@ -26,7 +26,7 @@
     "native:coverage": "node scripts/native-coverage.mjs",
     "native:sanitize": "node scripts/native-sanitize.mjs",
     "native:tidy": "node scripts/native-tidy.mjs",
-    "native:build": "npm run native:deps && cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DAIRWOLF_WITH_IIO=ON && cmake --build native/build --config Release --parallel",
+    "native:build": "npm run native:deps && cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DAIRWOLF_WITH_IIO=ON && cmake --build native/build --config Release --parallel 4",
     "native:test": "npm run native:build && ctest --test-dir native/build -C Release --output-on-failure",
     "native:stage": "node scripts/stage-native.mjs && npm run native:source",
     "package:smoke": "node scripts/smoke-package.mjs",

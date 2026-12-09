@@ -57,7 +57,9 @@ static int decode_si(const void* cf32, airwolf_lte_si_read read, void* input_use
   srsran_ue_mib_t* mib = calloc(1, sizeof(*mib));
   srsran_ue_dl_t* dl = calloc(1, sizeof(*dl));
   srsran_softbuffer_rx_t soft[3] = {{0}};
-  cf_t* buffer[SRSRAN_MAX_PORTS] = {srsran_vec_cf_malloc(3 * sf_len)};
+  // srsran_ue_sync_zerocopy declares SRSRAN_MAX_CHANNELS entries (it reads
+  // only the one channel in use); GCC checks the size it declares.
+  cf_t* buffer[SRSRAN_MAX_CHANNELS] = {srsran_vec_cf_malloc(3 * sf_len)};
   uint8_t* payload[SRSRAN_MAX_CODEWORDS] = {malloc(16384), malloc(16384)};
   int sync_ready = 0, mib_ready = 0, dl_ready = 0, soft_ready = 0, result = -1;
   if (!sync || !mib || !dl || !buffer[0] || !payload[0] || !payload[1]) goto done;
