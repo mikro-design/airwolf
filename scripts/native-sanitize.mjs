@@ -8,6 +8,8 @@
 //   npm run native:sanitize
 //   AIRWOLF_JOBS=2 npm run native:sanitize
 //   npm run native:sanitize -- -R gps    extra arguments go to ctest
+//   AIRWOLF_WITH_DISSECTOR=0 npm run native:sanitize   without the bundled decoder
+//   AIRWOLF_REALTIME=report npm run native:sanitize    real-time tests do not gate
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -31,6 +33,9 @@ if (
     '-DCMAKE_BUILD_TYPE=RelWithDebInfo',
     '-DAIRWOLF_SANITIZE=ON',
     ...(process.env.AIRWOLF_WITH_IIO === '0' ? [] : ['-DAIRWOLF_WITH_IIO=ON']),
+    // The bundled Wireshark decoder is upstream code with a long dependency
+    // build; the release-tag job leaves it out.
+    `-DAIRWOLF_WITH_DISSECTOR=${process.env.AIRWOLF_WITH_DISSECTOR === '0' ? 'OFF' : 'ON'}`,
   ])
 )
   process.exit(1);
@@ -39,28 +44,41 @@ if (run('cmake', ['--build', build, '--config', 'RelWithDebInfo', '--parallel', 
 
 rmSync(logs, { recursive: true, force: true });
 mkdirSync(logs, { recursive: true });
-const tests = run(
-  'ctest',
-  [
-    '--test-dir',
-    build,
-    '-C',
-    'RelWithDebInfo',
-    '-j',
-    String(Math.max(1, jobs - 1)),
-    '--timeout',
-    '400',
-    '--output-on-failure',
-    ...process.argv.slice(2),
-  ],
-  {
-    env: {
-      ...process.env,
-      ASAN_OPTIONS: `log_path=${path.join(logs, 'asan')}`,
-      UBSAN_OPTIONS: `log_path=${path.join(logs, 'ubsan')}:print_stacktrace=1`,
+const ctest = (selection) =>
+  run(
+    'ctest',
+    [
+      '--test-dir',
+      build,
+      '-C',
+      'RelWithDebInfo',
+      '-j',
+      String(Math.max(1, jobs - 1)),
+      '--timeout',
+      '400',
+      '--output-on-failure',
+      ...selection,
+      ...process.argv.slice(2),
+    ],
+    {
+      env: {
+        ...process.env,
+        ASAN_OPTIONS: `log_path=${path.join(logs, 'asan')}`,
+        UBSAN_OPTIONS: `log_path=${path.join(logs, 'ubsan')}:print_stacktrace=1`,
+      },
     },
-  },
-);
+  );
+// AIRWOLF_REALTIME=report (the release job): tests labelled "realtime" assert
+// real-time pacing, which a slower instrumented build on a shared runner
+// cannot promise. They still run, so their sanitizer reports count, but their
+// timing does not; the normal builds gate on it.
+let tests;
+if (process.env.AIRWOLF_REALTIME === 'report') {
+  tests = ctest(['-LE', 'realtime']);
+  const realtime = ctest(['-L', 'realtime']);
+  if (realtime)
+    console.warn('Real-time tests failed under the sanitizers (not gating; see above).');
+} else tests = ctest([]);
 const reports = readdirSync(logs);
 for (const report of reports) {
   console.error(`\n=== ${report}`);

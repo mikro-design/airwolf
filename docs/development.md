@@ -73,7 +73,7 @@ Baseline on 2026-12-07 (macOS arm64), lines:
 
 ### Sanitizers and fuzzing
 
-`npm run native:sanitize` builds the native tree with AddressSanitizer and UndefinedBehaviorSanitizer in `native/build-asan` (`-DAIRWOLF_SANITIZE=ON`, about 7 minutes with 4 jobs) and runs `ctest` with 3 jobs (about 17 minutes). UBSan reports an error and lets the process continue, so a test can pass with a report; the script writes reports to files and fails if there is any, from passing tests too. Extra arguments go to `ctest`, for example `-- -R gps`. Its first run found an out-of-bounds read in the GPS cross-correlation check (`native/gps/lock.hpp`), fixed with it. Run it after changing native parsing or buffer code; it is not part of the release workflow.
+`npm run native:sanitize` builds the native tree with AddressSanitizer and UndefinedBehaviorSanitizer in `native/build-asan` (`-DAIRWOLF_SANITIZE=ON`, about 7 minutes with 4 jobs) and runs `ctest` with 3 jobs (about 17 minutes). UBSan reports an error and lets the process continue, so a test can pass with a report; the script writes reports to files and fails if there is any, from passing tests too. Extra arguments go to `ctest`, for example `-- -R gps`. Its first run found an out-of-bounds read in the GPS cross-correlation check (`native/gps/lock.hpp`), fixed with it. Run it after changing native parsing or buffer code. The release workflow runs it too (job "Native ASan and UBSan" on macOS, with `AIRWOLF_WITH_DISSECTOR=0` to leave out the bundled Wireshark decoder), and a version is published only if it passes. Under the sanitizers every test's own timeout is multiplied by 4, and so are the subprocess timeouts inside the Python test scripts (`native/tests/sanitizer/sitecustomize.py`, on `PYTHONPATH` for sanitizer builds only). With `AIRWOLF_REALTIME=report`, as in the release job, the 10 tests labelled `realtime` (paced fake-HackRF runs asserting no queue drops, on-time writes, or followed BLE connection events arriving in their windows) still run and their sanitizer reports count, but their failures do not: an instrumented build on a shared 3-core runner cannot promise real-time pacing, and the four builds gate on it.
 
 `native/fuzz` holds fuzz harnesses for parsers of untrusted input, in the standard `LLVMFuzzerTestOneInput` form:
 
@@ -275,7 +275,7 @@ To publish a version:
 
 1. Update `version` in `package.json` and `package-lock.json`, and update `docs/release-notes.md`.
 2. Commit, then push a tag matching the exact package version, for example `v0.1.0-preview.2`.
-3. The tag workflow requires all four builds to succeed before publishing installers, the user guide and SHA-256 checksums. Every version tag, including previews such as `-preview.N`, is published as the Latest release.
+3. The tag workflow requires all four builds, the LTE ThreadSanitizer job and the native ASan/UBSan job to succeed before publishing installers, the user guide and SHA-256 checksums. Run `AIRWOLF_WITH_DISSECTOR=0 npm run native:sanitize` before tagging: a failure there blocks the release. Every version tag, including previews such as `-preview.N`, is published as the Latest release.
 
 The release job has `contents: write`; ordinary builds have read-only repository permissions. There is no release token stored in the source. Failed builds retain test diagnostics as separate artifacts.
 
