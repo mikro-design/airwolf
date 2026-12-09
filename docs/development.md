@@ -320,7 +320,7 @@ Once both platforms are configured, set the `release` environment variable `AIRW
 
 ## Bundled packet decoder
 
-`npm run native:deps` downloads Wireshark 4.6.9 with a pinned SHA-512 checksum and compiles only epan, wiretap and wsutil into `native/decoder-deps/install`. The first build needs network access and takes several minutes; later builds reuse it. All optional applications, capture tools, GUI dependencies, Lua and plugins are disabled. `AIRWOLF_BUILD_JOBS` controls parallel compilation (default 4). Do not substitute a system Wireshark ABI.
+`npm run native:deps` downloads Wireshark 4.6.9 with a pinned SHA-512 checksum and compiles only epan, wiretap and wsutil into `native/decoder-deps/install`. The first build needs network access and takes several minutes; later builds reuse it. All optional applications, capture tools, GUI dependencies, Lua and plugins are disabled. `AIRWOLF_BUILD_JOBS` controls parallel compilation (default 4). Do not substitute a system Wireshark ABI. `npm run native:build` then compiles Airwolf's own targets with 4 jobs: with the Makefile generator a bare `--parallel` is an unbounded `make -j`, which ran an 8 GiB Debian 12 machine out of memory under GCC.
 
 CMake validates the decoder cache receipt against the current source, recipe and patch hashes when configuring and before building the decoder or its crypto test. A stale cache fails with rebuild guidance. If the dependency-cache symlink changes after configuration, reconfigure CMake so both the verified cache and library paths are refreshed. Dependency preparation, native builds and source packaging share the same recipe check.
 
