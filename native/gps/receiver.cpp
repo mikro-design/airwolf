@@ -9,6 +9,7 @@
 #include <cmath>
 #include <mutex>
 #include <stdexcept>
+#include <fftw3.h>
 #include "pocket_sdr.h"
 #undef lock
 #undef unlock
@@ -25,10 +26,16 @@ ChannelPlan plan(std::uint32_t rate){
 }
 void initialize(){
   static std::once_flag once;
-  std::call_once(once,[]{sdr_func_init("");sdr_log_level(-1);sdr_max_dop=5000;sdr_t_acq=.100;sdr_thres_cn0_l=30;});
+  // The patched PocketSDR plans its FFTs with FFTW_MEASURE. Where FFTW has no
+  // cycle counter (Debian's arm64 build) each measurement waits on a coarse
+  // clock: 20-57 s per transform size instead of under 0.1 s. The limit keeps
+  // the best plan found by then; elsewhere planning finishes well inside it.
+  std::call_once(once,[]{fftwf_set_timelimit(0.5);sdr_func_init("");sdr_log_level(-1);sdr_max_dop=5000;sdr_t_acq=.100;sdr_thres_cn0_l=30;});
 }
 }
 struct GpsReceiver::Impl {
+  // First: the filters below plan their FFTs as they are constructed.
+  bool initialized=(initialize(),true);
   std::uint32_t rate;
 #if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
   ChannelFilter filter; // The NEON direct FIR is faster than FFT convolution.
@@ -54,7 +61,7 @@ struct GpsReceiver::Impl {
   unsigned write_position=0,millisecond_samples=0;
   Impl(std::uint32_t r,std::function<void(GpsFrame)> e,bool offset,unsigned prn,double doppler):rate(r),filter(plan(r),offset),emit(std::move(e)),prn_filter(prn),observed_doppler(doppler){
     if(prn>32||!std::isfinite(doppler)||std::abs(doppler)>60000||(!prn&&doppler!=0))throw std::runtime_error("Invalid GPS acquisition context");
-    initialize();buffer=sdr_buff_new(samples_per_ms*buffer_ms,2);
+    buffer=sdr_buff_new(samples_per_ms*buffer_ms,2);
     try{reset_channels();}catch(...){release();throw;}
   }
   void release(){for(auto*& ch:channels){if(ch)sdr_ch_free(ch);ch=nullptr;}if(buffer)sdr_buff_free(buffer);buffer=nullptr;}
