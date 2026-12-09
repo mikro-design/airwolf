@@ -169,7 +169,8 @@
     }
   },
   "overrides": {
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.10",
+    "tar": "^8.1.6"
   },
   "homepage": "https://github.com/mikro-design/airwolf",
   "repository": {
