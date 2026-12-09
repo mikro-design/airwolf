@@ -34,6 +34,7 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 - The layout at the minimum window size: the sidebar scrolls and nothing is clipped [#117].
 - With Follow on, selecting a packet no longer jumps back to the newest packet [#117].
 - The user guide and GPS docs said the RF amplifier and antenna power are always off at start; both are remembered settings [#117].
+- On macOS, a SIGTERM (from `kill`, a script or a service manager) left Airwolf running without a window instead of quitting; it now stops any receiver and quits, as ⌘Q always did.
 - On ARM Linux the GPS receiver took about 45 s to start, because FFTW measured each FFT plan against a coarse clock; planning is now bounded to 0.5 s per size. Seen on Debian 12 arm64; on macOS the same planning takes under 0.1 s [#129].
 
 ### Development

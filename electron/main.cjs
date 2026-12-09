@@ -509,7 +509,10 @@ app.whenReady().then(() => {
   });
 });
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // macOS apps stay open without windows, unless the windows closed because
+  // the app is quitting: a SIGTERM quit deferred by before-quit below reaches
+  // here instead of will-quit, and would otherwise leave Airwolf running.
+  if (process.platform !== 'darwin' || closingApp) app.quit();
 });
 let quitting = false;
 app.on('will-quit', () => {
