@@ -53,7 +53,10 @@ jobs:
   native-sanitizers:
     name: Native ASan and UBSan
     runs-on: macos-15
-    timeout-minutes: 90
+    # On an M5 Mac the tests take about 28 minutes with 2 ctest jobs; this
+    # 3-core runner is slower, and dependency preparation and the build add
+    # about 25 minutes.
+    timeout-minutes: 120
     env:
       CMAKE_OSX_DEPLOYMENT_TARGET: '15.0'
       AIRWOLF_JOBS: '3'

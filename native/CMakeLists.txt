@@ -170,11 +170,11 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(native-mask-trigger native-receiver-startup native-follow-transport PROPERTIES LABELS realtime)
   set_tests_properties(native-follow-transport PROPERTIES TIMEOUT 120)
   add_test(NAME native-ble-phy-follow-transport COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/phy_follow_stream_test.py" "$<TARGET_FILE:airwolf-follow-transport-tests>" "$<TARGET_FILE:airwolf-iq>")
-  set_tests_properties(native-ble-phy-follow-transport PROPERTIES TIMEOUT 600)
+  set_tests_properties(native-ble-phy-follow-transport PROPERTIES TIMEOUT 600 LABELS realtime)
   add_test(NAME native-ble-timing-follow-transport COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/timing_follow_stream_test.py" "$<TARGET_FILE:airwolf-follow-transport-tests>" "$<TARGET_FILE:airwolf-iq>")
   add_test(NAME native-ble-timing-reacquire-transport COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/timing_reacquire_stream_test.py" "$<TARGET_FILE:airwolf-follow-transport-tests>")
-  set_tests_properties(native-ble-timing-follow-transport PROPERTIES TIMEOUT 600)
-  set_tests_properties(native-ble-timing-reacquire-transport PROPERTIES TIMEOUT 600)
+  set_tests_properties(native-ble-timing-follow-transport PROPERTIES TIMEOUT 600 LABELS realtime)
+  set_tests_properties(native-ble-timing-reacquire-transport PROPERTIES TIMEOUT 600 LABELS realtime)
 endif()
 
 # Opt-in diagnostic, deliberately not a timing-sensitive CTest gate.
@@ -269,7 +269,7 @@ if(Python3_Interpreter_FOUND)
   else()
     add_test(NAME native-ble-aux-transport COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/aux_follow_stream_test.py" "$<TARGET_FILE:airwolf-follow-transport-tests>")
   endif()
-  set_tests_properties(native-ble-aux-transport PROPERTIES TIMEOUT 240)
+  set_tests_properties(native-ble-aux-transport PROPERTIES TIMEOUT 240 LABELS realtime)
 endif()
 
 add_executable(airwolf-ble-timestamp-tests tests/ble_timestamp_test.cpp)
@@ -335,7 +335,7 @@ if(Python3_Interpreter_FOUND)
   else()
     add_test(NAME native-ble-periodic-transport COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/periodic_follow_stream_test.py" "$<TARGET_FILE:airwolf-follow-transport-tests>" "$<TARGET_FILE:airwolf-iq>")
   endif()
-  set_tests_properties(native-ble-periodic-transport PROPERTIES TIMEOUT 360)
+  set_tests_properties(native-ble-periodic-transport PROPERTIES TIMEOUT 360 LABELS realtime)
 endif()
 
 option(AIRWOLF_WITH_GPS "Build native GPS L1 C/A reception" ON)
@@ -374,12 +374,14 @@ foreach(harness context frames)
 endforeach()
 
 # Tests labelled "realtime" assert real-time behaviour on a paced fake HackRF:
-# no queue drops, and a trigger's write finishing before the next. The normal
+# no queue drops, a trigger's write finishing before the next, a followed BLE
+# connection's events arriving in their windows. The normal
 # builds gate on them; the sanitizer release job runs them for sanitizer
 # reports only (scripts/native-sanitize.mjs, AIRWOLF_REALTIME=report).
 if(AIRWOLF_SANITIZE)
   # ASan and UBSan make native code 2-4 times slower: scale every test's own
-  # timeout (tests without one get ctest's --timeout).
+  # timeout (tests without one get ctest's --timeout) and the subprocess
+  # timeouts inside the Python test scripts.
   function(airwolf_scale_test_timeouts directory)
     get_property(tests DIRECTORY "${directory}" PROPERTY TESTS)
     foreach(test IN LISTS tests)
@@ -388,6 +390,11 @@ if(AIRWOLF_SANITIZE)
         math(EXPR timeout "${timeout} * 4")
         set_tests_properties(${test} DIRECTORY "${directory}" PROPERTIES TIMEOUT ${timeout})
       endif()
+      # The Python test scripts' own subprocess timeouts, through
+      # tests/sanitizer/sitecustomize.py.
+      set_property(TEST ${test} DIRECTORY "${directory}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "AIRWOLF_TIMEOUT_SCALE=set:4"
+        "PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}/tests/sanitizer")
     endforeach()
     get_property(children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
     foreach(child IN LISTS children)
