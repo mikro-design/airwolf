@@ -184,9 +184,20 @@ try {
     assert.ok(existsSync(socketPath), 'The tee is back on after a restart');
     await page.getByRole('button', { name: /^Data tee/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Data tee' });
-    await dialog.getByRole('checkbox', { name: 'Data tee' }).click();
-    await expect(dialog.getByText(/^· off$/)).toBeVisible();
-    assert.ok(!existsSync(socketPath), 'Off removes the socket');
+    const teeSwitch = dialog.getByRole('checkbox', { name: 'Data tee' });
+    await teeSwitch.click();
+    // The tee's own row: the agent-control row also reads "· off" while
+    // control is off, so a dialog-wide text match can find either row.
+    await expect(teeSwitch).not.toBeChecked();
+    await expect(
+      dialog
+        .locator('label.tee-switch')
+        .filter({ has: page.getByRole('checkbox', { name: 'Data tee' }) })
+        .getByText(/^· off$/),
+    ).toBeVisible();
+    await expect
+      .poll(() => existsSync(socketPath), { message: 'Off removes the socket' })
+      .toBe(false);
   } finally {
     await app.close();
   }
