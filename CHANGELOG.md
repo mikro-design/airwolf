@@ -2,6 +2,12 @@
 
 Notable changes per release. `docs/release-notes.md` describes the current state of the whole app as published with each release; this file lists what changed between releases. Numbers in brackets are pull requests.
 
+## Unreleased
+
+### Fixed
+
+- The build revision shown in the app names lightweight release tags. Release builds showed a bare commit hash, and local builds at the preview.4 tag showed `v0.1.0-preview.3-61-gec7ffbe` [#136].
+
 ## 0.1.0-preview.4 (2026-12-10)
 
 ### Added
