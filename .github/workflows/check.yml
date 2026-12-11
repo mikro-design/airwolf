@@ -150,7 +150,20 @@ jobs:
           cache: npm
       - name: macOS build dependencies
         if: runner.os == 'macOS'
-        run: brew install hackrf fftw cmake pkg-config ninja flex bison glib libgcrypt c-ares pcre2 libxml2 zstd
+        # Homebrew stopped building Intel bottles in September 2026, so
+        # upgrading a formula the runner image already has means building it
+        # from source: glib alone pulls in Python 3.15, whose link step
+        # collides with the image's own Python. Install only what is missing.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1'
+        run: |
+          missing=()
+          for formula in hackrf fftw cmake pkg-config ninja flex bison glib libgcrypt c-ares pcre2 libxml2 zstd; do
+            brew list --formula --versions "$formula" >/dev/null || missing+=("$formula")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then brew install "${missing[@]}"; fi
       - name: Windows build dependencies
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
