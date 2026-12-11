@@ -46,6 +46,7 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 - `npm run native:tidy` (clang-tidy, fails on any warning), a review of the React hook-dependency warnings, and a one-hour memory soak test [#127].
 - Release tags run the native tests under AddressSanitizer and UndefinedBehaviorSanitizer [#128].
 - `npm run native:build` compiles with 4 jobs; an unbounded `make -j` ran an 8 GiB Linux machine out of memory [#129].
+- The macOS Intel build installs only the Homebrew formulae its runner image lacks: Homebrew no longer builds Intel bottles, and upgrading the image's formulae from source took over an hour and failed [#134].
 - Dependencies: Vite 8 and @vitejs/plugin-react 6 [#125], npm minor updates [#121], GitHub Actions major versions [#120], and tar 8 under electron-builder, which clears the one high npm advisory [#130].
 
 ## 0.1.0-preview.3 (2026-12-03)
