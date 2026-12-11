@@ -38,11 +38,15 @@ struct Value {
 };
 using pmt_t = std::shared_ptr<Value>;
 inline pmt_t mp(const std::string& value) {
-  auto result = std::make_shared<Value>(); result->text = value; return result;
+  auto result = std::make_shared<Value>();
+  result->text = value;
+  return result;
 }
 inline pmt_t mp(const char* value) { return mp(std::string(value)); }
 inline pmt_t mp(double value) {
-  auto result = std::make_shared<Value>(); result->number = value; return result;
+  auto result = std::make_shared<Value>();
+  result->number = value;
+  return result;
 }
 inline pmt_t mp(float value) { return mp(double(value)); }
 inline pmt_t mp(long value) { return mp(double(value)); }
@@ -67,16 +71,21 @@ inline pmt_t dict_add(const pmt_t& source, const pmt_t& key, const pmt_t& value)
   return result;
 }
 inline pmt_t dict_delete(const pmt_t& source, const pmt_t& key) {
-  auto result = std::make_shared<Value>(*source); result->dict.erase(key->text); return result;
+  auto result = std::make_shared<Value>(*source);
+  result->dict.erase(key->text);
+  return result;
 }
 inline pmt_t dict_ref(const pmt_t& source, const pmt_t& key, const pmt_t& fallback) {
   if (!source || !key) throw std::logic_error("Invalid LoRa metadata lookup");
   const auto found = source->dict.find(key->text);
   return found == source->dict.end() ? fallback : found->second;
 }
-}
+} // namespace pmt
 namespace gr {
-struct tag_t { std::uint64_t offset = 0; pmt::pmt_t key, value; };
+struct tag_t {
+  std::uint64_t offset = 0;
+  pmt::pmt_t key, value;
+};
 struct io_signature {
   using sptr = std::shared_ptr<io_signature>;
   static sptr make(int, int, std::size_t) { return {}; }
@@ -94,15 +103,19 @@ public:
   block(const char*, io_signature::sptr, io_signature::sptr) {}
   virtual ~block() = default;
   virtual void forecast(int, gr_vector_int&) {}
-  virtual int general_work(int, gr_vector_int&, gr_vector_const_void_star&, gr_vector_void_star&) { return 0; }
+  virtual int general_work(int, gr_vector_int&, gr_vector_const_void_star&, gr_vector_void_star&) {
+    return 0;
+  }
   void set_output_multiple(int) {}
   void set_tag_propagation_policy(int value) { policy = value; }
   std::uint64_t nitems_read(int) const { return read; }
   std::uint64_t nitems_written(int) const { return written; }
   void consume_each(int count) { consumed = count; }
-  void produce(int port, int count) { if (port == 0) produced = count; }
-  void get_tags_in_window(std::vector<tag_t>& output, int, std::uint64_t start,
-                         std::uint64_t end, const pmt::pmt_t& key) {
+  void produce(int port, int count) {
+    if (port == 0) produced = count;
+  }
+  void get_tags_in_window(std::vector<tag_t>& output, int, std::uint64_t start, std::uint64_t end,
+                          const pmt::pmt_t& key) {
     for (const auto& tag : input_tags)
       if (tag.offset >= read + start && tag.offset < read + end && tag.key->text == key->text)
         output.push_back(tag);
@@ -116,7 +129,7 @@ public:
   }
   void message_port_register_in(pmt::pmt_t) {}
   void message_port_register_out(pmt::pmt_t) {}
-  template<class F> void set_msg_handler(const pmt::pmt_t& port, F function) {
+  template <class F> void set_msg_handler(const pmt::pmt_t& port, F function) {
     handlers[port->text] = std::move(function);
   }
   void message_port_pub(const pmt::pmt_t& port, pmt::pmt_t message) {
@@ -125,16 +138,20 @@ public:
 };
 class sync_block : public block {
 public:
-  sync_block(const char* name, io_signature::sptr input, io_signature::sptr output) : block(name, input, output) {}
+  sync_block(const char* name, io_signature::sptr input, io_signature::sptr output)
+      : block(name, input, output) {}
   sync_block() = default;
   virtual int work(int, gr_vector_const_void_star&, gr_vector_void_star&) = 0;
-  int general_work(int maximum, gr_vector_int& available,
-                   gr_vector_const_void_star& input, gr_vector_void_star& output) override {
+  int general_work(int maximum, gr_vector_int& available, gr_vector_const_void_star& input,
+                   gr_vector_void_star& output) override {
     const auto count = work(std::min(maximum, available[0]), input, output);
-    consume_each(count); return count;
+    consume_each(count);
+    return count;
   }
 };
-}
+} // namespace gr
 namespace gnuradio {
-template<class T> std::shared_ptr<T> get_initial_sptr(T* value) { return std::shared_ptr<T>(value); }
+template <class T> std::shared_ptr<T> get_initial_sptr(T* value) {
+  return std::shared_ptr<T>(value);
 }
+} // namespace gnuradio

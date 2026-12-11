@@ -38,13 +38,20 @@ static const plan_t* plan_for(int n) {
   while (p && p->n != n) p = p->next;
   if (!p && (p = calloc(1, sizeof(*p)))) {
     p->n = n;
-    p->interleaved[0] = vDSP_DFT_Interleaved_CreateSetup(NULL, (vDSP_Length)n, vDSP_DFT_FORWARD, vDSP_DFT_Interleaved_ComplextoComplex);
-    p->interleaved[1] = p->interleaved[0] ? vDSP_DFT_Interleaved_CreateSetup(p->interleaved[0], (vDSP_Length)n, vDSP_DFT_INVERSE, vDSP_DFT_Interleaved_ComplextoComplex) : NULL;
+    p->interleaved[0] = vDSP_DFT_Interleaved_CreateSetup(NULL, (vDSP_Length)n, vDSP_DFT_FORWARD,
+                                                         vDSP_DFT_Interleaved_ComplextoComplex);
+    p->interleaved[1] =
+        p->interleaved[0]
+            ? vDSP_DFT_Interleaved_CreateSetup(p->interleaved[0], (vDSP_Length)n, vDSP_DFT_INVERSE,
+                                               vDSP_DFT_Interleaved_ComplextoComplex)
+            : NULL;
     if (!p->interleaved[1]) {
       if (p->interleaved[0]) vDSP_DFT_Interleaved_DestroySetup(p->interleaved[0]);
       p->interleaved[0] = NULL;
       p->split[0] = vDSP_DFT_zop_CreateSetup(NULL, (vDSP_Length)n, vDSP_DFT_FORWARD);
-      p->split[1] = p->split[0] ? vDSP_DFT_zop_CreateSetup(p->split[0], (vDSP_Length)n, vDSP_DFT_INVERSE) : NULL;
+      p->split[1] = p->split[0]
+                        ? vDSP_DFT_zop_CreateSetup(p->split[0], (vDSP_Length)n, vDSP_DFT_INVERSE)
+                        : NULL;
       if (!p->split[1]) {
         if (p->split[0]) vDSP_DFT_DestroySetup(p->split[0]);
         p->split[0] = NULL;
@@ -54,7 +61,7 @@ static const plan_t* plan_for(int n) {
     plans = p;
   }
   pthread_mutex_unlock(&plan_lock);
-  return p;  // NULL only when out of memory: FFTW then
+  return p; // NULL only when out of memory: FFTW then
 }
 
 // Per-thread scratch, grown on demand and freed when the thread exits.

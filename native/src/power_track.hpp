@@ -20,7 +20,8 @@ public:
   static constexpr std::size_t window = 64;
   explicit PowerTrack(std::uint64_t rate, double full_scale = 127.0, double seconds = 1.0)
       : sums_(std::max<std::size_t>(16, static_cast<std::size_t>(rate * seconds / window))),
-        full_scale_power_(full_scale * full_scale), clip_level_(static_cast<float>(full_scale) - 0.5f) {}
+        full_scale_power_(full_scale * full_scale),
+        clip_level_(static_cast<float>(full_scale) - 0.5f) {}
   // Samples with I or Q at full scale since the start: the ADC (or the
   // conversion to 8 bits) clipped them, so the front-end gain is too high.
   std::uint64_t clipped() const { return clipped_; }
@@ -91,4 +92,4 @@ private:
   float partial_ = 0;
   unsigned partial_count_ = 0;
 };
-}  // namespace airwolf
+} // namespace airwolf

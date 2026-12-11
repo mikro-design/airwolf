@@ -30,39 +30,40 @@ constexpr double chip_rate = 499.2e6;
 constexpr double pi = 3.14159265358979323846;
 
 inline const char* code_text(unsigned index) {
-  static const char* const table[25]={"",
-    "-0000+0-0+++0+-000+-+++00-+0-00",
-    "0+0+-0+0+000-++0-+---00+00++000",
-    "-+0++000-+-++00++0+00-0000-0+0-",
-    "0000+-00-00-++++0+-+000+0-0++0-",
-    "-0+-00+++-+000-+0+++0-0+0000-00",
-    "++00+00---+-0++-000+0+0-+0+0000",
-    "+0000+-0+0+00+000+0++---0-+00-+",
-    "0+00-0-0++0000--+00-+0++-++0+00",
-    "+00+000-0--00--+0+0+00-+-++0+0000++-000+00-00--0-+0+0--0-+++0++000+-0+00-0++-0+++00-+00+0+0-0++-+--+000000+00000-+0000-0-000--+",
-    "++00+0-+00+00+000000-000-00--000-0+-+0-0+-0-+00000+-00++0-0+00--+00++-+0+-0+0000-0-0-0-++-+0+00+0+000-+0+++000----+++0000+++0--",
-    "-+-0000+00--00000-0+0+0+-0+00+00+0-00-+++00+000-+0+0-0000+++++-+0+--0+-0++--0-000+0-+00+0+----000-000000-+00+-0++000++-00++-0-0",
-    "-+0++000000-0+0-+0---+-++00-+0++0+0+0+000-00-00-+00+-++000-+-0-++0-0++++0-00-0++00+0+00++-00+000+-000-0--+0000-0000--0+00000+--",
-    "+000--0000--++0-++++0-0++0+0-00-+0++00++-0++0+-+0-00+00-0--000-+-00+0000-0++-00000+-0-000000-00-+-++-+000-0+0+0+++-00--00+0+000",
-    "+000++0-0+0-00+-0-+0-00+0+0000+0+-0000++00+0+++++-+0-0+-0--+0++--000---0+000+0+0-+-000000+-+-0--00++000-00+00++-00--++-00-00000",
-    "0+-00+0-000-++0000---++000+0+-0-+00-+000--0-00--0--+++-+0-++00+-++0+00000+0-0+++-00+00+000-0000+00--+0++0+0+0-00-0-+-0+0++00000",
-    "++0000+000+00+--0+-++0-000--00+-0+00++000+++00+0+0-0-+-0-0+00+00+0++----+00++--+0+-0--+000000-0-0000-+0--00+00000+-++000-0-+0+0",
-    "+--000-0-0000+-00000+000000+--+-++0-0+0+00+-00+++0-++0-00+0-+000++0+++-0--0+0+-0--00-00+000-++0000+0++-+-00+0+0+--00--0-000+00+",
-    "--0+++0000+++----000+++0+-000+0+00+0+-++-0-0-0-0000+0-+0+-++00+--00+0-0++00-+00000+-0-+0-0+-+0-000--00-000-000000+00+00+-0+00++",
-    "-0-++00-++000++0-+00+-000000-000----+0+00+-0+000-0--++0-+0--+0+-+++++0000-0+0+-000+00+++-00-0+00+00+0-+0+0+0-00000--00+0000-+-0",
-    "--+00000+0--0000-0000+--0-000-+000+00-++00+0+00++0-00-0++++0-0++-0-+-000++-+00+-00-00-000+0+0+0++0+-00++-+---0+-0+0-000000++0+-",
-    "+0+00--00-+++0+0+0-000+-++-+-00-000000-0-+00000-++0-0000+00-+-000--0-00+00-0+-+0++0-++00++0+-00-0+0++0-0++++-0++--0000--000+000",
-    "0-00-++--00-++00+00-000++00--0-+-+000000-+-0+0+000+0---000--++0+--0-+0-0+-+++++0+00++0000-+0+0000+0+00-0+-0-+00-0+0-0++000+0000",
-    "000++0+0-+-0-00-0+0+0++0+--00+0000-000+00+00-+++0-0+00000+0++-+00++-0+-+++--0--00-0--000+-00+-0-+0+000++---0000++-000-0+00-+000",
-    "+0+-0-000++-+00000+00--0+-0000-0-000000+--0-+0+--++00+----++0+00+00+0-0-+-0-0+0+00+++000++00+0-+00--000-0++-+0--+00+000+0000++0",
+  static const char* const table[25] = {
+      "",
+      "-0000+0-0+++0+-000+-+++00-+0-00",
+      "0+0+-0+0+000-++0-+---00+00++000",
+      "-+0++000-+-++00++0+00-0000-0+0-",
+      "0000+-00-00-++++0+-+000+0-0++0-",
+      "-0+-00+++-+000-+0+++0-0+0000-00",
+      "++00+00---+-0++-000+0+0-+0+0000",
+      "+0000+-0+0+00+000+0++---0-+00-+",
+      "0+00-0-0++0000--+00-+0++-++0+00",
+      "+00+000-0--00--+0+0+00-+-++0+0000++-000+00-00--0-+0+0--0-+++0++000+-0+00-0++-0+++00-+00+0+0-0++-+--+000000+00000-+0000-0-000--+",
+      "++00+0-+00+00+000000-000-00--000-0+-+0-0+-0-+00000+-00++0-0+00--+00++-+0+-0+0000-0-0-0-++-+0+00+0+000-+0+++000----+++0000+++0--",
+      "-+-0000+00--00000-0+0+0+-0+00+00+0-00-+++00+000-+0+0-0000+++++-+0+--0+-0++--0-000+0-+00+0+----000-000000-+00+-0++000++-00++-0-0",
+      "-+0++000000-0+0-+0---+-++00-+0++0+0+0+000-00-00-+00+-++000-+-0-++0-0++++0-00-0++00+0+00++-00+000+-000-0--+0000-0000--0+00000+--",
+      "+000--0000--++0-++++0-0++0+0-00-+0++00++-0++0+-+0-00+00-0--000-+-00+0000-0++-00000+-0-000000-00-+-++-+000-0+0+0+++-00--00+0+000",
+      "+000++0-0+0-00+-0-+0-00+0+0000+0+-0000++00+0+++++-+0-0+-0--+0++--000---0+000+0+0-+-000000+-+-0--00++000-00+00++-00--++-00-00000",
+      "0+-00+0-000-++0000---++000+0+-0-+00-+000--0-00--0--+++-+0-++00+-++0+00000+0-0+++-00+00+000-0000+00--+0++0+0+0-00-0-+-0+0++00000",
+      "++0000+000+00+--0+-++0-000--00+-0+00++000+++00+0+0-0-+-0-0+00+00+0++----+00++--+0+-0--+000000-0-0000-+0--00+00000+-++000-0-+0+0",
+      "+--000-0-0000+-00000+000000+--+-++0-0+0+00+-00+++0-++0-00+0-+000++0+++-0--0+0+-0--00-00+000-++0000+0++-+-00+0+0+--00--0-000+00+",
+      "--0+++0000+++----000+++0+-000+0+00+0+-++-0-0-0-0000+0-+0+-++00+--00+0-0++00-+00000+-0-+0-0+-+0-000--00-000-000000+00+00+-0+00++",
+      "-0-++00-++000++0-+00+-000000-000----+0+00+-0+000-0--++0-+0--+0+-+++++0000-0+0+-000+00+++-00-0+00+00+0-+0+0+0-00000--00+0000-+-0",
+      "--+00000+0--0000-0000+--0-000-+000+00-++00+0+00++0-00-0++++0-0++-0-+-000++-+00+-00-00-000+0+0+0++0+-00++-+---0+-0+0-000000++0+-",
+      "+0+00--00-+++0+0+0-000+-++-+-00-000000-0-+00000-++0-0000+00-+-000--0-00+00-0+-+0++0-++00++0+-00-0+0++0-0++++-0++--0000--000+000",
+      "0-00-++--00-++00+00-000++00--0-+-+000000-+-0+0+000+0---000--++0+--0-+0-0+-+++++0+00++0000-+0+0000+0+00-0+-0-+00-0+0-0++000+0000",
+      "000++0+0-+-0-00-0+0+0++0+--00+0000-000+00+00-+++0-0+00000+0++-+00++-0+-+++--0--00-0--000+-00+-0-+0+000++---0000++-000-0+00-+000",
+      "+0+-0-000++-+00000+00--0+-0000-0-000000+--0-+0+--++00+----++0+00+00+0-0-+-0-0+0+00+++000++00+0-+00--000-0++-+0--+00+000+0000++0",
   };
   return index >= 1 && index <= 24 ? table[index] : "";
 }
 // Narrowband channel numbers by centre frequency, -1 if none.
 inline int channel_number(std::uint64_t hz) {
   static const std::pair<int, std::uint64_t> channels[] = {
-      {0, 499200000ULL},  {1, 3494400000ULL}, {2, 3993600000ULL},  {3, 4492800000ULL},
-      {5, 6489600000ULL}, {6, 6988800000ULL}, {8, 7488000000ULL},  {9, 7987200000ULL},
+      {0, 499200000ULL},   {1, 3494400000ULL},  {2, 3993600000ULL},  {3, 4492800000ULL},
+      {5, 6489600000ULL},  {6, 6988800000ULL},  {8, 7488000000ULL},  {9, 7987200000ULL},
       {10, 8486400000ULL}, {12, 8985600000ULL}, {13, 9484800000ULL}, {14, 9984000000ULL}};
   for (const auto& c : channels)
     if (c.second == hz) return c.first;
@@ -73,10 +74,19 @@ inline int channel_number(std::uint64_t hz) {
 inline std::vector<unsigned> channel_codes(int channel) {
   std::vector<unsigned> codes;
   switch (channel) {
-    case 0: case 1: case 8: case 12: codes = {1, 2}; break;
-    case 2: case 5: case 9: case 13: codes = {3, 4}; break;
-    case 3: case 6: case 10: case 14: codes = {5, 6}; break;
-    default: break;
+  case 0:
+  case 1:
+  case 8:
+  case 12: codes = {1, 2}; break;
+  case 2:
+  case 5:
+  case 9:
+  case 13: codes = {3, 4}; break;
+  case 3:
+  case 6:
+  case 10:
+  case 14: codes = {5, 6}; break;
+  default: break;
   }
   for (unsigned c : {9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u, 21u, 22u, 23u, 24u}) codes.push_back(c);
   return codes;
@@ -95,11 +105,21 @@ struct Gf64 {
       if (v & 64) v ^= 0x43;
     }
   }
-  std::uint8_t mul(std::uint8_t a, std::uint8_t b) const { return a && b ? exp[log[a] + log[b]] : 0; }
-  std::uint8_t div(std::uint8_t a, std::uint8_t b) const { return a ? exp[(log[a] + 63 - log[b]) % 63] : 0; }
-  std::uint8_t pow(int e) const { e %= 63; return exp[e < 0 ? e + 63 : e]; }
+  std::uint8_t mul(std::uint8_t a, std::uint8_t b) const {
+    return a && b ? exp[log[a] + log[b]] : 0;
+  }
+  std::uint8_t div(std::uint8_t a, std::uint8_t b) const {
+    return a ? exp[(log[a] + 63 - log[b]) % 63] : 0;
+  }
+  std::uint8_t pow(int e) const {
+    e %= 63;
+    return exp[e < 0 ? e + 63 : e];
+  }
 };
-inline const Gf64& gf64() { static const Gf64 g; return g; }
+inline const Gf64& gf64() {
+  static const Gf64 g;
+  return g;
+}
 
 // One RS6(63,55) block as sent: I data bits (I <= 330) then 48 parity bits.
 // Corrects up to four symbol errors in place; false if uncorrectable or a
@@ -107,7 +127,7 @@ inline const Gf64& gf64() { static const Gf64 g; return g; }
 inline bool rs_correct(std::uint8_t* bits, std::size_t data_bits, unsigned& corrected) {
   const auto& g = gf64();
   const std::size_t pad = 330 - data_bits;
-  std::array<std::uint8_t, 63> c{};  // c[d]: coefficient of x^d
+  std::array<std::uint8_t, 63> c{}; // c[d]: coefficient of x^d
   for (int k = 0; k < 55; ++k) {
     unsigned v = 0;
     for (int j = 0; j < 6; ++j) {
@@ -125,8 +145,10 @@ inline bool rs_correct(std::uint8_t* bits, std::size_t data_bits, unsigned& corr
     bool zero = true;
     for (int i = 1; i <= 8; ++i) {
       std::uint8_t v = 0;
-      for (int d = 0; d < 63; ++d) if (c[d]) v ^= g.mul(c[d], g.pow(i * d));
-      s[i] = v; zero &= !v;
+      for (int d = 0; d < 63; ++d)
+        if (c[d]) v ^= g.mul(c[d], g.pow(i * d));
+      s[i] = v;
+      zero &= !v;
     }
     return zero;
   };
@@ -139,12 +161,20 @@ inline bool rs_correct(std::uint8_t* bits, std::size_t data_bits, unsigned& corr
   for (int n = 0; n < 8; ++n) {
     std::uint8_t d = s[n + 1];
     for (int i = 1; i <= degree; ++i) d ^= g.mul(lambda[i], s[n + 1 - i]);
-    if (!d) { ++shift; continue; }
+    if (!d) {
+      ++shift;
+      continue;
+    }
     const auto previous = lambda;
     const auto coefficient = g.div(d, last);
     for (int i = 0; i + shift < 9; ++i) lambda[i + shift] ^= g.mul(coefficient, b[i]);
-    if (2 * degree <= n) { degree = n + 1 - degree; b = previous; last = d; shift = 1; }
-    else ++shift;
+    if (2 * degree <= n) {
+      degree = n + 1 - degree;
+      b = previous;
+      last = d;
+      shift = 1;
+    } else
+      ++shift;
   }
   if (degree > 4) return false;
   std::vector<int> positions;
@@ -170,8 +200,10 @@ inline bool rs_correct(std::uint8_t* bits, std::size_t data_bits, unsigned& corr
     for (int j = 0; j < 6; ++j) {
       const std::size_t p = std::size_t(6 * k + j);
       const std::uint8_t bit = (c[62 - k] >> j) & 1;
-      if (p < pad) { if (bit) return false; }
-      else bits[p - pad] = bit;
+      if (p < pad) {
+        if (bit) return false;
+      } else
+        bits[p - pad] = bit;
     }
   for (int k = 0; k < 8; ++k)
     for (int j = 0; j < 6; ++j) bits[data_bits + 6 * k + j] = (c[7 - k] >> j) & 1;
@@ -192,14 +224,16 @@ inline std::array<std::uint8_t, 6> phr_parity(const std::uint8_t* b) {
 }
 inline bool phr_valid(const std::uint8_t* h) {
   const auto p = phr_parity(h);
-  for (int i = 0; i < 6; ++i) if (p[i] != h[13 + i]) return false;
+  for (int i = 0; i < 6; ++i)
+    if (p[i] != h[13 + i]) return false;
   return true;
 }
 
 // K=3 rate-1/2 code: g0 = x[n-1] (burst position), g1 = x[n] ^ x[n-2]
 // (polarity). metrics[k] = correlation of symbol k's first and second
 // half-symbol burst; hypothesis (g0, g1) scores metrics[k][g0] * (1 - 2 g1).
-inline std::vector<std::uint8_t> viterbi(const std::vector<std::array<float, 2>>& metrics, bool terminated) {
+inline std::vector<std::uint8_t> viterbi(const std::vector<std::array<float, 2>>& metrics,
+                                         bool terminated) {
   const std::size_t n = metrics.size();
   std::vector<std::array<std::uint8_t, 4>> from(n);
   const double none = -1e300;
@@ -211,7 +245,10 @@ inline std::vector<std::uint8_t> viterbi(const std::vector<std::array<float, 2>>
       for (int bit = 0; bit < 2; ++bit) {
         const int g0 = s & 1, g1 = bit ^ (s >> 1), to = bit | ((s & 1) << 1);
         const double v = score[s] + double(metrics[k][g0]) * (g1 ? -1 : 1);
-        if (v > next[to]) { next[to] = v; from[k][to] = std::uint8_t(s); }
+        if (v > next[to]) {
+          next[to] = v;
+          from[k][to] = std::uint8_t(s);
+        }
       }
     }
     score = next;
@@ -219,7 +256,10 @@ inline std::vector<std::uint8_t> viterbi(const std::vector<std::array<float, 2>>
   int s = 0;
   if (!terminated) s = int(std::max_element(score.begin(), score.end()) - score.begin());
   std::vector<std::uint8_t> bits(n);
-  for (std::size_t k = n; k-- > 0;) { bits[k] = std::uint8_t(s & 1); s = from[k][s]; }
+  for (std::size_t k = n; k-- > 0;) {
+    bits[k] = std::uint8_t(s & 1);
+    s = from[k][s];
+  }
   return bits;
 }
 
@@ -241,12 +281,12 @@ inline std::uint32_t crc32(const std::uint8_t* bytes, std::size_t size) {
 }
 
 struct Frame {
-  std::vector<std::uint8_t> psdu;  // including the FCS
+  std::vector<std::uint8_t> psdu; // including the FCS
   std::uint64_t first = 0, end = 0;
-  double rmarker = 0;  // sample of the first chip after the SFD (strongest path)
+  double rmarker = 0; // sample of the first chip after the SFD (strongest path)
   unsigned code = 0, rate_kbps = 0, phr_rate_kbps = 0, fcs_bits = 16, preamble_symbols = 0,
            preamble_field = 0, rs_corrections = 0;
-  std::string sfd;  // "0".."4" (802.15.4z selector; 0 is the 802.15.4a short SFD) or "long"
+  std::string sfd; // "0".."4" (802.15.4z selector; 0 is the 802.15.4a short SFD) or "long"
   bool sts = false, ranging = false, phr_corrected = false;
   double cfo_hz = 0, prf_mhz = 0;
 };
@@ -256,12 +296,20 @@ class HrpReceiver {
     unsigned index = 0, length = 0, delta = 0, period = 0, zeroes = 0;
     std::vector<int> offsets;
     std::vector<float> signs;
-    std::vector<std::uint8_t> scrambler;  // s_0, s_1, ...
+    std::vector<std::uint8_t> scrambler; // s_0, s_1, ...
   };
-  struct Rates { unsigned bursts, hops, cpb_110, cpb_850, cpb_6810, cpb_27240; };
+  struct Rates {
+    unsigned bursts, hops, cpb_110, cpb_850, cpb_6810, cpb_27240;
+  };
   enum class Outcome { done, failed, more };
-  struct Result { Outcome outcome; std::uint64_t next; };
-  struct Pattern { const char* name; std::vector<int> chips; };
+  struct Result {
+    Outcome outcome;
+    std::uint64_t next;
+  };
+  struct Pattern {
+    const char* name;
+    std::vector<int> chips;
+  };
 
   double center_;
   std::function<void(Frame)> emit_;
@@ -281,11 +329,16 @@ class HrpReceiver {
     return c.length == 127 ? Rates{8, 2, 512, 64, 8, 2} : Rates{32, 8, 128, 16, 2, 0};
   }
   static unsigned cpb(const Rates& r, unsigned kbps) {
-    return kbps == 110 ? r.cpb_110 : kbps == 850 ? r.cpb_850 : kbps == 6810 ? r.cpb_6810 : kbps == 27240 ? r.cpb_27240 : 0;
+    return kbps == 110     ? r.cpb_110
+           : kbps == 850   ? r.cpb_850
+           : kbps == 6810  ? r.cpb_6810
+           : kbps == 27240 ? r.cpb_27240
+                           : 0;
   }
   static cf interpolate(cf a, cf b, cf c, cf d, double mu) {
     const float t = float(mu);
-    const cf c0 = b, c1 = 0.5f * (c - a), c2 = a - 2.5f * b + 2.f * c - 0.5f * d, c3 = 0.5f * (d - a) + 1.5f * (b - c);
+    const cf c0 = b, c1 = 0.5f * (c - a), c2 = a - 2.5f * b + 2.f * c - 0.5f * d,
+             c3 = 0.5f * (d - a) + 1.5f * (b - c);
     return ((c3 * t + c2) * t + c1) * t + c0;
   }
   cf correlate(const Code& c, std::uint64_t n) const {
@@ -297,7 +350,8 @@ class HrpReceiver {
   // Correlation at a fractional sample; needs [t-1, t+2+span] in the buffer.
   cf correlate_at(const Code& c, double t) const {
     const auto n = std::uint64_t(std::floor(t));
-    return interpolate(correlate(c, n - 1), correlate(c, n), correlate(c, n + 1), correlate(c, n + 2), t - double(n));
+    return interpolate(correlate(c, n - 1), correlate(c, n), correlate(c, n + 1),
+                       correlate(c, n + 2), t - double(n));
   }
   bool available(double t, double span) const {
     return t - 2 >= double(base_) && t + span + 3 < double(end());
@@ -311,7 +365,10 @@ class HrpReceiver {
   // longer one at a lower threshold. For noise the statistic is Rayleigh
   // with scale 1/sqrt(2 W): the thresholds sit 5.7 and 5.3 scales up, about
   // one false start per thousand million-sample captures.
-  struct Sums { std::complex<double> a{}, z{}; double e = 0, f = 0, g = 0; };
+  struct Sums {
+    std::complex<double> a{}, z{};
+    double e = 0, f = 0, g = 0;
+  };
   std::vector<std::deque<Sums>> sums_;
   std::uint64_t origin_ = 0;
   Sums chunk(std::uint64_t n, unsigned period) const {
@@ -334,7 +391,8 @@ class HrpReceiver {
       for (auto& d : sums_) d.clear();
     }
     while (origin_ < n) {
-      for (auto& d : sums_) if (!d.empty()) d.pop_front();
+      for (auto& d : sums_)
+        if (!d.empty()) d.pop_front();
       origin_ += step_;
     }
     auto& d = sums_[slot];
@@ -342,7 +400,11 @@ class HrpReceiver {
     while (d.size() < 32) d.push_back(chunk(origin_ + d.size() * step_, period));
     Sums total;
     for (std::size_t k = 0; k < 32; ++k) {
-      total.a += d[k].a; total.z += d[k].z; total.e += d[k].e; total.f += d[k].f; total.g += d[k].g;
+      total.a += d[k].a;
+      total.z += d[k].z;
+      total.e += d[k].e;
+      total.f += d[k].f;
+      total.g += d[k].g;
       if (k != 15 && k != 31) continue;
       if (total.e <= 0 || total.f <= 0 || total.g <= 0) return false;
       const double rho = std::abs(total.a) / std::sqrt(total.e * total.f),
@@ -362,15 +424,18 @@ class HrpReceiver {
                 std::uint64_t first, unsigned preamble_symbols, const char* sfd, bool final,
                 bool& crc_failure);
 
- public:
+public:
   std::uint64_t frames = 0, candidates = 0, crc_failures = 0;
-  HrpReceiver(std::uint64_t center_hz, const std::vector<unsigned>& codes, std::function<void(Frame)> emit)
+  HrpReceiver(std::uint64_t center_hz, const std::vector<unsigned>& codes,
+              std::function<void(Frame)> emit)
       : center_(double(center_hz)), emit_(std::move(emit)) {
     for (unsigned index : codes) {
       Code c;
       const std::string text = code_text(index);
       if (text.empty()) continue;
-      c.index = index; c.length = unsigned(text.size()); c.delta = c.length == 127 ? 4 : 16;
+      c.index = index;
+      c.length = unsigned(text.size());
+      c.delta = c.length == 127 ? 4 : 16;
       c.period = 2 * c.delta * c.length;
       std::vector<std::uint8_t> s;
       for (unsigned k = 0; k < c.length; ++k) {
@@ -383,7 +448,8 @@ class HrpReceiver {
       // a 127-octet PSDU at 110 kb/s (1229 symbols of 512 chips).
       for (std::size_t n = 0; n < 1300 * 512; ++n) s.push_back(s[s.size() - 14] ^ s[s.size() - 15]);
       c.scrambler.assign(s.begin() + 15, s.end());
-      if (std::find(periods_.begin(), periods_.end(), c.period) == periods_.end()) periods_.push_back(c.period);
+      if (std::find(periods_.begin(), periods_.end(), c.period) == periods_.end())
+        periods_.push_back(c.period);
       sums_.resize(periods_.size());
       codes_.push_back(std::move(c));
     }
@@ -394,12 +460,13 @@ class HrpReceiver {
     };
     // Longest first: the 802.15.4a long SFD begins with the short one, and
     // every candidate is tried in turn until a frame checks out.
-    patterns_ = {{"long", ternary("0+0-+00-0+0-+00--00+0-0+0+000-0-0-00+0--0-+0000++00---+-++0000++")},
-                 {"4", ternary("-------+--+--+-+-+---++---+-++--")},
-                 {"3", ternary("-----++--+-+--+-")},
-                 {"2", ternary("---+--+-")},
-                 {"0", ternary("0+0-+00-")},
-                 {"1", ternary("--+-")}};
+    patterns_ = {
+        {"long", ternary("0+0-+00-0+0-+00--00+0-0+0+000-0-0-00+0--0-+0000++00---+-++0000++")},
+        {"4", ternary("-------+--+--+-+-+---++---+-++--")},
+        {"3", ternary("-----++--+-+--+-")},
+        {"2", ternary("---+--+-")},
+        {"0", ternary("0+0-+00-")},
+        {"1", ternary("--+-")}};
   }
   void before_input(std::uint64_t first) {
     if (started_ && first != end()) {
@@ -412,7 +479,10 @@ class HrpReceiver {
   // Interleaved I/Q floats.
   void consume(const float* iq, std::size_t count, std::uint64_t first) {
     before_input(first);
-    if (!started_) { started_ = true; base_ = scan_ = first; }
+    if (!started_) {
+      started_ = true;
+      base_ = scan_ = first;
+    }
     const std::size_t n = count / 2;
     buffer_.reserve(buffer_.size() + n);
     for (std::size_t i = 0; i < n; ++i) buffer_.emplace_back(iq[2 * i], iq[2 * i + 1]);
@@ -432,17 +502,28 @@ class HrpReceiver {
       unsigned period = 0;
       double cfo = 0;
       for (std::size_t slot = 0; slot < periods_.size(); ++slot)
-        if (periodic(scan_, slot, cfo)) { period = periods_[slot]; break; }
-      if (!period) { scan_ += step_; continue; }
+        if (periodic(scan_, slot, cfo)) {
+          period = periods_[slot];
+          break;
+        }
+      if (!period) {
+        scan_ += step_;
+        continue;
+      }
       const auto r = acquire(scan_, period, cfo, final);
       if (r.outcome == Outcome::more) {
         if (end() - scan_ < max_pending_) return;
-        ++candidates; scan_ += step_; continue;
+        ++candidates;
+        scan_ += step_;
+        continue;
       }
       ++candidates;
       scan_ = std::max<std::uint64_t>(r.next, scan_ + step_);
     }
-    if (final) { scan_ = end(); return; }
+    if (final) {
+      scan_ = end();
+      return;
+    }
     if (scan_ > base_ + history_) {
       const auto drop = std::size_t(scan_ - history_ - base_);
       buffer_.erase(buffer_.begin(), buffer_.begin() + std::ptrdiff_t(drop));
@@ -451,7 +532,8 @@ class HrpReceiver {
   }
 };
 
-inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned period, double cfo, bool final) {
+inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned period, double cfo,
+                                                bool final) {
   // Code and strongest path: sixteen periods accumulated non-coherently.
   const Code* best = nullptr;
   double best_energy = 0, best_ratio = 0;
@@ -461,7 +543,8 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
     if (c.period != period) continue;
     for (unsigned lag = 0; lag < period; ++lag) {
       double e = 0;
-      for (unsigned j = 0; j < 16; ++j) e += std::norm(correlate(c, n0 + period + lag + std::uint64_t(j) * period));
+      for (unsigned j = 0; j < 16; ++j)
+        e += std::norm(correlate(c, n0 + period + lag + std::uint64_t(j) * period));
       energy[lag] = e;
     }
     const auto top = std::max_element(energy.begin(), energy.end());
@@ -469,7 +552,12 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
     const auto lag = unsigned(top - energy.begin());
     std::nth_element(energy.begin(), energy.begin() + period / 2, energy.end());
     const double ratio = maximum / std::max(1e-30, energy[period / 2]);
-    if (ratio > best_ratio) { best_ratio = ratio; best = &c; best_energy = maximum; peak = n0 + period + lag; }
+    if (ratio > best_ratio) {
+      best_ratio = ratio;
+      best = &c;
+      best_energy = maximum;
+      peak = n0 + period + lag;
+    }
   }
   // Sixteen periods: for noise each lag is Gamma(16)-distributed, and the
   // largest of 16 codes x 1016 lags stays below 2.4 times the median.
@@ -482,7 +570,8 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
   // anchor to the first symbol that is present, then count earlier
   // preamble symbols still in the buffer.
   double anchor = double(peak);
-  for (unsigned k = 0; k < 16 && std::norm(correlate_at(code, anchor)) < 0.2 * reference; ++k) anchor += samples;
+  for (unsigned k = 0; k < 16 && std::norm(correlate_at(code, anchor)) < 0.2 * reference; ++k)
+    anchor += samples;
   unsigned back = 0;
   while (back < 4096) {
     const double t = anchor - (back + 1) * samples;
@@ -500,7 +589,10 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
             std::conj(std::complex<double>(correlate_at(code, anchor + j * samples)));
     ++turns;
   }
-  if (turns) { cfo = std::arg(turn) * sample_rate / (2 * pi * samples); samples = symbol(cfo); }
+  if (turns) {
+    cfo = std::arg(turn) * sample_rate / (2 * pi * samples);
+    samples = symbol(cfo);
+  }
   std::vector<double> q;
   std::vector<cf> v;
   std::vector<std::pair<std::size_t, const char*>> tried;
@@ -522,8 +614,11 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
     v.push_back(correlate_at(code, t));
     // Reference: the mean of the eight previous derotated symbols.
     cf ref{};
-    if (j >= 8) { for (std::size_t i = j - 8; i < j; ++i) ref += derotated(i); ref /= 8.f; }
-    else ref = derotated(0);
+    if (j >= 8) {
+      for (std::size_t i = j - 8; i < j; ++i) ref += derotated(i);
+      ref /= 8.f;
+    } else
+      ref = derotated(0);
     const cf d = derotated(j);
     const float level = std::abs(ref);
     if (std::abs(d) > 0.3f * std::sqrt(float(reference))) last_strong = unsigned(j);
@@ -533,7 +628,10 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
       const cf u = std::conj(ref) / level, a = derotated(j - 1) * u, b = d * u;
       if (a.real() > 0.5f * level && b.real() > 0.5f * level) {
         turn += std::complex<double>(v[j]) * std::conj(std::complex<double>(v[j - 1]));
-        if (++turns >= 4) { cfo = std::arg(turn) * sample_rate / (2 * pi * samples); samples = symbol(cfo); }
+        if (++turns >= 4) {
+          cfo = std::arg(turn) * sample_rate / (2 * pi * samples);
+          samples = symbol(cfo);
+        }
       }
     }
     if (j < 12) continue;
@@ -558,7 +656,8 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
       for (const auto& t2 : tried) seen |= t2.first == start && t2.second == p.name;
       if (seen) continue;
       tried.emplace_back(start, p.name);
-      const auto r2 = decode(code, anchor, q, v, start, t + samples, cfo, first, back + unsigned(start), p.name, final, crc_failure);
+      const auto r2 = decode(code, anchor, q, v, start, t + samples, cfo, first,
+                             back + unsigned(start), p.name, final, crc_failure);
       if (r2.outcome == Outcome::done) return r2;
       if (r2.outcome == Outcome::more) return r2;
     }
@@ -566,17 +665,20 @@ inline HrpReceiver::Result HrpReceiver::acquire(std::uint64_t n0, unsigned perio
   return failed(std::uint64_t(q.empty() ? double(n0 + step_) : q.back()));
 }
 
-inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor, const std::vector<double>& q,
-                                               const std::vector<cf>& v, std::size_t sfd_start, double rmarker,
-                                               double cfo, std::uint64_t first, unsigned preamble_symbols,
-                                               const char* sfd, bool final, bool& crc_failure) {
+inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor,
+                                               const std::vector<double>& q,
+                                               const std::vector<cf>& v, std::size_t sfd_start,
+                                               double rmarker, double cfo, std::uint64_t first,
+                                               unsigned preamble_symbols, const char* sfd,
+                                               bool final, bool& crc_failure) {
   (void)v;
   const double omega = 2 * pi * cfo / sample_rate;
   const double spc = 2 / (1 + cfo / center_);
   // Code with the carrier offset removed: correlation of the derotated
   // signal at n is turn(n) * sum(w_k x[n + o_k]).
   std::vector<cf> w(code.offsets.size());
-  for (std::size_t k = 0; k < w.size(); ++k) w[k] = code.signs[k] * std::polar(1.f, float(-omega * code.offsets[k]));
+  for (std::size_t k = 0; k < w.size(); ++k)
+    w[k] = code.signs[k] * std::polar(1.f, float(-omega * code.offsets[k]));
   auto turn = [&](double n) { return std::polar(1.f, float(-omega * (n - anchor))); };
   auto correlate_d = [&](std::uint64_t n) {
     const cf* x = buffer_.data() + (n - base_);
@@ -587,7 +689,8 @@ inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor, 
   // Channel estimate from up to 32 preamble symbols before the SFD, as
   // taps from 24 samples before to 48 after the strongest path.
   constexpr int before = 24, after = 48, taps = before + after + 1;
-  const std::size_t from = sfd_start > 34 ? sfd_start - 34 : 0, to = sfd_start > 2 ? sfd_start - 2 : 0;
+  const std::size_t from = sfd_start > 34 ? sfd_start - 34 : 0,
+                    to = sfd_start > 2 ? sfd_start - 2 : 0;
   if (to < from + 4) return {Outcome::failed, 0};
   std::vector<cf> h(taps);
   for (std::size_t i = from; i < to; ++i) {
@@ -600,21 +703,30 @@ inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor, 
     for (int k = 0; k < taps; ++k) h[k] += interpolate(r[k], r[k + 1], r[k + 2], r[k + 3], mu);
   }
   float strongest = 0;
-  for (auto& tap : h) { tap /= float((to - from) * code.offsets.size()); strongest = std::max(strongest, std::norm(tap)); }
-  for (auto& tap : h) if (std::norm(tap) < 0.03f * strongest) tap = 0;
+  for (auto& tap : h) {
+    tap /= float((to - from) * code.offsets.size());
+    strongest = std::max(strongest, std::norm(tap));
+  }
+  for (auto& tap : h)
+    if (std::norm(tap) < 0.03f * strongest) tap = 0;
   // RAKE output y[n] = turn(n) * sum(g_k x[n + k - before]).
   std::vector<cf> g(taps);
-  for (int k = 0; k < taps; ++k) g[k] = std::conj(h[k]) * std::polar(1.f, float(-omega * (k - before)));
+  for (int k = 0; k < taps; ++k)
+    g[k] = std::conj(h[k]) * std::polar(1.f, float(-omega * (k - before)));
   const auto y_base = std::uint64_t(std::max(double(base_ + before + 2), rmarker - 64));
   std::vector<cf> y;
   std::vector<std::uint8_t> have;
   auto y_at = [&](std::uint64_t n) -> cf {
     const auto i = std::size_t(n - y_base);
-    if (i >= y.size()) { y.resize(i + 4096); have.resize(i + 4096); }
+    if (i >= y.size()) {
+      y.resize(i + 4096);
+      have.resize(i + 4096);
+    }
     if (!have[i]) {
       const cf* x = buffer_.data() + (n - before - base_);
       cf sum{};
-      for (int k = 0; k < taps; ++k) if (g[k] != cf{}) sum += g[k] * x[k];
+      for (int k = 0; k < taps; ++k)
+        if (g[k] != cf{}) sum += g[k] * x[k];
       y[i] = sum * turn(double(n));
       have[i] = 1;
     }
@@ -674,7 +786,8 @@ inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor, 
                 e += s[n] ? -ev : ev;
                 l += s[n] ? -lv : lv;
               }
-              early = std::abs(e); late = std::abs(l);
+              early = std::abs(e);
+              late = std::abs(l);
             }
             if (early + late > 0) timing += 0.1 * (late - early) / (late + early);
             chip += symbol_chips;
@@ -693,7 +806,11 @@ inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor, 
         if (!phr_valid(header.data())) {
           if (pass == 0) continue;
           bool fixed = false;
-          for (int i = 0; i < 19 && !fixed; ++i) { header[i] ^= 1; fixed = phr_valid(header.data()); if (!fixed) header[i] ^= 1; }
+          for (int i = 0; i < 19 && !fixed; ++i) {
+            header[i] ^= 1;
+            fixed = phr_valid(header.data());
+            if (!fixed) header[i] ^= 1;
+          }
           if (!fixed) continue;
           corrected = true;
         }
@@ -721,34 +838,49 @@ inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor, 
         for (std::size_t b = 0, at = 0; b < blocks && ok; ++b) {
           const std::size_t size = std::min<std::size_t>(330, data_bits - b * 330);
           ok = rs_correct(bits.data() + at, size, corrections);
-          data.insert(data.end(), bits.begin() + std::ptrdiff_t(at), bits.begin() + std::ptrdiff_t(at + size));
+          data.insert(data.end(), bits.begin() + std::ptrdiff_t(at),
+                      bits.begin() + std::ptrdiff_t(at + size));
           at += size + 48;
         }
-        if (!ok) { crc_failure = true; continue; }
+        if (!ok) {
+          crc_failure = true;
+          continue;
+        }
         std::vector<std::uint8_t> psdu(length);
         for (std::size_t i = 0; i < data_bits; ++i) psdu[i / 8] |= std::uint8_t(data[i] << (i % 8));
         unsigned fcs = 0;
         const std::uint16_t c16 = crc16(psdu.data(), length - 2);
-        if (psdu[length - 2] == (c16 & 0xff) && psdu[length - 1] == (c16 >> 8)) fcs = 16;
+        if (psdu[length - 2] == (c16 & 0xff) && psdu[length - 1] == (c16 >> 8))
+          fcs = 16;
         else if (length >= 4) {
           const std::uint32_t c32 = crc32(psdu.data(), length - 4);
           if (psdu[length - 4] == (c32 & 0xff) && psdu[length - 3] == ((c32 >> 8) & 0xff) &&
               psdu[length - 2] == ((c32 >> 16) & 0xff) && psdu[length - 1] == (c32 >> 24))
             fcs = 32;
         }
-        if (!fcs) { crc_failure = true; continue; }
+        if (!fcs) {
+          crc_failure = true;
+          continue;
+        }
         Frame f;
         f.psdu = std::move(psdu);
         f.first = first;
         f.end = std::uint64_t(std::ceil(rmarker + timing + double(chip) * spc));
         f.rmarker = rmarker;
-        f.code = code.index; f.rate_kbps = data_rate; f.phr_rate_kbps = phr_rate; f.fcs_bits = fcs;
+        f.code = code.index;
+        f.rate_kbps = data_rate;
+        f.phr_rate_kbps = phr_rate;
+        f.fcs_bits = fcs;
         f.preamble_symbols = preamble_symbols;
         static const unsigned durations[4] = {16, 64, 1024, 4096};
         f.preamble_field = durations[header[11] << 1 | header[12]];
         f.rs_corrections = corrections;
-        f.sfd = sfd; f.sts = sts != 0; f.ranging = header[9]; f.phr_corrected = corrected;
-        f.cfo_hz = cfo; f.prf_mhz = code.length == 127 ? 62.4 : 15.6;
+        f.sfd = sfd;
+        f.sts = sts != 0;
+        f.ranging = header[9];
+        f.phr_corrected = corrected;
+        f.cfo_hz = cfo;
+        f.prf_mhz = code.length == 127 ? 62.4 : 15.6;
         ++frames;
         crc_failure = false;
         const auto next = f.end;
@@ -757,4 +889,4 @@ inline HrpReceiver::Result HrpReceiver::decode(const Code& code, double anchor, 
       }
   return {Outcome::failed, 0};
 }
-}  // namespace airwolf::uwb
+} // namespace airwolf::uwb

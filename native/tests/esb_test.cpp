@@ -9,18 +9,25 @@
 #include <stdexcept>
 #include <vector>
 using namespace airwolf;
-static void require(bool ok, const char* what) { if (!ok) throw std::runtime_error(what); }
+static void require(bool ok, const char* what) {
+  if (!ok) throw std::runtime_error(what);
+}
 static constexpr double pi = 3.14159265358979323846;
 
 static void add_bits(std::vector<std::uint8_t>& bits, unsigned value, unsigned count) {
-  for (unsigned i = 0; i < count; ++i) bits.push_back(static_cast<std::uint8_t>((value >> (count - 1 - i)) & 1));
+  for (unsigned i = 0; i < count; ++i)
+    bits.push_back(static_cast<std::uint8_t>((value >> (count - 1 - i)) & 1));
 }
 // Air bits: preamble, address, PCF (length field, PID, NO_ACK), payload,
 // CRC-16 over address, PCF and payload.
-static std::vector<std::uint8_t> air(const std::vector<std::uint8_t>& address, unsigned length_field, const std::vector<std::uint8_t>& payload) {
+static std::vector<std::uint8_t> air(const std::vector<std::uint8_t>& address,
+                                     unsigned length_field,
+                                     const std::vector<std::uint8_t>& payload) {
   std::vector<std::uint8_t> covered;
   for (auto b : address) add_bits(covered, b, 8);
-  add_bits(covered, length_field, 6); add_bits(covered, 1, 2); add_bits(covered, 0, 1);
+  add_bits(covered, length_field, 6);
+  add_bits(covered, 1, 2);
+  add_bits(covered, 0, 1);
   for (auto b : payload) add_bits(covered, b, 8);
   const unsigned crc = esb_crc_bits(covered, covered.size(), 2);
   std::vector<std::uint8_t> bits;
@@ -35,8 +42,13 @@ struct Signal {
   std::vector<std::complex<float>> iq;
   double phase = 0;
   unsigned seed = 1;
-  float noise() { seed = seed * 1103515245u + 12345u; return (static_cast<float>((seed >> 8) & 0xffff) / 65535.f - .5f) * .02f; }
-  void gap(std::size_t n) { for (std::size_t i = 0; i < n; ++i) iq.emplace_back(noise(), noise()); }
+  float noise() {
+    seed = seed * 1103515245u + 12345u;
+    return (static_cast<float>((seed >> 8) & 0xffff) / 65535.f - .5f) * .02f;
+  }
+  void gap(std::size_t n) {
+    for (std::size_t i = 0; i < n; ++i) iq.emplace_back(noise(), noise());
+  }
   void frame(const std::vector<std::uint8_t>& bits) {
     const int sps = 4;
     const double a = pi * .5 * std::sqrt(2 / std::log(2.0)), h = .32;
@@ -44,13 +56,15 @@ struct Signal {
     for (long s = -sps; s < n; ++s) {
       const double u = (s + .5) / sps;
       double f = 0;
-      for (long k = static_cast<long>(std::floor(u)) - 3; k <= static_cast<long>(std::floor(u)) + 3; ++k) {
+      for (long k = static_cast<long>(std::floor(u)) - 3; k <= static_cast<long>(std::floor(u)) + 3;
+           ++k) {
         if (k < 0 || k >= static_cast<long>(bits.size())) continue;
         const double x = u - k;
         f += (bits[k] ? 1 : -1) * .5 * (std::erf(a * x) - std::erf(a * (x - 1)));
       }
       phase += pi * h * f / sps;
-      iq.emplace_back(static_cast<float>(std::cos(phase)) + noise(), static_cast<float>(std::sin(phase)) + noise());
+      iq.emplace_back(static_cast<float>(std::cos(phase)) + noise(),
+                      static_cast<float>(std::sin(phase)) + noise());
     }
   }
 };
@@ -60,10 +74,12 @@ struct Run {
 };
 static Run decode(const Signal& signal, EsbConfig config) {
   Run run;
-  EsbDecoder decoder(4000000, "1m", config, [&](EsbFrame f) { run.frames.push_back(std::move(f)); });
+  EsbDecoder decoder(4000000, "1m", config,
+                     [&](EsbFrame f) { run.frames.push_back(std::move(f)); });
   decoder.consume_samples([&](std::size_t i) { return signal.iq[i]; }, signal.iq.size(), 0);
   decoder.finish();
-  run.oversized = decoder.oversized; run.candidates = decoder.candidates;
+  run.oversized = decoder.oversized;
+  run.candidates = decoder.candidates;
   return run;
 }
 static std::vector<std::uint8_t> payload(unsigned n, unsigned seed) {
@@ -81,22 +97,33 @@ int main() {
     // link with a longer maximum payload sends an 8-bit length). Counted
     // for the configured address, and not emitted.
     Signal big;
-    big.gap(2000); big.frame(air(address, 40, payload(40, 1))); big.gap(2000);
-    big.frame(air(address, 4, payload(4, 2))); big.gap(2000);
+    big.gap(2000);
+    big.frame(air(address, 40, payload(40, 1)));
+    big.gap(2000);
+    big.frame(air(address, 4, payload(4, 2)));
+    big.gap(2000);
     auto run = decode(big, configured);
     require(run.oversized == 1, "configured address: length 40 counted once");
-    require(run.frames.size() == 1 && run.frames[0].valid && run.frames[0].bytes.size() == 5 + 2 + 4 + 2, "configured address: only the 4-byte frame is emitted");
+    require(run.frames.size() == 1 && run.frames[0].valid &&
+                run.frames[0].bytes.size() == 5 + 2 + 4 + 2,
+            "configured address: only the 4-byte frame is emitted");
     // Promiscuous, address not established: noise gives such lengths half
     // the time, so nothing is counted.
     run = decode(big, promiscuous);
-    require(run.oversized == 0 && run.frames.empty(), "promiscuous, unconfirmed: nothing counted or emitted");
+    require(run.oversized == 0 && run.frames.empty(),
+            "promiscuous, unconfirmed: nothing counted or emitted");
     // Promiscuous once two frames have confirmed the address: counted.
     Signal confirmed;
-    confirmed.gap(2000); confirmed.frame(air(address, 2, payload(2, 3))); confirmed.gap(2000);
-    confirmed.frame(air(address, 3, payload(3, 4))); confirmed.gap(2000);
-    confirmed.frame(air(address, 50, payload(50, 5))); confirmed.gap(2000);
+    confirmed.gap(2000);
+    confirmed.frame(air(address, 2, payload(2, 3)));
+    confirmed.gap(2000);
+    confirmed.frame(air(address, 3, payload(3, 4)));
+    confirmed.gap(2000);
+    confirmed.frame(air(address, 50, payload(50, 5)));
+    confirmed.gap(2000);
     run = decode(confirmed, promiscuous);
-    require(run.frames.size() == 2 && run.frames[0].valid && run.frames[1].valid, "promiscuous: two frames confirm the address");
+    require(run.frames.size() == 2 && run.frames[0].valid && run.frames[1].valid,
+            "promiscuous: two frames confirm the address");
     require(run.oversized == 1, "promiscuous, confirmed address: length 50 counted");
 
     // Static payload length: the PCF is sent but its length field is not
@@ -105,18 +132,25 @@ int main() {
     // such a frame comes out at the wrong length: never as a valid frame and
     // never "corrected" into one.
     Signal fixed;
-    for (unsigned k = 0; k < 6; ++k) { fixed.gap(2000); fixed.frame(air(address, 0, payload(8, 10 + k))); }
+    for (unsigned k = 0; k < 6; ++k) {
+      fixed.gap(2000);
+      fixed.frame(air(address, 0, payload(8, 10 + k)));
+    }
     fixed.gap(2000);
     for (const auto& config : {configured, promiscuous}) {
       run = decode(fixed, config);
-      for (const auto& f : run.frames) require(!f.valid && !f.corrected, "static payload, length field 0: never valid");
+      for (const auto& f : run.frames)
+        require(!f.valid && !f.corrected, "static payload, length field 0: never valid");
     }
     // When the transmitter's length field happens to equal its static
     // payload length, the frame is an ordinary dynamic-length frame.
     Signal matching;
-    matching.gap(2000); matching.frame(air(address, 8, payload(8, 20))); matching.gap(2000);
+    matching.gap(2000);
+    matching.frame(air(address, 8, payload(8, 20)));
+    matching.gap(2000);
     run = decode(matching, configured);
-    require(run.frames.size() == 1 && run.frames[0].valid && !run.frames[0].corrected, "length field equal to the payload: decoded");
+    require(run.frames.size() == 1 && run.frames[0].valid && !run.frames[0].corrected,
+            "length field equal to the payload: decoded");
     std::cout << "ESB framing: oversized lengths counted, static-payload frames never valid\n";
     return 0;
   } catch (const std::exception& e) {

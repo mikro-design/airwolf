@@ -9,7 +9,9 @@ using airwolf::PowerTrack;
 static void check(bool ok, const char* message) {
   if (!ok) throw std::runtime_error(message);
 }
-static bool near(double a, double b, double tolerance = 0.05) { return std::abs(a - b) <= tolerance; }
+static bool near(double a, double b, double tolerance = 0.05) {
+  return std::abs(a - b) <= tolerance;
+}
 int main() {
   try {
     // 8-bit: noise-free quiet, then a full-scale-ish burst at |IQ| = 127/2
@@ -40,7 +42,7 @@ int main() {
     check(std::isnan(power.level(10'000, 12'000)), "samples before a gap are dropped");
     check(!std::isnan(power.level(1'000'000, 1'000'500)), "after a gap, new samples are held");
     // The ring holds about a second: older spans are unmeasured, not wrong.
-    PowerTrack short_track(64 * 100, 127.0, 1.0);  // 100 windows
+    PowerTrack short_track(64 * 100, 127.0, 1.0); // 100 windows
     std::vector<std::int8_t> loud(2 * 64 * 300, 50);
     short_track.append(loud.data(), loud.size(), 0);
     check(std::isnan(short_track.level(0, 640)), "overwritten windows are unmeasured");

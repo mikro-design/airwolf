@@ -5,17 +5,16 @@
 #if defined(__aarch64__) || defined(_M_ARM64)
 #include <arm_neon.h>
 #endif
-static inline void airwolf_viterbi_butterflies(struct v37* vp, decision_t* d,
-    unsigned sym0, unsigned sym1, unsigned sym2)
-{
+static inline void airwolf_viterbi_butterflies(struct v37* vp, decision_t* d, unsigned sym0,
+                                               unsigned sym1, unsigned sym2) {
   uint32_t low = 0, high = 0;
 #if defined(__aarch64__) || defined(_M_ARM64)
   const uint32x4_t even_weights = {1, 4, 16, 64}, odd_weights = {2, 8, 32, 128};
   for (unsigned i = 0; i < 32; i += 8) {
-    const uint16x8_t metrics = vaddw_u8(vaddl_u8(
-        veor_u8(vld1_u8(vp->Branchtab37[0].c + i), vdup_n_u8(sym0)),
-        veor_u8(vld1_u8(vp->Branchtab37[1].c + i), vdup_n_u8(sym1))),
-        veor_u8(vld1_u8(vp->Branchtab37[2].c + i), vdup_n_u8(sym2)));
+    const uint16x8_t metrics =
+        vaddw_u8(vaddl_u8(veor_u8(vld1_u8(vp->Branchtab37[0].c + i), vdup_n_u8(sym0)),
+                          veor_u8(vld1_u8(vp->Branchtab37[1].c + i), vdup_n_u8(sym1))),
+                 veor_u8(vld1_u8(vp->Branchtab37[2].c + i), vdup_n_u8(sym2)));
     for (unsigned half = 0; half < 2; ++half) {
       const unsigned at = i + half * 4;
       const uint32x4_t metric = vmovl_u16(half ? vget_high_u16(metrics) : vget_low_u16(metrics));
@@ -30,9 +29,12 @@ static inline void airwolf_viterbi_butterflies(struct v37* vp, decision_t* d,
       vst2q_u32(vp->new_metrics->w + 2 * at, values);
       // Four butterflies produce eight adjacent decision bits. Pack directly
       // in registers instead of storing/reloading 64 scalar decision words.
-      const uint32_t packed = vaddvq_u32(vorrq_u32(vandq_u32(even, even_weights), vandq_u32(odd, odd_weights)));
-      if (at < 16) low |= packed << (2 * at);
-      else high |= packed << (2 * (at - 16));
+      const uint32_t packed =
+          vaddvq_u32(vorrq_u32(vandq_u32(even, even_weights), vandq_u32(odd, odd_weights)));
+      if (at < 16)
+        low |= packed << (2 * at);
+      else
+        high |= packed << (2 * (at - 16));
     }
   }
 #else
@@ -40,8 +42,8 @@ static inline void airwolf_viterbi_butterflies(struct v37* vp, decision_t* d,
   const uint32_t* restrict old_metrics = vp->old_metrics->w;
   uint32_t* restrict new_metrics = vp->new_metrics->w;
   for (unsigned i = 0; i < 32; ++i) {
-    const uint32_t metric = (vp->Branchtab37[0].c[i] ^ sym0) +
-        (vp->Branchtab37[1].c[i] ^ sym1) + (vp->Branchtab37[2].c[i] ^ sym2);
+    const uint32_t metric = (vp->Branchtab37[0].c[i] ^ sym0) + (vp->Branchtab37[1].c[i] ^ sym1) +
+                            (vp->Branchtab37[2].c[i] ^ sym2);
     const uint32_t a = old_metrics[i], b = old_metrics[i + 32];
     const uint32_t even_a = a + metric, even_b = b + 765 - metric;
     const uint32_t odd_a = a + 765 - metric, odd_b = b + metric;

@@ -26,8 +26,12 @@ class GpsInterferenceFilter {
     double total = 0, peak = 0;
     unsigned bin = 0;
     for (unsigned i = 0; i < size; ++i) {
-      const double p = energy(i); total += p;
-      if (p > peak) { peak = p; bin = i; }
+      const double p = energy(i);
+      total += p;
+      if (p > peak) {
+        peak = p;
+        bin = i;
+      }
     }
     const bool found = total > 0 && peak > 50 * (total / size);
     if (found) {
@@ -35,24 +39,39 @@ class GpsInterferenceFilter {
       const double middle = std::log(std::max(peak, 1e-30));
       const double right = std::log(std::max(energy((bin + 1) % size), 1e-30));
       const double denominator = left - 2 * middle + right;
-      const double fraction = denominator < -1e-12 ? std::clamp(.5 * (left - right) / denominator, -.5, .5) : 0;
+      const double fraction =
+          denominator < -1e-12 ? std::clamp(.5 * (left - right) / denominator, -.5, .5) : 0;
       const float angle = float(6.2831853071795864769 * (bin + fraction) / size);
-      if (!notch_ || std::abs(std::remainder(angle - angle_, float(6.2831853071795864769))) > .002f) output_ = {};
-      angle_ = angle; pole_ = {std::cos(angle), std::sin(angle)};
-    } else if (notch_) output_ = {};
+      if (!notch_ || std::abs(std::remainder(angle - angle_, float(6.2831853071795864769))) > .002f)
+        output_ = {};
+      angle_ = angle;
+      pole_ = {std::cos(angle), std::sin(angle)};
+    } else if (notch_)
+      output_ = {};
     notch_ = found;
   }
+
 public:
   GpsInterferenceFilter() {
-    input_ = sdr_cpx_malloc(size); fft_ = sdr_cpx_malloc(size);
+    input_ = sdr_cpx_malloc(size);
+    fft_ = sdr_cpx_malloc(size);
     std::fill_n(reinterpret_cast<float*>(input_), 2 * size, 0.f);
     sdr_cpx_fft(input_, size, SDR_FFT_FORWARD, fft_); // Plan before USB starts.
-    for (unsigned i = 0; i < size; ++i) window_[i] = float(.5 - .5 * std::cos(6.2831853071795864769 * i / size));
+    for (unsigned i = 0; i < size; ++i)
+      window_[i] = float(.5 - .5 * std::cos(6.2831853071795864769 * i / size));
   }
-  ~GpsInterferenceFilter() { sdr_cpx_free(input_); sdr_cpx_free(fft_); }
+  ~GpsInterferenceFilter() {
+    sdr_cpx_free(input_);
+    sdr_cpx_free(fft_);
+  }
   GpsInterferenceFilter(const GpsInterferenceFilter&) = delete;
   GpsInterferenceFilter& operator=(const GpsInterferenceFilter&) = delete;
-  void reset() { phase_ = 0; notch_ = false; power_ = 100; previous_ = output_ = {}; }
+  void reset() {
+    phase_ = 0;
+    notch_ = false;
+    power_ = 100;
+    previous_ = output_ = {};
+  }
   std::complex<float> consume(std::complex<float> sample) {
     if (phase_ < size) {
       input_[phase_][0] = sample.real() * window_[phase_];
@@ -61,7 +80,8 @@ public:
     if (++phase_ == size) analyze();
     if (phase_ == period) phase_ = 0;
     const auto result = notch_ ? sample - pole_ * previous_ + .995f * pole_ * output_ : sample;
-    previous_ = sample; output_ = result;
+    previous_ = sample;
+    output_ = result;
     const float energy = std::norm(result);
     const bool pulse = energy > 16 * power_;
     // Limit the estimator's response to a burst so a pulse cannot raise its
@@ -71,4 +91,4 @@ public:
     return pulse ? std::complex<float>{} : result;
   }
 };
-}
+} // namespace airwolf

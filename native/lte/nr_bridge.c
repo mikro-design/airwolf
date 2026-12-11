@@ -9,8 +9,7 @@ struct airwolf_nr_search {
   double rate;
   unsigned scs_khz;
 };
-airwolf_nr_search* airwolf_nr_search_new(double sample_rate, unsigned scs_khz)
-{
+airwolf_nr_search* airwolf_nr_search_new(double sample_rate, unsigned scs_khz) {
   if (scs_khz != 15 && scs_khz != 30) return NULL;
   airwolf_nr_search* search = calloc(1, sizeof *search);
   if (!search) return NULL;
@@ -18,7 +17,8 @@ airwolf_nr_search* airwolf_nr_search_new(double sample_rate, unsigned scs_khz)
                             .enable_decode = true,
                             .enable_measure = true,
                             .max_srate_hz = sample_rate,
-                            .min_scs = scs_khz == 15 ? srsran_subcarrier_spacing_15kHz : srsran_subcarrier_spacing_30kHz};
+                            .min_scs = scs_khz == 15 ? srsran_subcarrier_spacing_15kHz
+                                                     : srsran_subcarrier_spacing_30kHz};
   if (srsran_ssb_init(&search->ssb, &args) < SRSRAN_SUCCESS) {
     free(search);
     return NULL;
@@ -27,22 +27,21 @@ airwolf_nr_search* airwolf_nr_search_new(double sample_rate, unsigned scs_khz)
   search->scs_khz = scs_khz;
   return search;
 }
-void airwolf_nr_search_free(airwolf_nr_search* search)
-{
+void airwolf_nr_search_free(airwolf_nr_search* search) {
   if (!search) return;
   srsran_ssb_free(&search->ssb);
   free(search);
 }
-int airwolf_nr_search_run(airwolf_nr_search* search, const float* in, uint32_t count, double center_hz, double ssb_hz,
-                          int tdd, airwolf_nr_result* result)
-{
+int airwolf_nr_search_run(airwolf_nr_search* search, const float* in, uint32_t count,
+                          double center_hz, double ssb_hz, int tdd, airwolf_nr_result* result) {
   if (!search || !in || !result) return -1;
   memset(result, 0, sizeof *result);
   const int fifteen = search->scs_khz == 15;
   srsran_ssb_cfg_t cfg = {.srate_hz = search->rate,
                           .center_freq_hz = center_hz,
                           .ssb_freq_hz = ssb_hz,
-                          .scs = fifteen ? srsran_subcarrier_spacing_15kHz : srsran_subcarrier_spacing_30kHz,
+                          .scs = fifteen ? srsran_subcarrier_spacing_15kHz
+                                         : srsran_subcarrier_spacing_30kHz,
                           .pattern = fifteen ? SRSRAN_SSB_PATTERN_A : SRSRAN_SSB_PATTERN_C,
                           .duplex_mode = tdd ? SRSRAN_DUPLEX_MODE_TDD : SRSRAN_DUPLEX_MODE_FDD};
   if (srsran_ssb_set_cfg(&search->ssb, &cfg) < SRSRAN_SUCCESS) return -1;
@@ -66,9 +65,10 @@ int airwolf_nr_search_run(airwolf_nr_search* search, const float* in, uint32_t c
   result->k_ssb = mib.ssb_offset;
   for (unsigned i = 0; i < SRSRAN_PBCH_MSG_NR_SZ; ++i)
     if (res.pbch_msg.payload[i]) result->mib[i / 8] |= (uint8_t)(0x80u >> (i % 8));
-  result->frame_offset = srsran_ssb_candidate_sf_idx(&search->ssb, res.pbch_msg.ssb_idx, res.pbch_msg.hrf) *
-                             search->ssb.sf_sz +
-                         srsran_ssb_candidate_sf_offset(&search->ssb, res.pbch_msg.ssb_idx);
+  result->frame_offset =
+      srsran_ssb_candidate_sf_idx(&search->ssb, res.pbch_msg.ssb_idx, res.pbch_msg.hrf) *
+          search->ssb.sf_sz +
+      srsran_ssb_candidate_sf_offset(&search->ssb, res.pbch_msg.ssb_idx);
   result->snr_db = res.measurements.snr_dB;
   result->rsrp_db = res.measurements.rsrp_dB;
   result->cfo_hz = res.measurements.cfo_hz;

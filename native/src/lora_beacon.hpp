@@ -12,9 +12,9 @@
 #include <cstdint>
 namespace airwolf {
 struct BeaconLayout {
-  unsigned prefix = 0, trailer = 0, length = 0; // RFU before Param, RFU before the last CRC
-  unsigned common() const { return prefix + 5; }  // RFU + Param + Time
-  unsigned gateway() const { return common() + 2; } // GwSpecific starts after the first CRC
+  unsigned prefix = 0, trailer = 0, length = 0;         // RFU before Param, RFU before the last CRC
+  unsigned common() const { return prefix + 5; }        // RFU + Param + Time
+  unsigned gateway() const { return common() + 2; }     // GwSpecific starts after the first CRC
   unsigned gateway_size() const { return 7 + trailer; } // GwSpecific + RFU
 };
 inline bool beacon_layout(unsigned sf, BeaconLayout& layout) {
@@ -34,7 +34,9 @@ inline std::uint16_t beacon_crc16(const std::uint8_t* data, std::size_t size) {
   }
   return value;
 }
-struct BeaconCheck { bool layout = false, common = false, gateway = false; };
+struct BeaconCheck {
+  bool layout = false, common = false, gateway = false;
+};
 inline BeaconCheck beacon_check(const std::uint8_t* data, std::size_t size, unsigned sf) {
   BeaconCheck check;
   BeaconLayout layout;
@@ -43,11 +45,11 @@ inline BeaconCheck beacon_check(const std::uint8_t* data, std::size_t size, unsi
   const auto stored = [&](unsigned at) { return std::uint16_t(data[at] | data[at + 1] << 8); };
   check.common = beacon_crc16(data, layout.common()) == stored(layout.common());
   check.gateway = beacon_crc16(data + layout.gateway(), layout.gateway_size()) ==
-    stored(layout.gateway() + layout.gateway_size());
+                  stored(layout.gateway() + layout.gateway_size());
   return check;
 }
 inline bool beacon_valid(const std::uint8_t* data, std::size_t size, unsigned sf) {
   const auto check = beacon_check(data, size, sf);
   return check.layout && check.common && check.gateway;
 }
-}
+} // namespace airwolf

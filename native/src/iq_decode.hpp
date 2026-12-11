@@ -1,2 +1,2 @@
 #pragma once
-int decode_iq(int argc,char** argv);
+int decode_iq(int argc, char** argv);

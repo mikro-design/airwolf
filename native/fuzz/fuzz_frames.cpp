@@ -46,19 +46,15 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     case 3: {
       // HT-SIG arrives as 48 bits, one per byte.
       std::vector<std::uint8_t> bits;
-      for (std::size_t i = 0; i < bytes.size() && bits.size() < 48; ++i) bits.push_back(bytes[i] & 1);
+      for (std::size_t i = 0; i < bytes.size() && bits.size() < 48; ++i)
+        bits.push_back(bytes[i] & 1);
       airwolf::WifiHtInfo info;
       airwolf::wifi_ht_signal(bits, info);
       break;
     }
-    case 4:
-      airwolf::enocean_integrity(bytes);
-      break;
-    case 5:
-      airwolf::dsrc_frame_valid(bytes);
-      break;
-    default:
-      airwolf::esb_frame_valid(bytes, 3 + option % 3, 1 + (option >> 2) % 2);
+    case 4: airwolf::enocean_integrity(bytes); break;
+    case 5: airwolf::dsrc_frame_valid(bytes); break;
+    default: airwolf::esb_frame_valid(bytes, 3 + option % 3, 1 + (option >> 2) % 2);
     }
   } catch (const std::exception&) {
     // Rejecting malformed input with an error is the expected outcome.
