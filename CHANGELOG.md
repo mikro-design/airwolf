@@ -8,6 +8,10 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 
 - The build revision shown in the app names lightweight release tags. Release builds showed a bare commit hash, and local builds at the preview.4 tag showed `v0.1.0-preview.3-61-gec7ffbe` [#136].
 
+### Development
+
+- Native code has a formatter: `native/.clang-format` (clang-format 23), `npm run native:format` and `npm run native:format:check`, which release tags also run. The native sources were reformatted in one commit; their tokens are unchanged, so the compiled code is the same apart from line numbers [#137].
+
 ## 0.1.0-preview.4 (2026-12-10)
 
 ### Added

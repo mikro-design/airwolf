@@ -12,6 +12,7 @@ Pull requests do not start CI: the four-platform build runs only for release tag
 
 ```sh
 npm run format:check
+npm run native:format:check   # after native changes; npm run native:format fixes them
 npm run lint
 npm run typecheck
 npm test                      # unit tests
@@ -21,6 +22,8 @@ npm run build && npm run test:desktop
 ```
 
 After changing native parsing or buffer handling, also run `npm run native:sanitize` (AddressSanitizer and UndefinedBehaviorSanitizer, about 25 minutes on an M-series Mac) and `npm run native:tidy` (clang-tidy, about 6 minutes; needs `brew install llvm` on macOS).
+
+The native format check needs clang-format 23, from `brew install llvm` or `pip install clang-format==23.1.5`, which is what CI uses. The script refuses other major versions, because they lay out some code differently.
 
 ## What a change should include
 
