@@ -100,7 +100,11 @@ jobs:
     # Fresh native dependency builds plus receive/replay gates exceed the old
     # 35-minute Windows budget even when every individual test succeeds. The
     # last green Windows run took 54.5 minutes; ESB/DSRC gates pushed it past 60.
-    timeout-minutes: 90
+    # macOS Intel gets longer: Homebrew has no Intel bottles, so the formulae
+    # the image lacks, and the outdated dependencies they pull, build from
+    # source (39 minutes on the 20261207 image, cmake alone 24) on top of a
+    # 78-minute job.
+    timeout-minutes: ${{ matrix.timeout || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +133,7 @@ jobs:
             arch: x64
             target: --mac dmg zip --x64
             artifact: airwolf-macos-x64
+            timeout: 150
     # Release credentials live in the "release" environment, which only
     # version tags may use; other builds run without an environment.
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
