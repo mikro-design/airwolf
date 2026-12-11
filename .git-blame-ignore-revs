@@ -1,0 +1,5 @@
+# Commits git blame skips: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub reads this file without the setting.)
+
+# Format native/ with clang-format 23
+b049c09ea0488846a9255be380050f40460227a9
