@@ -3,7 +3,9 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 let revision = 'development';
 try {
-  revision = execFileSync('git', ['describe', '--always', '--dirty'], {
+  // --tags: release tags may be lightweight, and CI's checkout recreates the
+  // tag it builds as a lightweight one.
+  revision = execFileSync('git', ['describe', '--tags', '--always', '--dirty'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
   }).trim();
