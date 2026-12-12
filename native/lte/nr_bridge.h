@@ -23,8 +23,8 @@ airwolf_nr_search* airwolf_nr_search_new(double sample_rate, unsigned scs_khz);
 void airwolf_nr_search_free(airwolf_nr_search* search);
 // in: interleaved I/Q at the search rate, already shifted so that center_hz
 // lies on the SSB's subcarrier grid. Returns 0 on success.
-int airwolf_nr_search_run(airwolf_nr_search* search, const float* in, uint32_t count, double center_hz, double ssb_hz,
-                          int tdd, airwolf_nr_result* result);
+int airwolf_nr_search_run(airwolf_nr_search* search, const float* in, uint32_t count,
+                          double center_hz, double ssb_hz, int tdd, airwolf_nr_result* result);
 #ifdef __cplusplus
 }
 #endif

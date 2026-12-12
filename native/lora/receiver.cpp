@@ -17,7 +17,9 @@
 
 namespace airwolf {
 namespace {
-struct PipelineFault : std::runtime_error { using std::runtime_error::runtime_error; };
+struct PipelineFault : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 constexpr unsigned oversampling = 4;
 constexpr std::size_t max_edge_bytes = 512 * 1024;
 constexpr std::size_t input_batch = 4096;
@@ -58,7 +60,7 @@ ChannelPlan plan(const LoraOptions& options) {
   return {options.sample_rate, options.sample_rate / (oversampling * options.bandwidth),
           .6 * options.bandwidth, 1.6 * options.bandwidth};
 }
-}
+} // namespace
 struct LoraReceiver::Impl {
   struct Pipeline {
     Impl& owner;
@@ -70,27 +72,38 @@ struct LoraReceiver::Impl {
     std::vector<std::shared_ptr<gr::block>> blocks;
     std::array<std::uint64_t, 4096> output{}; // aligned and large enough for 4096 IQ items
     Pipeline(Impl& parent, unsigned spreading, std::uint64_t origin, bool clock_correction)
-        : owner(parent), sf(spreading), symbol_samples((1u << sf) * oversampling), clock_from_cfo(clock_correction), first_filtered(origin) {
+        : owner(parent), sf(spreading), symbol_samples((1u << sf) * oversampling),
+          clock_from_cfo(clock_correction), first_filtered(origin) {
       using namespace gr::lora_sdr;
       const bool beacon = owner.options.beacon;
       BeaconLayout layout;
-      if (beacon && !beacon_layout(sf, layout)) throw std::invalid_argument("No beacon layout for this SF");
-      auto sync = std::make_shared<frame_sync_impl>(owner.options.frequency, owner.options.bandwidth,
-          sf, beacon, std::vector<std::uint16_t>{std::uint16_t(owner.options.sync_word)}, oversampling,
+      if (beacon && !beacon_layout(sf, layout))
+        throw std::invalid_argument("No beacon layout for this SF");
+      auto sync = std::make_shared<frame_sync_impl>(
+          owner.options.frequency, owner.options.bandwidth, sf, beacon,
+          std::vector<std::uint16_t>{std::uint16_t(owner.options.sync_word)}, oversampling,
           preamble());
       sync->set_clock_from_cfo(clock_from_cfo);
       // Implicit header: CR 4/5, fixed length, no PHY CRC (lora_beacon.hpp).
-      auto header = beacon ? std::make_shared<header_decoder_impl>(true, 1, layout.length, false, 2, false)
-                           : std::make_shared<header_decoder_impl>(false, 4, 4, true, 2, false);
+      auto header =
+          beacon ? std::make_shared<header_decoder_impl>(true, 1, layout.length, false, 2, false)
+                 : std::make_shared<header_decoder_impl>(false, 4, 4, true, 2, false);
       header->on_message = [this, sync](const std::string& port, const pmt::pmt_t& message) {
         if (port != "frame_info") return;
-        if (field(message, "err")) { ++owner.counters.rejected_headers; acquired = false; }
+        if (field(message, "err")) {
+          ++owner.counters.rejected_headers;
+          acquired = false;
+        }
         sync->handlers.at("frame_info")(message);
       };
-      blocks = {sync, std::make_shared<fft_demod_impl>(true, true),
-        std::make_shared<gray_mapping_impl>(true), std::make_shared<deinterleaver_impl>(true),
-        std::make_shared<hamming_dec_impl>(true), header,
-        std::make_shared<dewhitening_impl>(), std::make_shared<crc_verif_impl>(0, false)};
+      blocks = {sync,
+                std::make_shared<fft_demod_impl>(true, true),
+                std::make_shared<gray_mapping_impl>(true),
+                std::make_shared<deinterleaver_impl>(true),
+                std::make_shared<hamming_dec_impl>(true),
+                header,
+                std::make_shared<dewhitening_impl>(),
+                std::make_shared<crc_verif_impl>(0, false)};
       edges[0].item = edges[1].item = sizeof(gr_complex);
       edges[2].item = edges[3].item = 12 * sizeof(double);
       edges[4].item = 8 * sizeof(double);
@@ -108,7 +121,8 @@ struct LoraReceiver::Impl {
     void frame(const std::uint8_t* data, std::size_t count, const pmt::pmt_t& metadata) {
       // An explicit header may announce an empty payload; the patched header
       // decoder accepts that only with a PHY CRC (the CRC of no bytes is zero).
-      if (count > 255 || field(metadata, "pay_len") != long(count) || (!count && !field(metadata, "crc")))
+      if (count > 255 || field(metadata, "pay_len") != long(count) ||
+          (!count && !field(metadata, "crc")))
         throw PipelineFault("Invalid LoRa payload length");
       const long cr = field(metadata, "cr");
       if (cr < 1 || cr > 4) throw PipelineFault("Invalid LoRa coding rate");
@@ -153,15 +167,17 @@ struct LoraReceiver::Impl {
           if (input.available() < minimum) continue;
           block.input_tags = input.tags;
           block.consumed = block.produced = 0;
-          gr_vector_int available{int(std::min<std::size_t>(input.available(),
-              stage == 0 ? 2 * symbol_samples + 2 * oversampling : 16384))};
+          gr_vector_int available{int(std::min<std::size_t>(
+              input.available(), stage == 0 ? 2 * symbol_samples + 2 * oversampling : 16384))};
           gr_vector_const_void_star inputs{input.bytes.data() + input.head};
           gr_vector_void_star outputs{output.data()};
           const auto output_item = stage + 1 < edges.size() ? edges[stage + 1].item : 1;
-          const int capacity = static_cast<int>(std::min<std::size_t>(4096, sizeof(output) / output_item));
+          const int capacity =
+              static_cast<int>(std::min<std::size_t>(4096, sizeof(output) / output_item));
           int produced = block.general_work(capacity, available, inputs, outputs);
           if (produced == gr::block::WORK_CALLED_PRODUCE) produced = block.produced;
-          if (block.consumed < 0 || block.consumed > available[0] || produced < 0 || produced > capacity)
+          if (block.consumed < 0 || block.consumed > available[0] || produced < 0 ||
+              produced > capacity)
             throw PipelineFault("Invalid LoRa DSP item count");
           if (block.policy == gr::block::TPP_ONE_TO_ONE) {
             for (auto tag : input.tags) {
@@ -191,12 +207,16 @@ struct LoraReceiver::Impl {
           input.head += std::size_t(block.consumed) * input.item;
           block.read += block.consumed;
           block.written += produced;
-          input.tags.erase(std::remove_if(input.tags.begin(), input.tags.end(),
-              [&](const gr::tag_t& tag) { return tag.offset < block.read; }), input.tags.end());
+          input.tags.erase(
+              std::remove_if(input.tags.begin(), input.tags.end(),
+                             [&](const gr::tag_t& tag) { return tag.offset < block.read; }),
+              input.tags.end());
           progressed |= block.consumed != 0 || produced != 0;
         }
-        if (progressed) idle = 0;
-        else if (++idle >= 32) return;
+        if (progressed)
+          idle = 0;
+        else if (++idle >= 32)
+          return;
       }
       throw PipelineFault("LoRa pipeline transition limit exceeded");
     }
@@ -213,23 +233,31 @@ struct LoraReceiver::Impl {
   std::vector<std::unique_ptr<Pipeline>> pipelines;
   std::vector<gr_complex> filtered;
   std::vector<LoraFrame> pending_bad_crc, pending_replay;
-  struct Recent { unsigned sf; std::uint64_t first; };
+  struct Recent {
+    unsigned sf;
+    std::uint64_t first;
+  };
   std::deque<Recent> recent;
   bool matches(unsigned sf, std::uint64_t first, const LoraFrame& candidate) const {
-    const auto distance = first > candidate.first_sample ? first - candidate.first_sample : candidate.first_sample - first;
-    return sf == candidate.spreading_factor && distance <= std::uint64_t(2) * (1u << sf) * options.sample_rate / options.bandwidth;
+    const auto distance = first > candidate.first_sample ? first - candidate.first_sample
+                                                         : candidate.first_sample - first;
+    return sf == candidate.spreading_factor &&
+           distance <= std::uint64_t(2) * (1u << sf) * options.sample_rate / options.bandwidth;
   }
   std::uint64_t replay_target(const LoraFrame& frame) const {
-    const auto tail = std::uint64_t(2) * (1u << frame.spreading_factor) * options.sample_rate / options.bandwidth
-      + (options.sample_rate + 9999u) / 10000u;
-    return frame.end_sample + std::min(tail, std::numeric_limits<std::uint64_t>::max() - frame.end_sample);
+    const auto tail = std::uint64_t(2) * (1u << frame.spreading_factor) * options.sample_rate /
+                          options.bandwidth +
+                      (options.sample_rate + 9999u) / 10000u;
+    return frame.end_sample +
+           std::min(tail, std::numeric_limits<std::uint64_t>::max() - frame.end_sample);
   }
   std::uint64_t captured_end() const {
     return raw_started ? expected_raw : expected_filtered * filter.decimation();
   }
   void emit_frame(LoraFrame frame) {
     frame.replay_end_sample = std::min(captured_end(), replay_target(frame));
-    for (const auto& previous : recent) if (matches(previous.sf, previous.first, frame)) return;
+    for (const auto& previous : recent)
+      if (matches(previous.sf, previous.first, frame)) return;
     recent.push_back({frame.spreading_factor, frame.first_sample});
     if (recent.size() > 128) recent.pop_front();
     if (frame.checked() && !frame.verified()) ++counters.crc_failures;
@@ -240,24 +268,34 @@ struct LoraReceiver::Impl {
     if (emit) emit(std::move(frame));
   }
   void publish(LoraFrame frame) {
-    for (const auto& previous : recent) if (matches(previous.sf, previous.first, frame)) return;
+    for (const auto& previous : recent)
+      if (matches(previous.sf, previous.first, frame)) return;
     for (auto& pending : pending_replay) {
       if (!matches(pending.spreading_factor, pending.first_sample, frame)) continue;
       if (frame.verified() && !pending.verified()) pending = std::move(frame);
       return;
     }
-    if (captured_end() >= replay_target(frame)) { emit_frame(std::move(frame)); return; }
+    if (captured_end() >= replay_target(frame)) {
+      emit_frame(std::move(frame));
+      return;
+    }
     // At most 65.636 ms at SF12/BW125. Keep actual IQ elsewhere; this queue
     // holds only small completed packets, never fabricated lookahead samples.
     if (pending_replay.size() >= 16) {
-      emit_frame(std::move(pending_replay.front())); pending_replay.erase(pending_replay.begin());
+      emit_frame(std::move(pending_replay.front()));
+      pending_replay.erase(pending_replay.begin());
     }
     pending_replay.push_back(std::move(frame));
   }
   void flush_replay(bool force = false) {
     for (auto at = pending_replay.begin(); at != pending_replay.end();) {
-      if (!force && captured_end() < replay_target(*at)) { ++at; continue; }
-      auto frame = std::move(*at); at = pending_replay.erase(at); emit_frame(std::move(frame));
+      if (!force && captured_end() < replay_target(*at)) {
+        ++at;
+        continue;
+      }
+      auto frame = std::move(*at);
+      at = pending_replay.erase(at);
+      emit_frame(std::move(frame));
     }
   }
   void offer(LoraFrame frame, bool primary) {
@@ -265,30 +303,44 @@ struct LoraReceiver::Impl {
     // hypothesis disables CFO-derived clock correction. Only a verified PHY
     // (or beacon) CRC may select its bytes; absent CRC retains the primary model.
     if (!primary && !frame.verified()) return;
-    for (const auto& previous : recent) if (matches(previous.sf, previous.first, frame)) return;
+    for (const auto& previous : recent)
+      if (matches(previous.sf, previous.first, frame)) return;
     if (!frame.checked() || frame.verified()) {
       pending_bad_crc.erase(std::remove_if(pending_bad_crc.begin(), pending_bad_crc.end(),
-        [&](const LoraFrame& pending) { return matches(pending.spreading_factor, pending.first_sample, frame); }), pending_bad_crc.end());
+                                           [&](const LoraFrame& pending) {
+                                             return matches(pending.spreading_factor,
+                                                            pending.first_sample, frame);
+                                           }),
+                            pending_bad_crc.end());
       publish(std::move(frame));
     } else {
       if (pending_bad_crc.size() >= 16) {
-        publish(std::move(pending_bad_crc.front())); pending_bad_crc.erase(pending_bad_crc.begin());
+        publish(std::move(pending_bad_crc.front()));
+        pending_bad_crc.erase(pending_bad_crc.begin());
       }
       pending_bad_crc.push_back(std::move(frame));
     }
   }
   void flush_candidates(std::uint64_t raw_end, bool force = false) {
     for (auto at = pending_bad_crc.begin(); at != pending_bad_crc.end();) {
-      const auto wait = std::uint64_t(2) * (1u << at->spreading_factor) * options.sample_rate / options.bandwidth;
-      if (!force && (raw_end < at->end_sample || raw_end - at->end_sample < wait)) { ++at; continue; }
-      auto frame = std::move(*at); at = pending_bad_crc.erase(at); publish(std::move(frame));
+      const auto wait =
+          std::uint64_t(2) * (1u << at->spreading_factor) * options.sample_rate / options.bandwidth;
+      if (!force && (raw_end < at->end_sample || raw_end - at->end_sample < wait)) {
+        ++at;
+        continue;
+      }
+      auto frame = std::move(*at);
+      at = pending_bad_crc.erase(at);
+      publish(std::move(frame));
     }
   }
   std::uint64_t expected_raw = 0, expected_filtered = 0, batch_first = 0;
   gr_complex antialias_previous{}, antialias_older{};
   bool raw_started = false, filtered_started = false;
-  Impl(LoraOptions config, Emit callback) : options(config), emit(std::move(callback)),
-      filter(plan(config), config.offset_tuning) { filtered.reserve(input_batch); }
+  Impl(LoraOptions config, Emit callback)
+      : options(config), emit(std::move(callback)), filter(plan(config), config.offset_tuning) {
+    filtered.reserve(input_batch);
+  }
   void create(std::uint64_t first) {
     pipelines.clear();
     antialias_previous = antialias_older = {};
@@ -305,7 +357,11 @@ struct LoraReceiver::Impl {
         first > std::numeric_limits<std::uint64_t>::max() / filter.decimation() - count)
       throw std::invalid_argument("Invalid LoRa filtered sample range");
     if (!filtered_started || first != expected_filtered) {
-      if (filtered_started) { ++counters.sample_gaps; flush_candidates(0, true); flush_replay(true); }
+      if (filtered_started) {
+        ++counters.sample_gaps;
+        flush_candidates(0, true);
+        flush_replay(true);
+      }
       create(first);
       filtered_started = true;
     }
@@ -319,11 +375,13 @@ struct LoraReceiver::Impl {
       for (std::size_t i = 0; i < size; ++i) {
         const auto value = samples[at + i];
         antialiased[i] = .25f * (value + 2.f * antialias_previous + antialias_older);
-        antialias_older = antialias_previous; antialias_previous = value;
+        antialias_older = antialias_previous;
+        antialias_previous = value;
       }
       for (auto& pipeline : pipelines) {
-        try { pipeline->consume(antialiased.data(), size); }
-        catch (const PipelineFault&) {
+        try {
+          pipeline->consume(antialiased.data(), size);
+        } catch (const PipelineFault&) {
           // Malformed over-air headers cannot retain unbounded stream state.
           // Preserve independently tracked healthy spreading-factor pipelines.
           ++counters.pipeline_resets;
@@ -335,26 +393,33 @@ struct LoraReceiver::Impl {
       // Keep listening for a new preamble while a packet consumes a lane.
       // Two lanes per SF/clock hypothesis bound memory and work; when a new
       // preamble captures a lane, the oldest occupied lane gives way.
-      const auto sf_begin = options.spreading_factor ? options.spreading_factor : options.beacon ? 8 : 7;
+      const auto sf_begin = options.spreading_factor ? options.spreading_factor
+                            : options.beacon         ? 8
+                                                     : 7;
       const auto sf_end = options.spreading_factor ? options.spreading_factor : 12;
-      for (unsigned sf = sf_begin; sf <= sf_end; ++sf) for (bool clock : {true, false}) {
-        unsigned count = 0; bool searching = false;
-        auto oldest = pipelines.end();
-        for (auto it = pipelines.begin(); it != pipelines.end(); ++it) {
-          if ((*it)->sf != sf || (*it)->clock_from_cfo != clock) continue;
-          ++count; searching |= !(*it)->acquired;
-          if (oldest == pipelines.end() || (*it)->payload_start < (*oldest)->payload_start) oldest = it;
+      for (unsigned sf = sf_begin; sf <= sf_end; ++sf)
+        for (bool clock : {true, false}) {
+          unsigned count = 0;
+          bool searching = false;
+          auto oldest = pipelines.end();
+          for (auto it = pipelines.begin(); it != pipelines.end(); ++it) {
+            if ((*it)->sf != sf || (*it)->clock_from_cfo != clock) continue;
+            ++count;
+            searching |= !(*it)->acquired;
+            if (oldest == pipelines.end() || (*it)->payload_start < (*oldest)->payload_start)
+              oldest = it;
+          }
+          if (!searching) {
+            if (count >= 2) pipelines.erase(oldest);
+            pipelines.push_back(std::make_unique<Pipeline>(*this, sf, first + at + size, clock));
+          }
         }
-        if (!searching) {
-          if (count >= 2) pipelines.erase(oldest);
-          pipelines.push_back(std::make_unique<Pipeline>(*this, sf, first + at + size, clock));
-        }
-      }
       flush_candidates((first + at + size) * filter.decimation());
       flush_replay();
       counters.buffered_bytes = 0;
       for (const auto& pipeline : pipelines) counters.buffered_bytes += pipeline->buffered();
-      counters.peak_buffered_bytes = std::max(counters.peak_buffered_bytes, counters.buffered_bytes);
+      counters.peak_buffered_bytes =
+          std::max(counters.peak_buffered_bytes, counters.buffered_bytes);
     }
   }
   void flush() {
@@ -363,7 +428,8 @@ struct LoraReceiver::Impl {
     filtered.clear();
   }
 };
-LoraReceiver::LoraReceiver(LoraOptions options, Emit emit) : impl_(std::make_unique<Impl>(options, std::move(emit))) {}
+LoraReceiver::LoraReceiver(LoraOptions options, Emit emit)
+    : impl_(std::make_unique<Impl>(options, std::move(emit))) {}
 LoraReceiver::~LoraReceiver() = default;
 LoraReceiver::LoraReceiver(LoraReceiver&&) noexcept = default;
 LoraReceiver& LoraReceiver::operator=(LoraReceiver&&) noexcept = default;
@@ -376,7 +442,8 @@ void LoraReceiver::before_input(std::uint64_t first) {
   impl_->filtered_started = impl_->raw_started = false;
   ++impl_->counters.sample_gaps;
 }
-template<class Sample> void LoraReceiver::consume_samples(const Sample* iq, std::size_t bytes, std::uint64_t first) {
+template <class Sample>
+void LoraReceiver::consume_samples(const Sample* iq, std::size_t bytes, std::uint64_t first) {
   if (bytes % 2 || (bytes && !iq) || first > std::numeric_limits<std::uint64_t>::max() - bytes / 2)
     throw std::invalid_argument("Invalid LoRa IQ sample range");
   if (!bytes) return;
@@ -390,9 +457,14 @@ template<class Sample> void LoraReceiver::consume_samples(const Sample* iq, std:
   });
   impl_->flush();
 }
-void LoraReceiver::consume(const std::int8_t* iq,std::size_t count,std::uint64_t first){consume_samples(iq,count,first);}
-void LoraReceiver::consume_float(const float* iq,std::size_t count,std::uint64_t first){consume_samples(iq,count,first);}
-void LoraReceiver::consume_filtered(const std::complex<float>* iq, std::size_t count, std::uint64_t first) {
+void LoraReceiver::consume(const std::int8_t* iq, std::size_t count, std::uint64_t first) {
+  consume_samples(iq, count, first);
+}
+void LoraReceiver::consume_float(const float* iq, std::size_t count, std::uint64_t first) {
+  consume_samples(iq, count, first);
+}
+void LoraReceiver::consume_filtered(const std::complex<float>* iq, std::size_t count,
+                                    std::uint64_t first) {
   if ((count && !iq) || first > std::numeric_limits<std::uint64_t>::max() - count)
     throw std::invalid_argument("Invalid LoRa filtered sample range");
   // Reject nonfinite inputs at this public diagnostic boundary. Signed USB IQ
@@ -400,7 +472,8 @@ void LoraReceiver::consume_filtered(const std::complex<float>* iq, std::size_t c
   for (std::size_t at = 0; at < count; ++at)
     if (!std::isfinite(iq[at].real()) || !std::isfinite(iq[at].imag()))
       throw std::invalid_argument("Nonfinite LoRa IQ sample");
-  if (!impl_->options.inverted) impl_->filtered_input(iq, count, first);
+  if (!impl_->options.inverted)
+    impl_->filtered_input(iq, count, first);
   else {
     std::array<std::complex<float>, input_batch> conjugated{};
     for (std::size_t at = 0; at < count; at += input_batch) {
@@ -411,11 +484,19 @@ void LoraReceiver::consume_filtered(const std::complex<float>* iq, std::size_t c
   }
 }
 void LoraReceiver::reset() {
-  impl_->pipelines.clear(); impl_->filtered.clear(); impl_->filter.reset();
-  impl_->pending_bad_crc.clear(); impl_->pending_replay.clear(); impl_->recent.clear();
+  impl_->pipelines.clear();
+  impl_->filtered.clear();
+  impl_->filter.reset();
+  impl_->pending_bad_crc.clear();
+  impl_->pending_replay.clear();
+  impl_->recent.clear();
   impl_->raw_started = impl_->filtered_started = false;
   impl_->counters.buffered_bytes = 0;
 }
-void LoraReceiver::finish() { impl_->flush(); impl_->flush_candidates(0, true); impl_->flush_replay(true); }
-LoraStats LoraReceiver::stats() const { return impl_->counters; }
+void LoraReceiver::finish() {
+  impl_->flush();
+  impl_->flush_candidates(0, true);
+  impl_->flush_replay(true);
 }
+LoraStats LoraReceiver::stats() const { return impl_->counters; }
+} // namespace airwolf

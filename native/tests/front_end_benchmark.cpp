@@ -43,14 +43,15 @@ int main() {
         }
         first += iq.size() / 2;
       }
-      const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+      const double seconds =
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
       const double cpu_seconds = double(std::clock() - cpu) / CLOCKS_PER_SEC;
       checksum = checksum + sum;
 
       std::cout << "{\"stage\":\"" << stage << "\",\"rate\":" << rate << ",\"samples\":" << first
-                << ",\"outputs\":" << outputs << ",\"wallSeconds\":" << seconds << ",\"cpuSeconds\":" << cpu_seconds
-                << ",\"MSps\":" << first / seconds / 1e6 << ",\"corePercent\":" << 100. * rate * cpu_seconds / first
-                << "}\n";
+                << ",\"outputs\":" << outputs << ",\"wallSeconds\":" << seconds
+                << ",\"cpuSeconds\":" << cpu_seconds << ",\"MSps\":" << first / seconds / 1e6
+                << ",\"corePercent\":" << 100. * rate * cpu_seconds / first << "}\n";
     }
   }
   return checksum == 123456789 ? 1 : 0;

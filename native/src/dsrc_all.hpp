@@ -66,7 +66,11 @@ class DsrcAllChannels {
   }
   void run(const std::function<void(int)>& job, int channel) {
     std::exception_ptr error;
-    try { job(channel); } catch (...) { error = std::current_exception(); }
+    try {
+      job(channel);
+    } catch (...) {
+      error = std::current_exception();
+    }
     std::lock_guard<std::mutex> lock(mutex_);
     if (error && !error_) error_ = error;
     if (--remaining_ == 0) done_.notify_one();
@@ -108,27 +112,41 @@ class DsrcAllChannels {
   }
   void flush() {
     std::vector<Packet> all;
-    for (auto& p : pending_) { for (auto& packet : p) all.push_back(std::move(packet)); p.clear(); }
-    std::stable_sort(all.begin(), all.end(), [](const Packet& a, const Packet& b) { return a.first_sample < b.first_sample; });
+    for (auto& p : pending_) {
+      for (auto& packet : p) all.push_back(std::move(packet));
+      p.clear();
+    }
+    std::stable_sort(all.begin(), all.end(), [](const Packet& a, const Packet& b) {
+      return a.first_sample < b.first_sample;
+    });
     for (auto& packet : all) emit_(std::move(packet));
   }
 
 public:
   DsrcAllChannels(std::uint32_t rate, std::function<void(Packet)> emit) : emit_(std::move(emit)) {
-    if (rate != dsrc_all_channels_rate) throw std::runtime_error("All DSRC channels require 20 MS/s at 5805 MHz");
+    if (rate != dsrc_all_channels_rate)
+      throw std::runtime_error("All DSRC channels require 20 MS/s at 5805 MHz");
     for (int channel = 1; channel <= 4; ++channel) {
       const std::uint64_t hz = 5797500000ULL + 5000000ULL * static_cast<std::uint64_t>(channel - 1);
       auto* out = &pending_[channel - 1];
       receivers_[channel - 1] = std::make_unique<ChannelReceiver>(
           "dsrc", channel, rate,
-          [out, hz](Packet packet) { packet.frequency_hz = hz; out->push_back(std::move(packet)); },
+          [out, hz](Packet packet) {
+            packet.frequency_hz = hz;
+            out->push_back(std::move(packet));
+          },
           0x8e89bed6, 0x555555, "1m", false, false, EsbConfig{}, 5 - 2 * channel);
     }
-    channelizer_ = std::make_unique<FftChannelizer>(receivers_[0]->filter().coefficients(), std::vector<int>{3, 1, -1, -3});
-    for (int channel = 1; channel < 4; ++channel) workers_.emplace_back([this, channel] { work(channel); });
+    channelizer_ = std::make_unique<FftChannelizer>(receivers_[0]->filter().coefficients(),
+                                                    std::vector<int>{3, 1, -1, -3});
+    for (int channel = 1; channel < 4; ++channel)
+      workers_.emplace_back([this, channel] { work(channel); });
   }
   ~DsrcAllChannels() {
-    { std::lock_guard<std::mutex> lock(mutex_); quit_ = true; }
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      quit_ = true;
+    }
     start_.notify_all();
     for (auto& t : workers_) t.join();
   }
@@ -150,8 +168,20 @@ public:
     for (int c = 0; c < 4; ++c) receivers_[c]->finish();
     flush();
   }
-  std::uint64_t frames() const { std::uint64_t n = 0; for (auto& r : receivers_) n += r->decoder().frames; return n; }
-  std::uint64_t candidates() const { std::uint64_t n = 0; for (auto& r : receivers_) n += r->decoder().candidates; return n; }
-  std::uint64_t crc_failures() const { std::uint64_t n = 0; for (auto& r : receivers_) n += r->decoder().crc_failures; return n; }
+  std::uint64_t frames() const {
+    std::uint64_t n = 0;
+    for (auto& r : receivers_) n += r->decoder().frames;
+    return n;
+  }
+  std::uint64_t candidates() const {
+    std::uint64_t n = 0;
+    for (auto& r : receivers_) n += r->decoder().candidates;
+    return n;
+  }
+  std::uint64_t crc_failures() const {
+    std::uint64_t n = 0;
+    for (auto& r : receivers_) n += r->decoder().crc_failures;
+    return n;
+  }
 };
-}  // namespace airwolf
+} // namespace airwolf

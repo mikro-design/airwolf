@@ -8,10 +8,12 @@
 #ifdef _WIN32
 // This build uses the portable PHY kernels (no LV_HAVE_* alignment contracts).
 // Standard malloc is sufficiently aligned for scalar complex floats on UCRT64.
-static inline int airwolf_posix_memalign(void** p,size_t alignment,size_t size) {
-  (void)alignment; *p=malloc(size); return *p ? 0 : 12;
+static inline int airwolf_posix_memalign(void** p, size_t alignment, size_t size) {
+  (void)alignment;
+  *p = malloc(size);
+  return *p ? 0 : 12;
 }
 #define posix_memalign airwolf_posix_memalign
-#define bzero(p,n) memset((p),0,(n))
-#define bcopy(s,d,n) memmove((d),(s),(n))
+#define bzero(p, n) memset((p), 0, (n))
+#define bcopy(s, d, n) memmove((d), (s), (n))
 #endif

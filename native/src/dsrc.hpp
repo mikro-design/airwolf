@@ -41,7 +41,8 @@ namespace airwolf {
 // Channels 1-4: 5797.5, 5802.5, 5807.5 and 5812.5 MHz.
 inline int dsrc_channel(std::uint64_t frequency) {
   for (int channel = 1; channel <= 4; ++channel)
-    if (frequency == 5797500000ULL + 5000000ULL * static_cast<std::uint64_t>(channel - 1)) return channel;
+    if (frequency == 5797500000ULL + 5000000ULL * static_cast<std::uint64_t>(channel - 1))
+      return channel;
   throw std::runtime_error("DSRC requires channel 1-4: 5797.5, 5802.5, 5807.5 or 5812.5 MHz");
 }
 
@@ -50,7 +51,8 @@ inline std::uint16_t dsrc_fcs(const std::uint8_t* data, std::size_t size) {
   std::uint16_t crc = 0xffff;
   for (std::size_t i = 0; i < size; ++i) {
     crc ^= data[i];
-    for (int k = 0; k < 8; ++k) crc = static_cast<std::uint16_t>((crc & 1) ? (crc >> 1) ^ 0x8408 : crc >> 1);
+    for (int k = 0; k < 8; ++k)
+      crc = static_cast<std::uint16_t>((crc & 1) ? (crc >> 1) ^ 0x8408 : crc >> 1);
   }
   return static_cast<std::uint16_t>(~crc);
 }
@@ -62,20 +64,20 @@ inline bool dsrc_frame_valid(const std::vector<std::uint8_t>& bytes) {
 }
 
 struct DsrcFrame {
-  std::vector<std::uint8_t> bytes;  // MAC frame including FCS, without flags
+  std::vector<std::uint8_t> bytes; // MAC frame including FCS, without flags
   std::uint64_t first = 0, end = 0;
   bool uplink = false;
-  std::uint32_t subcarrier_hz = 0;  // uplink only
-  std::uint32_t repaired = 0;       // uplink decisions flipped by FCS repair
+  std::uint32_t subcarrier_hz = 0; // uplink only
+  std::uint32_t repaired = 0;      // uplink decisions flipped by FCS repair
 };
 
 class DsrcDecoder {
-  friend struct DsrcDecoderTest;  // tests/dsrc_repair_test.cpp drives deliver()
+  friend struct DsrcDecoderTest; // tests/dsrc_repair_test.cpp drives deliver()
   // HDLC deframer with signal-quality statistics for the frame in progress.
   // Room for the longest deliverable frame (256 octets) plus the 7 flag bits
   // that precede the closing-flag decision; longer runs can never deliver.
   static constexpr std::uint32_t max_bits = 256 * 8 + 7;
-  static constexpr std::uint32_t max_raw = 256 * 8 * 6 / 5 + 16;  // stuffed, with the closing flag
+  static constexpr std::uint32_t max_raw = 256 * 8 * 6 / 5 + 16; // stuffed, with the closing flag
   struct Deframer {
     std::array<std::uint8_t, max_bits> bits;
     std::uint32_t size = 0;
@@ -89,50 +91,75 @@ class DsrcDecoder {
     // reliability, for FCS repair. Capacity is kept across frames.
     std::vector<std::uint8_t> raw;
     std::vector<float> soft;
-    void push(std::uint8_t value) { if (size < max_bits) bits[size++] = value; else overflow = true; }
-    void clear() { size = 0; overflow = false; raw.clear(); soft.clear(); }
-    void restart(std::uint64_t at) { clear(); open = true; first = at; count = inconsistent = 0; depth = 0; }
-    void close() { clear(); open = false; ones = 0; }
+    void push(std::uint8_t value) {
+      if (size < max_bits)
+        bits[size++] = value;
+      else
+        overflow = true;
+    }
+    void clear() {
+      size = 0;
+      overflow = false;
+      raw.clear();
+      soft.clear();
+    }
+    void restart(std::uint64_t at) {
+      clear();
+      open = true;
+      first = at;
+      count = inconsistent = 0;
+      depth = 0;
+    }
+    void close() {
+      clear();
+      open = false;
+      ones = 0;
+    }
   };
   struct DownLane {
-    std::uint32_t phase = 0;  // first-half sample offset within a bit
+    std::uint32_t phase = 0; // first-half sample offset within a bit
     int halves = 0;
     float a = 0, b = 0;
     std::uint64_t at_b = 0;
-    std::array<Deframer, 2> deframers;  // FM0 polarity: bit 1 = halves agree / differ
+    std::array<Deframer, 2> deframers; // FM0 polarity: bit 1 = halves agree / differ
   };
   struct UpLane {
     double next = 0;
     bool primed = false;
     std::complex<float> previous{}, previous_lower{};
-    std::array<Deframer, 2> deframers;  // NRZI polarity: 1 = no change / change
+    std::array<Deframer, 2> deframers; // NRZI polarity: 1 = no change / change
   };
   // One bit-integrator per sideband.
   struct Integrator {
-    std::vector<std::complex<float>> ring;    // integrated products, 2 bits
-    std::vector<std::complex<float>> window;  // last bit of products
+    std::vector<std::complex<float>> ring;   // integrated products, 2 bits
+    std::vector<std::complex<float>> window; // last bit of products
     std::complex<float> sum{};
     void add(std::complex<float> product, std::size_t slot, std::size_t at) {
-      sum += product - window[slot]; window[slot] = product; ring[at] = sum;
+      sum += product - window[slot];
+      window[slot] = product;
+      ring[at] = sum;
     }
   };
   // A real (0/pi) phase-modulated subcarrier puts the same differential
   // sign on both sidebands, so their differential products add.
   struct Subcarrier {
     std::uint32_t hz = 0;
-    std::vector<std::complex<float>> mixer;  // one period of exp(-j 2 pi hz n / rate)
+    std::vector<std::complex<float>> mixer; // one period of exp(-j 2 pi hz n / rate)
     std::size_t mixer_pos = 0, ring_pos = 0;
     Integrator upper, lower;
     std::array<UpLane, 4> lanes;
-    double due = 0;  // the earliest lane decision
+    double due = 0; // the earliest lane decision
   };
-  struct Recent { std::vector<std::uint8_t> bytes; std::uint64_t first; };
+  struct Recent {
+    std::vector<std::uint8_t> bytes;
+    std::uint64_t first;
+  };
 
   std::uint32_t rate_;
   std::function<void(DsrcFrame)> emit_;
   std::uint32_t half_ = 0, up_bit_ = 0;
   std::uint64_t expected_ = 0, index_ = 0, started_ = 0;
-  bool uplink_asleep_ = false;  // see uplink()
+  bool uplink_asleep_ = false; // see uplink()
   std::uint32_t half_pos_ = 0, bit_pos_ = 0, up_pos_ = 0;
   // Downlink half-bit energy.
   std::vector<float> energy_;
@@ -143,9 +170,9 @@ class DsrcDecoder {
   std::vector<std::complex<float>> box1_, box2_, delayed_;
   std::complex<float> sum1_{}, sum2_{};
   std::vector<Subcarrier> subcarriers_;
-  float scale_ = 1;  // 1 / N^2: the double boxcar's gain
+  float scale_ = 1; // 1 / N^2: the double boxcar's gain
   std::vector<Recent> recent_;
-  std::optional<DsrcFrame> held_;  // a repaired frame waiting for a clean copy
+  std::optional<DsrcFrame> held_; // a repaired frame waiting for a clean copy
   std::uint64_t held_until_ = 0;
   // Carrier gate. Both links need the roadside unit's carrier (the downlink
   // modulates it, the tag reflects it), so with no carrier there is nothing
@@ -167,7 +194,7 @@ class DsrcDecoder {
   bool gate_open_ = false;
   static constexpr std::uint32_t lookback_blocks = 3;
   std::array<std::complex<float>, lookback_blocks * gate_block> lookback_{};
-  std::uint64_t asleep_from_ = 0;  // first sample the downlink path skipped
+  std::uint64_t asleep_from_ = 0; // first sample the downlink path skipped
   // Downlink lanes also sleep on an unmodulated carrier (most of a gantry
   // pass: the carrier stays on for the uplink). They wake when the half-bit
   // energy swings by a fifth within a 32-sample block, and stay awake 200 us
@@ -177,21 +204,28 @@ class DsrcDecoder {
   float swing_high_ = 0, swing_low_ = 0;
   std::uint32_t swing_count_ = 0, down_hold_ = 0, down_hold_samples_ = 0;
   bool down_open_ = false;
-  void wake_downlink() { for (auto& lane : down_) { lane.halves = 0; for (auto& d : lane.deframers) d.close(); } }
+  void wake_downlink() {
+    for (auto& lane : down_) {
+      lane.halves = 0;
+      for (auto& d : lane.deframers) d.close();
+    }
+  }
   void wake(std::uint64_t n) {
     // Lanes start a quarter bit apart, as after reset.
     for (auto& sc : subcarriers_)
       for (std::size_t k = 0; k < sc.lanes.size(); ++k) {
         auto& lane = sc.lanes[k];
         lane.primed = false;
-        lane.next = static_cast<double>(n + up_bit_) + static_cast<double>(k * up_bit_) / static_cast<double>(sc.lanes.size());
+        lane.next = static_cast<double>(n + up_bit_) +
+                    static_cast<double>(k * up_bit_) / static_cast<double>(sc.lanes.size());
         for (auto& d : lane.deframers) d.close();
       }
     for (auto& sc : subcarriers_) sc.due = static_cast<double>(n + up_bit_);
   }
   // One sample of the downlink path. Half-bit energy is paused while the
   // gate is shut, like the uplink integrators.
-  void down_sample(std::uint64_t n, std::complex<float> x, std::uint32_t half_pos, std::uint32_t bit_pos) {
+  void down_sample(std::uint64_t n, std::complex<float> x, std::uint32_t half_pos,
+                   std::uint32_t bit_pos) {
     const float magnitude = std::sqrt(std::norm(x));
     energy_sum_ += magnitude - energy_[half_pos];
     energy_[half_pos] = magnitude;
@@ -203,8 +237,12 @@ class DsrcDecoder {
         if (!down_open_) wake_downlink();
         down_open_ = true;
         down_hold_ = down_hold_samples_;
-      } else if (down_hold_ > swing_block) down_hold_ -= swing_block;
-      else { down_hold_ = 0; down_open_ = false; }
+      } else if (down_hold_ > swing_block)
+        down_hold_ -= swing_block;
+      else {
+        down_hold_ = 0;
+        down_open_ = false;
+      }
       swing_count_ = 0;
     }
     if (down_open_) downlink(n, bit_pos);
@@ -217,28 +255,35 @@ class DsrcDecoder {
   // downlink frame and need no replay.
   void replay(std::uint64_t n) {
     const std::uint64_t length = lookback_.size();
-    const std::uint64_t from = std::max<std::uint64_t>(n + 1 >= length ? n + 1 - length : 0, asleep_from_);
+    const std::uint64_t from =
+        std::max<std::uint64_t>(n + 1 >= length ? n + 1 - length : 0, asleep_from_);
     std::fill(energy_.begin(), energy_.end(), 0.f);
     energy_sum_ = 0;
     swing_count_ = 0;
     down_open_ = false;
     down_hold_ = 0;
     for (std::uint64_t m = from; m <= n; ++m)
-      down_sample(m, lookback_[m % length], static_cast<std::uint32_t>(m % half_), static_cast<std::uint32_t>(m % (2 * half_)));
+      down_sample(m, lookback_[m % length], static_cast<std::uint32_t>(m % half_),
+                  static_cast<std::uint32_t>(m % (2 * half_)));
   }
 
   static std::vector<std::complex<float>> tone(std::uint32_t rate, std::uint32_t hz) {
     std::uint32_t period = rate;
     for (std::uint32_t p = 1; p <= rate; ++p)
-      if (static_cast<std::uint64_t>(p) * hz % rate == 0) { period = p; break; }
+      if (static_cast<std::uint64_t>(p) * hz % rate == 0) {
+        period = p;
+        break;
+      }
     std::vector<std::complex<float>> table(period);
     for (std::uint32_t n = 0; n < period; ++n)
-      table[n] = std::polar(1.0f, static_cast<float>(-2 * 3.14159265358979323846 * static_cast<double>(hz) * n / rate));
+      table[n] = std::polar(1.0f, static_cast<float>(-2 * 3.14159265358979323846 *
+                                                     static_cast<double>(hz) * n / rate));
     return table;
   }
 
   // Destuffs raw HDLC bits (no flag inside) into bytes; false if malformed.
-  static bool destuff(const std::vector<std::uint8_t>& raw, std::size_t n, std::vector<std::uint8_t>& bytes) {
+  static bool destuff(const std::vector<std::uint8_t>& raw, std::size_t n,
+                      std::vector<std::uint8_t>& bytes) {
     bytes.clear();
     std::size_t size = 0;
     int ones = 0;
@@ -246,7 +291,10 @@ class DsrcDecoder {
       if (raw[i]) {
         if (++ones > 5) return false;
       } else {
-        if (ones == 5) { ones = 0; continue; }
+        if (ones == 5) {
+          ones = 0;
+          continue;
+        }
         ones = 0;
       }
       if (size % 8 == 0) bytes.push_back(0);
@@ -278,19 +326,21 @@ class DsrcDecoder {
   // decisions flipped.
   std::uint32_t repair(Deframer& d, std::vector<std::uint8_t>& out) {
     if (d.raw.size() < 8 + 6 * 8 || d.raw.size() >= max_raw) return 0;
-    const std::size_t n = d.raw.size() - 8;  // without the closing flag
+    const std::size_t n = d.raw.size() - 8; // without the closing flag
     std::vector<float> sorted(d.soft.begin(), d.soft.begin() + static_cast<std::ptrdiff_t>(n));
-    std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(n / 2), sorted.end());
+    std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(n / 2),
+                     sorted.end());
     const float limit = 0.35f * sorted[n / 2];
     std::size_t weakest = 0;
-    for (std::size_t i = 1; i < n; ++i) if (d.soft[i] < d.soft[weakest]) weakest = i;
+    for (std::size_t i = 1; i < n; ++i)
+      if (d.soft[i] < d.soft[weakest]) weakest = i;
     if (!(d.soft[weakest] < limit)) return 0;
     std::vector<std::uint8_t> bytes, found;
     std::uint32_t flipped = 0, passes = 0;
     const std::size_t from[] = {weakest, weakest, weakest > 0 ? weakest - 1 : weakest};
     const std::size_t to[] = {weakest, weakest + 1 < n ? weakest + 1 : weakest, weakest};
     for (int v = 0; v < 3; ++v) {
-      if (v && from[v] == to[v]) continue;  // no neighbour on that side
+      if (v && from[v] == to[v]) continue; // no neighbour on that side
       for (std::size_t p = from[v]; p <= to[v]; ++p) d.raw[p] ^= 1;
       if (destuff(d.raw, n, bytes) && bytes.size() * 8 == d.size && dsrc_frame_valid(bytes)) {
         ++passes;
@@ -311,7 +361,8 @@ class DsrcDecoder {
     if (!d.count || d.inconsistent * 100 > d.count * (uplink ? 35 : 20)) return;
     if (!uplink && d.depth / d.count < 0.25) return;
     std::vector<std::uint8_t> bytes(d.size / 8);
-    for (std::size_t i = 0; i < d.size; ++i) bytes[i / 8] |= static_cast<std::uint8_t>(d.bits[i] << (i % 8));
+    for (std::size_t i = 0; i < d.size; ++i)
+      bytes[i / 8] |= static_cast<std::uint8_t>(d.bits[i] << (i % 8));
     ++candidates;
     std::uint32_t repaired = 0;
     if (!dsrc_frame_valid(bytes)) {
@@ -329,12 +380,18 @@ class DsrcDecoder {
     if (held_ && distance(held_->first, d.first) <= tolerance) {
       if (!repaired) {
         const bool same = held_->bytes == bytes;
-        held_->bytes = bytes; held_->first = d.first; held_->end = end; held_->subcarrier_hz = subcarrier; held_->repaired = 0;
-        if (!same) { if (!recent_.empty()) recent_.back() = {std::move(bytes), d.first}; }
+        held_->bytes = bytes;
+        held_->first = d.first;
+        held_->end = end;
+        held_->subcarrier_hz = subcarrier;
+        held_->repaired = 0;
+        if (!same) {
+          if (!recent_.empty()) recent_.back() = {std::move(bytes), d.first};
+        }
         release();
       } else if (held_->bytes != bytes) {
         held_.reset();
-        if (!recent_.empty()) recent_.pop_back();  // its entry: a clean copy may still follow
+        if (!recent_.empty()) recent_.pop_back(); // its entry: a clean copy may still follow
         --frames;
       }
       return;
@@ -344,13 +401,16 @@ class DsrcDecoder {
     if (recent_.size() == 32) recent_.erase(recent_.begin());
     recent_.push_back({bytes, d.first});
     ++frames;
-    release();  // keep emission in order
+    release(); // keep emission in order
     // A tag replies after a downlink frame. Uplink lanes tracked that frame's
     // modulation as noise and may have drifted together; spread them again.
     if (!uplink) respread_ = true;
     DsrcFrame frame{std::move(bytes), d.first, end, uplink, subcarrier, repaired};
-    if (repaired) { held_ = std::move(frame); held_until_ = end + 2 * tolerance; }
-    else emit_(std::move(frame));
+    if (repaired) {
+      held_ = std::move(frame);
+      held_until_ = end + 2 * tolerance;
+    } else
+      emit_(std::move(frame));
   }
   static std::uint64_t distance(std::uint64_t a, std::uint64_t b) { return a > b ? a - b : b - a; }
   void release() {
@@ -360,17 +420,35 @@ class DsrcDecoder {
     emit_(std::move(frame));
   }
   // One received bit; `at` is the sample index at the end of the bit.
-  void bit(Deframer& d, int value, std::uint64_t at, std::uint64_t bit_samples, bool consistent, double depth, bool uplink, std::uint32_t subcarrier, float soft = 0) {
-    if (d.open) { ++d.count; d.inconsistent += !consistent; d.depth += depth; }
-    if (d.open && uplink && d.raw.size() < max_raw) { d.raw.push_back(static_cast<std::uint8_t>(value)); d.soft.push_back(soft); }
+  void bit(Deframer& d, int value, std::uint64_t at, std::uint64_t bit_samples, bool consistent,
+           double depth, bool uplink, std::uint32_t subcarrier, float soft = 0) {
+    if (d.open) {
+      ++d.count;
+      d.inconsistent += !consistent;
+      d.depth += depth;
+    }
+    if (d.open && uplink && d.raw.size() < max_raw) {
+      d.raw.push_back(static_cast<std::uint8_t>(value));
+      d.soft.push_back(soft);
+    }
     if (value) {
-      if (++d.ones > 6) { d.open = false; d.clear(); }  // abort
-      else if (d.open) d.push(1);
+      if (++d.ones > 6) {
+        d.open = false;
+        d.clear();
+      } // abort
+      else if (d.open)
+        d.push(1);
       return;
     }
-    if (d.ones == 5) { d.ones = 0; return; }  // stuffed zero
-    if (d.ones == 6) {                        // flag: drop its leading 0 and six 1s
-      if (d.open && d.size >= 7) { d.size -= 7; deliver(d, at, uplink, subcarrier); }
+    if (d.ones == 5) {
+      d.ones = 0;
+      return;
+    } // stuffed zero
+    if (d.ones == 6) { // flag: drop its leading 0 and six 1s
+      if (d.open && d.size >= 7) {
+        d.size -= 7;
+        deliver(d, at, uplink, subcarrier);
+      }
       d.restart(at);
       d.ones = 0;
       (void)bit_samples;
@@ -398,11 +476,18 @@ class DsrcDecoder {
           const bool agree = r < 0.5f, consistent = r < 0.3f || r > 0.7f;
           const double depth = boundary / (0.5 * (lane.b + value) + 1e-9);
           for (int polarity = 0; polarity < 2; ++polarity)
-            bit(lane.deframers[polarity], agree != (polarity == 1), lane.at_b, bit_samples, consistent, depth, false, 0);
+            bit(lane.deframers[polarity], agree != (polarity == 1), lane.at_b, bit_samples,
+                consistent, depth, false, 0);
         }
       }
-      if (first_half) { lane.a = value; lane.halves = 1; }
-      else if (lane.halves >= 1) { lane.b = value; lane.at_b = n; lane.halves = 2; }
+      if (first_half) {
+        lane.a = value;
+        lane.halves = 1;
+      } else if (lane.halves >= 1) {
+        lane.b = value;
+        lane.at_b = n;
+        lane.halves = 2;
+      }
     }
   }
 
@@ -411,7 +496,8 @@ class DsrcDecoder {
   // (re-primed by wake) decides. Only the positions follow the index, and
   // they are derived from it on waking rather than counted through the
   // sleep (most of the decoder's work on an idle channel).
-  void uplink(std::uint64_t n, std::uint32_t slot, std::complex<float> x_delayed, std::complex<float> carrier) {
+  void uplink(std::uint64_t n, std::uint32_t slot, std::complex<float> x_delayed,
+              std::complex<float> carrier) {
     const std::uint32_t N = up_bit_;
     if (uplink_asleep_) {
       for (auto& sc : subcarriers_) {
@@ -438,13 +524,17 @@ class DsrcDecoder {
           // mid sample past the crossing (e > 0).
           const float e = std::real((y - lane.previous) * std::conj(sc.upper.ring[middle])) +
                           std::real((z - lane.previous_lower) * std::conj(sc.lower.ring[middle]));
-          const float norm = std::norm(y) + std::norm(lane.previous) + std::norm(z) + std::norm(lane.previous_lower) + 1e-12f;
-          const float d = std::real(y * std::conj(lane.previous)) + std::real(z * std::conj(lane.previous_lower));
-          const float c = std::abs(d) / (std::abs(y) * std::abs(lane.previous) + std::abs(z) * std::abs(lane.previous_lower) + 1e-12f);
+          const float norm = std::norm(y) + std::norm(lane.previous) + std::norm(z) +
+                             std::norm(lane.previous_lower) + 1e-12f;
+          const float d = std::real(y * std::conj(lane.previous)) +
+                          std::real(z * std::conj(lane.previous_lower));
+          const float c = std::abs(d) / (std::abs(y) * std::abs(lane.previous) +
+                                         std::abs(z) * std::abs(lane.previous_lower) + 1e-12f);
           lane.next += N - 0.25 * N * static_cast<double>(e / norm);
           const bool change = d < 0;
           for (int polarity = 0; polarity < 2; ++polarity)
-            bit(lane.deframers[polarity], change == (polarity == 1), n, N, c > 0.8f, 0, true, sc.hz, std::abs(d));
+            bit(lane.deframers[polarity], change == (polarity == 1), n, N, c > 0.8f, 0, true, sc.hz,
+                std::abs(d));
         } else {
           lane.next += N;
           lane.primed = true;
@@ -460,8 +550,10 @@ class DsrcDecoder {
 public:
   std::uint64_t frames = 0, candidates = 0, crc_failures = 0, repairs = 0;
 
-  DsrcDecoder(std::uint32_t rate, std::function<void(DsrcFrame)> emit) : rate_(rate), emit_(std::move(emit)) {
-    if (rate != 8000000 && rate != 10000000) throw std::runtime_error("DSRC decoding runs at 8 or 10 MS/s after channel filtering");
+  DsrcDecoder(std::uint32_t rate, std::function<void(DsrcFrame)> emit)
+      : rate_(rate), emit_(std::move(emit)) {
+    if (rate != 8000000 && rate != 10000000)
+      throw std::runtime_error("DSRC decoding runs at 8 or 10 MS/s after channel filtering");
     half_ = rate / 1000000;
     up_bit_ = rate / 250000;
     reset();
@@ -472,32 +564,52 @@ public:
   // previous segment misaligned replay against the live path and let replay
   // reach back across the reset when the next block happened to continue at
   // expected_ (no second, internal reset).
-  void reset() { index_ = expected_; restart(); }
+  void reset() {
+    index_ = expected_;
+    restart();
+  }
+
 private:
   void restart() {
-    release();  // a held frame was received before the gap or reset
-    energy_.assign(half_, 0.f); energy_sum_ = 0;
+    release(); // a held frame was received before the gap or reset
+    energy_.assign(half_, 0.f);
+    energy_sum_ = 0;
     down_.clear();
-    for (std::uint32_t p = 0; p < 2 * half_; p += 2) { DownLane lane; lane.phase = p; down_.push_back(lane); }
-    box1_.assign(up_bit_, {}); box2_.assign(up_bit_, {}); delayed_.assign(up_bit_, {});
+    for (std::uint32_t p = 0; p < 2 * half_; p += 2) {
+      DownLane lane;
+      lane.phase = p;
+      down_.push_back(lane);
+    }
+    box1_.assign(up_bit_, {});
+    box2_.assign(up_bit_, {});
+    delayed_.assign(up_bit_, {});
     sum1_ = sum2_ = {};
     scale_ = 1.0f / (static_cast<float>(up_bit_) * static_cast<float>(up_bit_));
     subcarriers_.clear();
     for (std::uint32_t hz : {1500000U, 2000000U}) {
       Subcarrier sc;
-      sc.hz = hz; sc.mixer = tone(rate_, hz);
-      for (auto* integrator : {&sc.upper, &sc.lower}) { integrator->ring.assign(2 * up_bit_, {}); integrator->window.assign(up_bit_, {}); }
+      sc.hz = hz;
+      sc.mixer = tone(rate_, hz);
+      for (auto* integrator : {&sc.upper, &sc.lower}) {
+        integrator->ring.assign(2 * up_bit_, {});
+        integrator->window.assign(up_bit_, {});
+      }
       // Mixer phase follows the absolute sample index.
       sc.mixer_pos = static_cast<std::size_t>(index_ % sc.mixer.size());
       for (std::size_t k = 0; k < sc.lanes.size(); ++k)
-        sc.lanes[k].next = static_cast<double>(index_ + 2 * up_bit_) + static_cast<double>(k * up_bit_) / static_cast<double>(sc.lanes.size());
+        sc.lanes[k].next = static_cast<double>(index_ + 2 * up_bit_) +
+                           static_cast<double>(k * up_bit_) / static_cast<double>(sc.lanes.size());
       subcarriers_.push_back(std::move(sc));
     }
     recent_.clear();
-    gate_carrier_ = gate_input_ = 0; gate_count_ = gate_hold_ = 0; gate_open_ = false;
-    gate_hold_samples_ = rate_ / 500;  // 2 ms
-    swing_high_ = swing_low_ = 0; swing_count_ = down_hold_ = 0; down_open_ = false;
-    down_hold_samples_ = rate_ / 5000;  // 200 us
+    gate_carrier_ = gate_input_ = 0;
+    gate_count_ = gate_hold_ = 0;
+    gate_open_ = false;
+    gate_hold_samples_ = rate_ / 500; // 2 ms
+    swing_high_ = swing_low_ = 0;
+    swing_count_ = down_hold_ = 0;
+    down_open_ = false;
+    down_hold_samples_ = rate_ / 5000; // 200 us
     started_ = index_;
     asleep_from_ = index_;
     respread_ = false;
@@ -505,9 +617,14 @@ private:
     bit_pos_ = static_cast<std::uint32_t>(index_ % (2 * half_));
     up_pos_ = static_cast<std::uint32_t>(index_ % up_bit_);
   }
+
 public:
-  template <class Read> void consume_samples(Read sample_at, std::size_t count, std::uint64_t first) {
-    if (first != expected_) { index_ = first; restart(); }
+  template <class Read>
+  void consume_samples(Read sample_at, std::size_t count, std::uint64_t first) {
+    if (first != expected_) {
+      index_ = first;
+      restart();
+    }
     expected_ = first + count;
     // The running sums and positions live in locals for the block: as
     // members, every store to the boxcar rings (also floats) could alias
@@ -515,7 +632,8 @@ public:
     // chains. Nothing called from the loop reads them.
     std::complex<float> sum1 = sum1_, sum2 = sum2_;
     float gate_carrier = gate_carrier_, gate_input = gate_input_;
-    std::uint32_t half_pos = half_pos_, bit_pos = bit_pos_, up_pos = up_pos_, gate_count = gate_count_;
+    std::uint32_t half_pos = half_pos_, bit_pos = bit_pos_, up_pos = up_pos_,
+                  gate_count = gate_count_;
     std::complex<float>* const box1 = box1_.data();
     std::complex<float>* const box2 = box2_.data();
     std::complex<float>* const delayed = delayed_.data();
@@ -526,19 +644,26 @@ public:
       lookback_[n % lookback_.size()] = x;
       if (gate_open_) {
         down_sample(n, x, half_pos, bit_pos);
-        if (respread_) { respread_ = false; wake(n + 1); }
+        if (respread_) {
+          respread_ = false;
+          wake(n + 1);
+        }
       }
       if (++half_pos == half_) half_pos = 0;
       if (++bit_pos == 2 * half_) bit_pos = 0;
       const std::uint32_t u = up_pos;
-      sum1 += x - box1[u]; box1[u] = x;
-      sum2 += sum1 - box2[u]; box2[u] = sum1;
+      sum1 += x - box1[u];
+      box1[u] = x;
+      sum2 += sum1 - box2[u];
+      box2[u] = sum1;
       // The double boxcar delays by N-1 samples: x[n-N+1] is the oldest
       // value still in delayed_, at the next slot.
       delayed[u] = x;
       const std::uint32_t next = u + 1 == up_bit_ ? 0 : u + 1;
-      if (gate_open_) uplink(n, u, delayed[next], sum2);
-      else uplink_asleep_ = true;
+      if (gate_open_)
+        uplink(n, u, delayed[next], sum2);
+      else
+        uplink_asleep_ = true;
       up_pos = next;
       gate_carrier += std::norm(sum2);
       gate_input += std::norm(x);
@@ -551,19 +676,30 @@ public:
           }
           gate_open_ = true;
           gate_hold_ = gate_hold_samples_;
-        } else if (gate_hold_ > gate_block) gate_hold_ -= gate_block;
+        } else if (gate_hold_ > gate_block)
+          gate_hold_ -= gate_block;
         else {
           if (gate_open_) asleep_from_ = n + 1;
-          gate_hold_ = 0; gate_open_ = false; down_open_ = false; down_hold_ = 0; swing_count_ = 0;
+          gate_hold_ = 0;
+          gate_open_ = false;
+          down_open_ = false;
+          down_hold_ = 0;
+          swing_count_ = 0;
         }
         gate_carrier = gate_input = 0;
         gate_count = 0;
       }
     }
-    sum1_ = sum1; sum2_ = sum2; gate_carrier_ = gate_carrier; gate_input_ = gate_input;
-    half_pos_ = half_pos; bit_pos_ = bit_pos; up_pos_ = up_pos; gate_count_ = gate_count;
+    sum1_ = sum1;
+    sum2_ = sum2;
+    gate_carrier_ = gate_carrier;
+    gate_input_ = gate_input;
+    half_pos_ = half_pos;
+    bit_pos_ = bit_pos;
+    up_pos_ = up_pos;
+    gate_count_ = gate_count;
   }
   void finish() { release(); }
 };
 
-}  // namespace airwolf
+} // namespace airwolf

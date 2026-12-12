@@ -1,0 +1,19 @@
+# Layout for native/: run `npm run native:format`; `npm run native:format:check`
+# fails on any unformatted line. Pinned to clang-format 23 (CI installs 23.1.5
+# from PyPI): other major versions lay out some constructs differently.
+#
+# The options below only move whitespace and line breaks. Includes keep their
+# order (some depend on it), and string literals and comments keep their text.
+BasedOnStyle: LLVM
+ColumnLimit: 100
+PointerAlignment: Left
+DerivePointerAlignment: false
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: All
+AllowShortLambdasOnASingleLine: All
+AllowShortBlocksOnASingleLine: Empty
+AllowShortCaseLabelsOnASingleLine: true
+SortIncludes: Never
+BreakStringLiterals: false
+ReflowComments: false

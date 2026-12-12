@@ -8,7 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 static int receive(void* h, cf_t* data[SRSRAN_MAX_CHANNELS], uint32_t n, srsran_timestamp_t* t) {
-  (void)h; (void)data; (void)t;
+  (void)h;
+  (void)data;
+  (void)t;
   return (int)n;
 }
 int main(void) {

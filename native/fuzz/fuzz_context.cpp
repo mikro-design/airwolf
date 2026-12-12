@@ -40,7 +40,8 @@ std::vector<std::uint8_t> enocean(const std::uint8_t* data, std::size_t size) {
   auto out = pcap_header();
   while (size) {
     const std::size_t n = std::min<std::size_t>(data[0] % 40, size - 1);
-    std::vector<std::uint8_t> payload = {'A', 'F', 'E', 'R', 1, static_cast<std::uint8_t>(1 + (data[0] >> 7)), 0, 0, 0, 0, 0, 0};
+    std::vector<std::uint8_t> payload = {
+        'A', 'F', 'E', 'R', 1, static_cast<std::uint8_t>(1 + (data[0] >> 7)), 0, 0, 0, 0, 0, 0};
     payload.insert(payload.end(), data + 1, data + 1 + n);
     record(out, payload.data(), payload.size());
     data += 1 + n;
@@ -50,14 +51,16 @@ std::vector<std::uint8_t> enocean(const std::uint8_t* data, std::size_t size) {
 }
 
 std::uint32_t le32(const std::uint8_t* p) {
-  return std::uint32_t(p[0]) | std::uint32_t(p[1]) << 8 | std::uint32_t(p[2]) << 16 | std::uint32_t(p[3]) << 24;
+  return std::uint32_t(p[0]) | std::uint32_t(p[1]) << 8 | std::uint32_t(p[2]) << 16 |
+         std::uint32_t(p[3]) << 24;
 }
 
 // Fixed 48-byte AWGP records: a PRN byte, then 40 subframe bytes.
 std::vector<std::uint8_t> gps(const std::uint8_t* data, std::size_t size) {
   auto out = pcap_header();
   for (; size >= 41; data += 41, size -= 41) {
-    std::uint8_t payload[48] = {'A', 'W', 'G', 'P', 1, static_cast<std::uint8_t>(data[0] % 33), 0, 0};
+    std::uint8_t payload[48] = {'A', 'W', 'G', 'P', 1, static_cast<std::uint8_t>(data[0] % 33),
+                                0,   0};
     std::memcpy(payload + 8, data + 1, 40);
     record(out, payload, sizeof payload);
   }
@@ -75,7 +78,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   try {
     switch (target) {
     case 0: {
-      const auto input = framed ? enocean(data, size) : std::vector<std::uint8_t>(data, data + size);
+      const auto input =
+          framed ? enocean(data, size) : std::vector<std::uint8_t>(data, data + size);
       airwolf::dissect_enocean_pcap(input, selected);
       break;
     }

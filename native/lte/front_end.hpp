@@ -44,11 +44,10 @@ public:
   static constexpr double stage1_db = 85;
 
   explicit LteFrontEnd(std::uint32_t input_rate)
-    : rate_(input_rate),
-      decimation_(stage1_decimation(input_rate)),
-      stage1_(ChannelPlan{input_rate, decimation_, stop_hz,
-                          double(input_rate / decimation_) - stop_hz, true, stage1_db},
-              false) {
+      : rate_(input_rate), decimation_(stage1_decimation(input_rate)),
+        stage1_(ChannelPlan{input_rate, decimation_, stop_hz,
+                            double(input_rate / decimation_) - stop_hz, true, stage1_db},
+                false) {
     const std::uint32_t stage1_rate = rate_ / decimation_;
     const std::uint32_t divisor = std::gcd(stage1_rate, output_rate);
     up_ = output_rate / divisor;
@@ -63,9 +62,13 @@ public:
   std::uint32_t input_rate() const { return rate_; }
   // Group delay in input samples (exact: both stages are linear phase and the
   // stage 2 delay is a whole number of stage 1 samples).
-  std::uint64_t delay() const { return stage1_.delay() + std::uint64_t(decimation_) * stage2_delay_; }
+  std::uint64_t delay() const {
+    return stage1_.delay() + std::uint64_t(decimation_) * stage2_delay_;
+  }
   // Input samples that contribute to one output.
-  std::uint64_t support() const { return std::uint64_t(taps_per_phase_ - 1) * decimation_ + stage1_.taps(); }
+  std::uint64_t support() const {
+    return std::uint64_t(taps_per_phase_ - 1) * decimation_ + stage1_.taps();
+  }
   // Input samples after which the output phase pattern repeats.
   std::uint64_t cycle() const { return std::uint64_t(decimation_) * down_; }
 
@@ -100,11 +103,11 @@ public:
 private:
   static std::uint32_t stage1_decimation(std::uint32_t rate) {
     switch (rate) {
-      case 8000000: return 2;
-      case 10000000: return 2;
-      case 16000000: return 4;
-      case 20000000: return 5;
-      default: throw std::invalid_argument("LTE requires 8, 10, 16 or 20 MS/s");
+    case 8000000: return 2;
+    case 10000000: return 2;
+    case 16000000: return 4;
+    case 20000000: return 5;
+    default: throw std::invalid_argument("LTE requires 8, 10, 16 or 20 MS/s");
     }
   }
 
@@ -120,8 +123,9 @@ private:
     constexpr double attenuation_db = 85;
     const double beta = 0.1102 * (attenuation_db - 8.7);
     const double upsampled = double(stage1_rate) * up_;
-    const double transition = 2 * pi * (stop_hz - pass_hz) / stage1_rate;  // per stage 1 sample
-    const auto half_phases = static_cast<std::uint32_t>(std::ceil((attenuation_db - 8) / (2.285 * transition) / 2));
+    const double transition = 2 * pi * (stop_hz - pass_hz) / stage1_rate; // per stage 1 sample
+    const auto half_phases =
+        static_cast<std::uint32_t>(std::ceil((attenuation_db - 8) / (2.285 * transition) / 2));
     const std::uint32_t half = half_phases * up_;
     const std::uint32_t length = 2 * half + 1;
     taps_per_phase_ = 2 * half_phases + 1;
@@ -138,10 +142,11 @@ private:
     phases_.assign(std::size_t(up_) * taps_per_phase_, 0.f);
     for (std::uint32_t p = 0; p < up_; ++p) {
       double sum = 0;
-      for (std::uint32_t t = 0; t < taps_per_phase_; ++t) sum += prototype[p + std::size_t(t) * up_];
       for (std::uint32_t t = 0; t < taps_per_phase_; ++t)
-        phases_[std::size_t(p) * taps_per_phase_ + t] =
-            static_cast<float>(prototype[p + std::size_t(taps_per_phase_ - 1 - t) * up_] / sum / 128);
+        sum += prototype[p + std::size_t(t) * up_];
+      for (std::uint32_t t = 0; t < taps_per_phase_; ++t)
+        phases_[std::size_t(p) * taps_per_phase_ + t] = static_cast<float>(
+            prototype[p + std::size_t(taps_per_phase_ - 1 - t) * up_] / sum / 128);
     }
   }
 
@@ -190,7 +195,8 @@ private:
     const float* im = history_im_.data();
     while (newest_ < end) {
       const auto oldest = std::size_t(newest_ + 1 - std::int64_t(taps) - history_first_);
-      output.push_back(fir_dot(re + oldest, im + oldest, phases_.data() + std::size_t(phase_) * taps, taps));
+      output.push_back(
+          fir_dot(re + oldest, im + oldest, phases_.data() + std::size_t(phase_) * taps, taps));
       ++next_output_;
       newest_ += step_whole_;
       phase_ += step_phase_;
@@ -216,18 +222,18 @@ private:
   ChannelFilter stage1_;
   std::uint32_t up_ = 1, down_ = 1, taps_per_phase_ = 1, stage2_delay_ = 0;
   std::vector<float> phases_;
-  std::uint32_t step_whole_ = 0, step_phase_ = 0;  // M/L as whole + fraction/L
+  std::uint32_t step_whole_ = 0, step_phase_ = 0; // M/L as whole + fraction/L
 
   // Stage 1 output history, split real/imaginary for fir_dot.
   std::vector<float> history_re_, history_im_;
   std::size_t history_size_ = 0;
-  std::int64_t history_first_ = 0;  // stage 1 index of history_re_[0]
+  std::int64_t history_first_ = 0; // stage 1 index of history_re_[0]
 
-  std::uint64_t next_output_ = 0;   // absolute 1.92 MS/s index of the next output
-  std::int64_t newest_ = 0;         // its newest stage 1 sample, floor(n M / L)
-  std::uint32_t phase_ = 0;         // its polyphase branch, (n M) mod L
+  std::uint64_t next_output_ = 0; // absolute 1.92 MS/s index of the next output
+  std::int64_t newest_ = 0;       // its newest stage 1 sample, floor(n M / L)
+  std::uint32_t phase_ = 0;       // its polyphase branch, (n M) mod L
   std::uint64_t expected_input_ = ~std::uint64_t(0);
   bool restart_ = false;
 };
 
-}  // namespace airwolf
+} // namespace airwolf

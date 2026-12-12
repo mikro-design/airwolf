@@ -13,4 +13,4 @@ inline void write_dsrc_metadata(std::ostream& line, const Packet& p) {
   if (p.fec_errors) line << ",\"fecErrors\":" << p.fec_errors;
   line << ",\"integrity\":\"" << (dsrc_frame_valid(p.bytes) ? "valid" : "invalid") << '"';
 }
-}  // namespace airwolf
+} // namespace airwolf

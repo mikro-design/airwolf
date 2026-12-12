@@ -17,7 +17,8 @@ int main() {
       old.frequency = 2438000000ULL;
       old.ble_phy = old_phy;
       mailbox.publish(old);
-      mailbox.follow("{\"type\":\"aux-follow\",\"phy\":" + quote(config.ble_phy) + ",\"frequencyHz\":2440000000}\n");
+      mailbox.follow("{\"type\":\"aux-follow\",\"phy\":" + quote(config.ble_phy) +
+                     ",\"frequencyHz\":2440000000}\n");
       mailbox.finish();
       std::ostringstream captured;
       auto* original = std::cout.rdbuf(captured.rdbuf());
@@ -25,11 +26,13 @@ int main() {
       std::cout.rdbuf(original);
       const auto output = captured.str();
       const auto split = output.find('\n');
-      if (split == std::string::npos || output.substr(0, split).find("\"phy\":" + quote(config.ble_phy)) == std::string::npos)
+      if (split == std::string::npos ||
+          output.substr(0, split).find("\"phy\":" + quote(config.ble_phy)) == std::string::npos)
         throw std::runtime_error("New status was not emitted before the older snapshot");
       const auto trace = output.substr(split + 1);
       if (trace.find("\"blePhy\":" + quote(old_phy)) == std::string::npos ||
-          trace.find("\"frequencyHz\":2438000000,\"centerFrequencyHz\":2440000000") == std::string::npos)
+          trace.find("\"frequencyHz\":2438000000,\"centerFrequencyHz\":2440000000") ==
+              std::string::npos)
         throw std::runtime_error("Snapshot inherited metadata from a later acquisition epoch");
     }
     std::cout << "Spectrum keeps its own epoch frequency and PHY after newer status is queued.\n";

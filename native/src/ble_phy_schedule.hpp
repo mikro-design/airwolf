@@ -7,16 +7,28 @@ namespace airwolf {
 // Passive, symmetric ACL PHY tracking. The caller must establish the event,
 // address, CRC and plaintext context before passing an LL_PHY_UPDATE_IND.
 class BlePhySchedule {
-  struct Update { std::uint64_t event; unsigned phy; };
+  struct Update {
+    std::uint64_t event;
+    unsigned phy;
+  };
   unsigned current_ = 1;
   bool announced_ = false;
   std::optional<Update> pending_;
   static bool allowed(unsigned phy) { return phy == 0 || phy == 1 || phy == 2 || phy == 4; }
+
 public:
-  unsigned at(std::uint64_t event) const { return pending_ && event >= pending_->event ? pending_->phy : current_; }
-  std::string name(std::uint64_t event) const { const auto phy = at(event); return phy == 1 ? "1m" : phy == 2 ? "2m" : "coded"; }
+  unsigned at(std::uint64_t event) const {
+    return pending_ && event >= pending_->event ? pending_->phy : current_;
+  }
+  std::string name(std::uint64_t event) const {
+    const auto phy = at(event);
+    return phy == 1 ? "1m" : phy == 2 ? "2m" : "coded";
+  }
   void advance(std::uint64_t event) {
-    if (pending_ && event >= pending_->event) { current_ = pending_->phy; pending_.reset(); }
+    if (pending_ && event >= pending_->event) {
+      current_ = pending_->phy;
+      pending_.reset();
+    }
   }
   // A CRC-valid packet of this connection at another 1M/2M PHY before any
   // PHY update was heard: the LL_PHY_UPDATE_IND was missed (a hopping
@@ -25,10 +37,14 @@ public:
   bool may_infer() const { return !announced_; }
   void infer(unsigned phy, std::uint64_t event) {
     advance(event);
-    if (!announced_ && phy != current_) { current_ = phy; ++inferred; }
+    if (!announced_ && phy != current_) {
+      current_ = phy;
+      ++inferred;
+    }
   }
   std::uint64_t inferred = 0;
-  std::string observe(unsigned central, unsigned peripheral, std::uint16_t instant, std::uint64_t event) {
+  std::string observe(unsigned central, unsigned peripheral, std::uint16_t instant,
+                      std::uint64_t event) {
     advance(event);
     if (!allowed(central) || !allowed(peripheral)) return "unknown or reserved PHY update";
     const auto forward = central ? central : current_;
@@ -52,4 +68,4 @@ public:
     return {};
   }
 };
-}
+} // namespace airwolf

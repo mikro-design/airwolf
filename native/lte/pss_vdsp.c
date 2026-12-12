@@ -38,7 +38,7 @@ unsigned airwolf_pss_bins(unsigned length) {
   static const unsigned factors[] = {1, 3, 5, 15};
   unsigned best = 0;
   for (unsigned f = 0; f < 4; ++f) {
-    unsigned n = factors[f] * 16;  // vDSP needs at least 2^4 per factor
+    unsigned n = factors[f] * 16; // vDSP needs at least 2^4 per factor
     while (n < length) n *= 2;
     if (!best || n < best) best = n;
   }
@@ -50,7 +50,8 @@ unsigned airwolf_pss_bins(unsigned length) {
 static void report_failure(unsigned n) {
   static int reported;
   if (!__atomic_exchange_n(&reported, 1, __ATOMIC_RELAXED))
-    fprintf(stderr, "LTE PSS: cannot allocate a %u-point vDSP transform; cell search finds nothing\n", n);
+    fprintf(stderr,
+            "LTE PSS: cannot allocate a %u-point vDSP transform; cell search finds nothing\n", n);
 }
 
 // Setups are created once per size and shared: vDSP_DFT_Execute only reads
@@ -66,7 +67,8 @@ static const plan_t* plan_for(unsigned n) {
     if (found) {
       found->n = n;
       found->forward = vDSP_DFT_zop_CreateSetup(NULL, n, vDSP_DFT_FORWARD);
-      found->inverse = found->forward ? vDSP_DFT_zop_CreateSetup(found->forward, n, vDSP_DFT_INVERSE) : NULL;
+      found->inverse =
+          found->forward ? vDSP_DFT_zop_CreateSetup(found->forward, n, vDSP_DFT_INVERSE) : NULL;
       if (found->forward && found->inverse) {
         found->next = plans;
         plans = found;
@@ -116,7 +118,8 @@ static float* buffers(unsigned n) {
   return s->data;
 }
 
-static void forward(const plan_t* p, const cf_t* in, unsigned length, float* re, float* im, float* out_re, float* out_im) {
+static void forward(const plan_t* p, const cf_t* in, unsigned length, float* re, float* im,
+                    float* out_re, float* out_im) {
   for (unsigned i = 0; i < length; ++i) {
     re[i] = crealf(in[i]);
     im[i] = cimagf(in[i]);
@@ -144,7 +147,8 @@ void airwolf_pss_spectrum(const srsran_conv_fft_cc_t* conv, const cf_t* filter, 
   for (unsigned k = 0; k < p->n; ++k) spectrum[k] = out_re[k] * scale + I * (out_im[k] * scale);
 }
 
-uint32_t airwolf_pss_correlate(const srsran_conv_fft_cc_t* conv, const cf_t* input, const cf_t* spectrum, cf_t* output) {
+uint32_t airwolf_pss_correlate(const srsran_conv_fft_cc_t* conv, const cf_t* input,
+                               const cf_t* spectrum, cf_t* output) {
   const unsigned bins = airwolf_pss_bins(conv->output_len);
   const plan_t* p = plan_for(bins);
   float* b = p ? buffers(p->n) : NULL;

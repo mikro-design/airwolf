@@ -28,21 +28,32 @@ public:
   // estimate saturates near 52 dB-Hz and fluctuates by a dB or two; every
   // satellite 6 dB stronger is a possible source.
   static constexpr double margin_db = 6;
+
 private:
   static constexpr int size = 8192;
-  struct History { std::array<std::int64_t, size> at{}; std::array<float, size> prompt{}; };
+  struct History {
+    std::array<std::int64_t, size> at{};
+    std::array<float, size> prompt{};
+  };
   // 3 MB: on the heap, so an instance can live anywhere (Windows threads
   // and the main thread have 1-2 MB stacks).
   std::vector<History> histories_ = std::vector<History>(32);
+
 public:
-  struct Score { double value = std::numeric_limits<double>::quiet_NaN(); int blocks = 0; };
-  void reset() { for (auto& h : histories_) h.at.fill(-1); }
+  struct Score {
+    double value = std::numeric_limits<double>::quiet_NaN();
+    int blocks = 0;
+  };
+  void reset() {
+    for (auto& h : histories_) h.at.fill(-1);
+  }
   GpsDataEcho() { reset(); }
   // The in-phase prompt correlation a channel produced in receive millisecond ms.
   void record(unsigned prn, std::int64_t ms, double prompt) {
     if (!prn || prn > histories_.size() || ms < 0 || !std::isfinite(prompt)) return;
     auto& h = histories_[prn - 1];
-    h.at[std::size_t(ms % size)] = ms; h.prompt[std::size_t(ms % size)] = float(prompt);
+    h.at[std::size_t(ms % size)] = ms;
+    h.prompt[std::size_t(ms % size)] = float(prompt);
   }
   // The candidate's prompt times the reference's data sign is constant for an
   // echo (the data cancel) and random for independent data. It is summed over
@@ -55,27 +66,35 @@ public:
   // shift of up to one ms.
   Score score(unsigned candidate, unsigned reference, std::int64_t now) const {
     Score result;
-    if (!candidate || !reference || candidate > histories_.size() || reference > histories_.size()) return result;
+    if (!candidate || !reference || candidate > histories_.size() || reference > histories_.size())
+      return result;
     const auto& c = histories_[candidate - 1];
     const auto& r = histories_[reference - 1];
     for (int k = -shift; k <= shift; ++k) {
       int agree = 0, blocks = 0, in_segment = 0;
       std::array<int, window / block / segment + 1> segments{};
       std::size_t count = 0;
-      for (std::int64_t last = now - shift; last - block + 1 >= now - window + 1 + shift; last -= block) {
-        double sum = 0; int present = 0;
+      for (std::int64_t last = now - shift; last - block + 1 >= now - window + 1 + shift;
+           last -= block) {
+        double sum = 0;
+        int present = 0;
         for (std::int64_t ms = last - block + 1; ms <= last; ++ms) {
           // Both indices must be non-negative: (ms + k) % size is negative for
           // ms + k < 0 and would index before the reference's history.
           if (ms < 0 || ms + k < 0) continue;
           const auto i = std::size_t(ms % size), j = std::size_t((ms + k) % size);
           if (c.at[i] != ms || r.at[j] != ms + k || r.prompt[j] == 0) continue;
-          sum += r.prompt[j] > 0 ? c.prompt[i] : -c.prompt[i]; ++present;
+          sum += r.prompt[j] > 0 ? c.prompt[i] : -c.prompt[i];
+          ++present;
         }
-        if (present < block * 3 / 4) break;  // only the unbroken recent history
+        if (present < block * 3 / 4) break; // only the unbroken recent history
         if (sum == 0) continue;
-        agree += sum > 0 ? 1 : -1; ++blocks;
-        if (++in_segment == segment) { segments[count++] = std::abs(agree); agree = in_segment = 0; }
+        agree += sum > 0 ? 1 : -1;
+        ++blocks;
+        if (++in_segment == segment) {
+          segments[count++] = std::abs(agree);
+          agree = in_segment = 0;
+        }
       }
       if (blocks < early) return {};
       std::nth_element(segments.begin(), segments.begin() + count / 2, segments.begin() + count);
@@ -88,8 +107,8 @@ public:
 // A candidate well below a confirmed satellite is suspect until its data are
 // shown to be its own: early when clearly independent, otherwise over a whole
 // subframe. Echoes are {confirmed C/N0, score}.
-inline bool gps_cross_correlation_suspect(double cn0,
-    const std::vector<std::pair<double, GpsDataEcho::Score>>& confirmed_cn0_echo,
+inline bool gps_cross_correlation_suspect(
+    double cn0, const std::vector<std::pair<double, GpsDataEcho::Score>>& confirmed_cn0_echo,
     double margin_db = GpsDataEcho::margin_db) {
   if (!std::isfinite(cn0)) return true;
   for (const auto& [strong, echo] : confirmed_cn0_echo) {
@@ -101,14 +120,15 @@ inline bool gps_cross_correlation_suspect(double cn0,
 }
 // Only a proven echo demotes a satellite confirmed without that evidence.
 inline bool gps_proven_echo(const GpsDataEcho::Score& echo) {
-  return std::isfinite(echo.value) && echo.value >= GpsDataEcho::echo && echo.blocks >= GpsDataEcho::full;
+  return std::isfinite(echo.value) && echo.value >= GpsDataEcho::echo &&
+         echo.blocks >= GpsDataEcho::full;
 }
 // Acquisition peaks are provisional until the carrier pull-in has settled.
-inline bool gps_tracking_confirmed(bool previous, bool locked, double seconds,
-    bool phase_valid, double phase_lock, double cn0, double phase_threshold,
-    double cn0_threshold) {
+inline bool gps_tracking_confirmed(bool previous, bool locked, double seconds, bool phase_valid,
+                                   double phase_lock, double cn0, double phase_threshold,
+                                   double cn0_threshold) {
   if (!locked || seconds <= 0) return false;
   return previous || (seconds >= 1.5 && phase_valid && std::isfinite(phase_lock) &&
-      std::isfinite(cn0) && phase_lock >= phase_threshold && cn0 >= cn0_threshold);
+                      std::isfinite(cn0) && phase_lock >= phase_threshold && cn0 >= cn0_threshold);
 }
-}
+} // namespace airwolf

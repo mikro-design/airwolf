@@ -17,7 +17,7 @@ typedef struct {
 typedef struct {
   const uint8_t* bytes; /* valid for the duration of the callback */
   unsigned length, sfn, subframe, mcs, rv;
-  unsigned rnti; /* 0xffff SI-RNTI / BCCH-DL-SCH; 0xfffe P-RNTI / PCCH. */
+  unsigned rnti;                     /* 0xffff SI-RNTI / BCCH-DL-SCH; 0xfffe P-RNTI / PCCH. */
   uint64_t first_sample, end_sample; /* indices in the supplied full-band IQ */
   float snr_db, cfo_hz;
   float rsrp_db, rsrq_db; /* CRS over the cell bandwidth; RSRP re full scale */
@@ -34,19 +34,16 @@ unsigned airwolf_lte_si_sample_rate(unsigned prb);
  * for invalid input/allocation failures, otherwise the number of blocks.
  * The generated fixture shares the upstream PHY and is not independent
  * standards-conformance evidence. */
-int airwolf_lte_decode_si(const void* cf32, size_t count,
-                         const airwolf_lte_si_cell* cell,
-                         airwolf_lte_si_emit emit, void* user,
-                         airwolf_lte_si_stats* stats);
+int airwolf_lte_decode_si(const void* cf32, size_t count, const airwolf_lte_si_cell* cell,
+                          airwolf_lte_si_emit emit, void* user, airwolf_lte_si_stats* stats);
 /* Pull-based equivalent: read must fill exactly count complex<float> samples
  * and return count, or a negative value on failure. This permits bounded native
  * FIR conversion directly into the PHY's subframe buffers, without materializing
  * an entire resampled snapshot. Both paths use the same decoder/state logic. */
 typedef int (*airwolf_lte_si_read)(void* input, void* out_cf32, unsigned count);
 int airwolf_lte_decode_si_stream(airwolf_lte_si_read read, void* input, size_t count,
-                                const airwolf_lte_si_cell* cell,
-                                airwolf_lte_si_emit emit, void* user,
-                                airwolf_lte_si_stats* stats);
+                                 const airwolf_lte_si_cell* cell, airwolf_lte_si_emit emit,
+                                 void* user, airwolf_lte_si_stats* stats);
 #ifdef __cplusplus
 }
 #endif
