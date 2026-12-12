@@ -49,7 +49,7 @@
 }
 .forensics-heading p,
 .forensics-note {
-  color: #8f9ca6;
+  color: var(--n-69);
   font-size: 12px;
   line-height: 1.5;
   margin: 4px 0 0;
@@ -83,7 +83,7 @@
   flex-direction: column;
   min-width: 190px;
   padding: 4px;
-  background: #1b232a;
+  background: var(--n-25);
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
@@ -103,7 +103,7 @@
   cursor: pointer;
 }
 .action-menu-list [role='menuitem']:is(:hover, :focus-visible):not(:disabled) {
-  background: #26313a;
+  background: var(--line);
   outline: none;
 }
 .action-menu-list [role='menuitem']:disabled {
@@ -124,7 +124,7 @@
 .forensics-progress {
   justify-content: space-between;
   padding: 10px 12px;
-  background: #1b252b;
+  background: var(--n-25);
   border-radius: 4px;
   font-size: 12px;
 }
@@ -133,7 +133,7 @@
   min-height: 120px;
   overflow: auto;
   overflow-anchor: none;
-  border: 1px solid #2b353e;
+  border: 1px solid var(--line);
   border-radius: 5px;
 }
 .forensics-results table {
@@ -146,14 +146,14 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #1b242b;
+  background: var(--n-25);
 }
 .forensics-results th,
 .forensics-results td {
   height: 34px;
   padding: 0 9px;
   text-align: left;
-  border-bottom: 1px solid #252e36;
+  border-bottom: 1px solid var(--line);
 }
 .forensics-results tr[aria-hidden] td {
   padding: 0;
@@ -161,7 +161,7 @@
   height: inherit;
 }
 .forensics-results tr.receiving {
-  background: #28342e;
+  background: var(--sage-30);
 }
 .forensics-results td .text-button {
   white-space: nowrap;
@@ -178,7 +178,7 @@
 .device-inventory h3 .muted,
 .device-inventory .muted {
   font-weight: 400;
-  color: #8f9ca6;
+  color: var(--n-69);
 }
 .device-inventory td .text-button {
   display: inline-flex;
@@ -187,12 +187,12 @@
   text-align: left;
 }
 .device-change {
-  color: #f3c98b;
+  color: var(--amber-85);
   font-weight: 600;
   font-size: 11px;
 }
 .device-details td {
-  background: #151d1a;
+  background: var(--sage-22);
 }
 .device-details dl {
   display: grid;
@@ -202,7 +202,7 @@
   font-size: 12px;
 }
 .device-details dt {
-  color: #8f9ca6;
+  color: var(--n-69);
 }
 .device-details dd {
   margin: 0;
@@ -219,9 +219,9 @@
 }
 .finding-group {
   padding: 10px 12px;
-  border: 1px solid #2f4a3d;
+  border: 1px solid var(--green-38);
   border-radius: 5px;
-  background: #151d1a;
+  background: var(--sage-22);
 }
 .finding-group h3 {
   margin: 0 0 6px;
@@ -230,7 +230,7 @@
 }
 .finding-group h3 .muted {
   font-weight: 400;
-  color: #8f9ca6;
+  color: var(--n-69);
 }
 .finding-group ul {
   list-style: none;
@@ -242,7 +242,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 10px;
   padding: 5px 0;
-  border-top: 1px solid #22302a;
+  border-top: 1px solid var(--sage-30);
   font-size: 12px;
 }
 .finding-group li:first-child {
@@ -253,7 +253,7 @@
 }
 .finding-detail {
   grid-column: 1;
-  color: #aab5bd;
+  color: var(--n-78);
   overflow-wrap: anywhere;
 }
 .finding-group li .text-button {
@@ -266,12 +266,12 @@
 .findings-absent {
   grid-column: 1 / -1;
   margin: 0;
-  color: #8f9ca6;
+  color: var(--n-69);
   font-size: 12px;
 }
 .findings-empty {
   padding: 14px 12px;
-  border: 1px dashed #2b353e;
+  border: 1px dashed var(--line);
   border-radius: 5px;
 }
 .finding-new {
@@ -279,16 +279,16 @@
   margin: 0 6px;
   padding: 0 5px;
   border-radius: 3px;
-  background: #4a3b1d;
-  color: #f3c98b;
+  background: var(--amber-38);
+  color: var(--amber-85);
   font-size: 11px;
   font-weight: 600;
 }
 .changes {
   padding: 10px 12px;
-  border: 1px solid #4a3b1d;
+  border: 1px solid var(--amber-38);
   border-radius: 5px;
-  background: #1c1912;
+  background: var(--warm-22);
   font-size: 12px;
 }
 .changes h3 {
@@ -297,17 +297,17 @@
   justify-content: space-between;
   margin: 0 0 6px;
   font-size: 14px;
-  color: #f3c98b;
+  color: var(--amber-85);
 }
 .changes p {
   margin: 4px 0 0;
   overflow-wrap: anywhere;
 }
 .changes .changes-gone strong {
-  color: #e39a8f;
+  color: var(--red-79);
 }
 .changes .changes-new strong {
-  color: #f3c98b;
+  color: var(--amber-85);
 }
 .energy-details {
   display: flex;
@@ -317,7 +317,7 @@
 .energy-details > summary {
   cursor: pointer;
   font-size: 12px;
-  color: #aab5bd;
+  color: var(--n-78);
   padding: 4px 0;
 }
 .energy-details[open] {
@@ -332,7 +332,7 @@
 .forensics-empty {
   padding: 50px 15px;
   text-align: center;
-  color: #8f9ca6;
+  color: var(--n-69);
 }
 .discovery-strips {
   display: grid;
@@ -342,9 +342,9 @@
 .discovery-strip {
   margin: 0;
   padding: 6px 8px 4px;
-  border: 1px solid #2b353e;
+  border: 1px solid var(--line);
   border-radius: 5px;
-  background: #12171c;
+  background: var(--bg);
 }
 .discovery-strip canvas {
   display: block;
@@ -366,7 +366,7 @@
   display: block;
   width: 100%;
   height: 140px;
-  background: #080a18;
+  background: var(--n-15);
   cursor: crosshair;
 }
 .discovery-heat figcaption {
@@ -384,15 +384,15 @@
   gap: 10px;
 }
 .discovery-heat-spans .text-button.active {
-  color: var(--text, #e6edf3);
+  color: var(--text, var(--n-94));
   text-decoration: underline;
 }
 .forensics-error,
 .survey-invalid {
-  color: #ed9693;
+  color: var(--red-79);
 }
 .survey-valid {
-  color: #8bc9a5;
+  color: var(--green);
 }
 
 .pluto-actions {
@@ -410,10 +410,10 @@
   min-height: 28px;
   margin-top: 5px;
   padding: 4px 8px;
-  border: 1px solid #37404a;
+  border: 1px solid var(--n-35);
   border-radius: 4px;
-  background: #10151a;
-  color: #dce0e4;
+  background: var(--bg);
+  color: var(--n-90b);
   font: 11px var(--mono);
 }
 .pluto-settings .control-label input:focus-visible {
