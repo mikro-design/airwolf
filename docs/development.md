@@ -275,11 +275,24 @@ To publish a version:
 
 1. Update `version` in `package.json` and `package-lock.json`, and update `docs/release-notes.md`.
 2. Commit, then push a tag matching the exact package version, for example `v0.1.0-preview.2`.
-3. The tag workflow requires all four builds, the LTE ThreadSanitizer job and the native ASan/UBSan job to succeed before publishing installers, the user guide and SHA-256 checksums. Run `AIRWOLF_WITH_DISSECTOR=0 npm run native:sanitize` before tagging: a failure there blocks the release. Every version tag, including previews such as `-preview.N`, is published as the Latest release.
+3. The tag workflow requires all four builds, the LTE ThreadSanitizer job and the native ASan/UBSan job to succeed before publishing installers, the user guide and SHA-256 checksums. Run `AIRWOLF_WITH_DISSECTOR=0 npm run native:sanitize` before tagging: a failure there blocks the release. Run `scripts/linux-check.sh` too (see below): the Debian job fails the tag the same way. Every version tag, including previews such as `-preview.N`, is published as the Latest release.
 
 The release job has `contents: write`; ordinary builds have read-only repository permissions. There is no release token stored in the source. Failed builds retain test diagnostics as separate artifacts.
 
 For the first preview, installers may also be published from the already-verified main-branch run with the release tag targeting that exact commit. Never attach binaries from a different commit to a version tag.
+
+### Checking Linux before a tag
+
+`scripts/linux-check.sh` runs the Debian x64 job of `check.yml` on a Mac, in a throwaway Debian 12 container, so a Linux failure shows up before the tag instead of in the tag run. It needs Apple's `container` (`brew install container`, macOS 26 on Apple Silicon), about 20 GiB of free disk and network access.
+
+```sh
+scripts/linux-check.sh            # amd64 under Rosetta, like the release package: about 70 minutes
+scripts/linux-check.sh --arm64    # native, faster, but not the architecture that ships
+```
+
+It checks the committed `HEAD` from a git bundle, so unpushed commits work and uncommitted changes are left out. The steps match the CI job: Debian packages, Node.js 24, `npm ci`, format and lint, the native build, both ctest runs, vitest, the Playwright UI tests, the `.deb` package installed with `apt-get`, the installed-app smoke test, the desktop tests and real-time GPS under Xvfb. Keep them in step when the Debian job changes. The container is deleted afterwards; the summary is printed and the log and `.deb` stay in the output directory it names.
+
+Windows has no local equivalent: the tag run is its first check, so read Windows-specific changes (paths, process handling, MSYS2 packages) closely before tagging.
 
 ### Code signing
 

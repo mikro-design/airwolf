@@ -14,6 +14,7 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 
 ### Development
 
+- `scripts/linux-check.sh` runs the CI Debian job in a local Debian 12 container (Apple `container`), so Linux is checked before a tag [#139].
 - Native code has a formatter: `native/.clang-format` (clang-format 23), `npm run native:format` and `npm run native:format:check`, which release tags also run. The native sources were reformatted in one commit; their tokens are unchanged, so the compiled code is the same apart from line numbers [#137].
 
 ## 0.1.0-preview.4 (2026-12-10)
