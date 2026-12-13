@@ -4,6 +4,10 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 
 ## Unreleased
 
+### Changed
+
+- Interface colours come from one palette of 95 entries instead of 340 one-off values. Shades that were nearly the same are now the same; the primary button and some error text moved slightly [#138].
+
 ### Fixed
 
 - The build revision shown in the app names lightweight release tags. Release builds showed a bare commit hash, and local builds at the preview.4 tag showed `v0.1.0-preview.3-61-gec7ffbe` [#136].

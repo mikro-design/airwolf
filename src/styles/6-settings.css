@@ -15,7 +15,7 @@
 .protocol-panel-title {
   font-size: 10px;
   letter-spacing: 1.5px;
-  color: #73808d;
+  color: var(--n-59);
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -70,21 +70,21 @@
 .tee-code {
   display: block;
   padding: 8px 10px;
-  border: 1px solid #3d4852;
+  border: 1px solid var(--n-39);
   border-radius: 6px;
-  background: #0f1419;
+  background: var(--bg);
   font-size: 12px;
   overflow-wrap: anywhere;
   user-select: all;
 }
 .tee-error {
-  color: #ff8a80;
+  color: var(--red-76);
 }
 .nav-count.tee-on {
-  color: #7ee2a8;
+  color: var(--green-84);
 }
 .mask-controls .control-label {
-  color: #ffb3aa;
+  color: var(--red-84);
 }
 .mask-controls input[type='number'] {
   width: 58px;
@@ -92,12 +92,12 @@
   font: 11px var(--mono);
 }
 .mask-note {
-  color: #f0a39a;
+  color: var(--red-79);
   font-size: 11px;
 }
 .tag.mask-armed {
-  color: #ffb3aa;
-  border-color: #ff7a6c88;
+  color: var(--red-84);
+  border-color: color-mix(in srgb, var(--red-73) 53.3%, transparent);
 }
 
 .settings-list {
@@ -157,8 +157,8 @@
   align-items: center;
   gap: 12px;
   padding: 8px 8px 8px 14px;
-  background: #2c363f;
-  border: 1px solid #56616a;
+  background: var(--n-33);
+  border: 1px solid var(--n-49);
   box-shadow: 0 10px 40px #0008;
   font-size: 12px;
 }
@@ -166,7 +166,7 @@
   font-weight: 600;
 }
 .update-notice .text-button {
-  color: #e6b478;
+  color: var(--orange);
   font-size: 12px;
 }
 
