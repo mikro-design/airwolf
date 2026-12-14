@@ -4,6 +4,10 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 
 ## Unreleased
 
+### Added
+
+- A **Legal use** section in the README and user guide: receiving and decoding other people's traffic is restricted in many countries, LTE paging and DSRC show identifiers of other people's phones and vehicles, and saved captures can hold personal data [#140].
+
 ### Changed
 
 - Interface colours come from one palette of 95 entries instead of 340 one-off values. Shades that were nearly the same are now the same; the primary button and some error text moved slightly [#138].

@@ -49,6 +49,10 @@ Use **IQ Capture** to record a take, trim a burst and export untouched IQ with s
 
 The receiver is RX-only. No transmit control is exposed. The HackRF RF amplifier (+14 dB) and 3.3 V antenna-port power are off unless you turn them on in the sidebar; Discovery's **Sensitive** option (on by default) switches the amplifier on and backs it off when a tuning overloads. Antenna power is never switched on automatically.
 
+## Legal use
+
+Airwolf only receives, but receiving is not automatically allowed. In many countries, decoding, recording or passing on radio traffic that isn't meant for you is restricted, even when it is unencrypted and you only listen. LTE paging and DSRC tolling are the clearest cases: paging records carry identifiers of nearby phones, and DSRC frames come from the tags in other people's vehicles. Check the rules where you use Airwolf, and keep captures of other people's traffic only as long as you need them. This is not legal advice; see [Legal use](docs/user-guide.md#legal-use) in the user guide.
+
 ## Development
 
 Install the [native build prerequisites](docs/development.md#prerequisites), including Node.js 24, CMake, a C++17 compiler, libhackrf and the dissection-library dependencies:
@@ -64,7 +68,7 @@ GitHub Actions checks and packages **Windows x64, Debian x64, macOS arm64 and ma
 
 ## Feedback
 
-Open an [issue](https://github.com/mikro-design/airwolf/issues) with the Airwolf version, OS/architecture, selected protocol/channel/PHY, sample rate/gains, expected behavior and exact status/error. For decoder problems, include a small capture you are comfortable sharing and whether CRC is correct, incorrect or unchecked. Local captures are ignored by Git.
+Open an [issue](https://github.com/mikro-design/airwolf/issues) with the Airwolf version, OS/architecture, selected protocol/channel/PHY, sample rate/gains, expected behavior and exact status/error. For decoder problems, include a small capture of your own devices or generated signals and whether CRC is correct, incorrect or unchecked. Local captures are ignored by Git.
 
 Airwolf was previously named Airframe. Existing PCAP files remain readable; the private EnOcean `AFER` file header is unchanged. [Brand assets](docs/branding.md) · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
