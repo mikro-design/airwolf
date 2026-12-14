@@ -4,6 +4,7 @@ Airwolf combines a live HackRF One spectrum view with a continuous packet list a
 
 The brief startup animation opens into the workspace automatically. Press **Escape** or **Skip intro** to open it immediately. The animation is skipped when your system requests reduced motion.
 
+- [Legal use](#legal-use)
 - [Installation](#installation)
 - [Two HackRF boards](#two-hackrf-boards)
 - [First live capture](#first-live-capture)
@@ -16,6 +17,22 @@ The brief startup animation opens into the workspace automatically. Press **Esca
 - [Open and save captures](#open-and-save-captures)
 - [Protocol coverage](#protocol-coverage)
 - [Troubleshooting](#troubleshooting)
+
+## Legal use
+
+Airwolf is receive-only, but receiving is not automatically allowed. Whether you may receive, decode, record or pass on a particular signal depends on the country, and sometimes on why you do it and with whose permission. Many countries restrict decoding radio traffic that isn't meant for you, even when it is unencrypted and you only listen, and restrict keeping or disclosing what you heard. Checking the rules where you use Airwolf is up to you.
+
+Some decoders show identifiers of other people's devices:
+
+- **LTE paging**: paging records identify phones the network is calling, by a temporary identity (S-TMSI) and sometimes by the subscriber identity (IMSI).
+- **CEN DSRC**: downlink and uplink frames are exchanges between toll gantries and the tags in passing vehicles.
+- **BLE, Wi-Fi, Zigbee, LoRaWAN and the other packet decoders** show device addresses, and Discovery's device inventory lists the devices around you with their identifiers.
+
+Your own devices, generated signals, the demo and public recordings are the safest material to work with. Zigbee and LoRaWAN decryption uses only keys you add. One of them, the public Zigbee default link key (**Add ZigBeeAlliance09 key**), can reveal the network key of any network a device joins without an install code, including networks that aren't yours. Decrypt only networks you are entitled to.
+
+Saved captures, exports and SigMF selections can contain personal data, and data-protection law may apply to them (in the EU, the GDPR). Keep them only as long as you need them, store them securely, and don't publish captures of other people's traffic. A bug report needs a capture of your own devices or a generated signal.
+
+This section is general information, not legal advice. If you are unsure, ask a lawyer or your national radio regulator.
 
 ## Installation
 
@@ -439,7 +456,7 @@ Wi-Fi selects 20 MS/s initially. LTE selects 8 MS/s for MIB reception to reduce 
 
 **LTE:** select a downlink/TDD center. A separate bundled native worker performs cell search and PBCH decoding, producing CRC-verified **MIB** rows at 8, 10, 16 or 20 MS/s. When enough of the cell bandwidth is sampled, SI-RNTI control-channel and PDSCH decoding also produces **System information** rows for SIB1 and the implemented schedules advertised by SIB1. If bandwidth is insufficient, use the displayed **Use … MS/s** action.
 
-Every cell in view is followed at once, up to three, each with its own MIB and system information rows labelled by PCI. Cell search reports one cell per PSS identity (PCI mod 3), so cells that share an identity show only the stronger one. In generated tests a cell 6 dB below its neighbour is still found (data load reduces that); the public FDD recording yields both of its cells, PCI 142 and 86, at all four rates. System information is decoded for each cell whose bandwidth the sample rate covers; the **Use … MS/s** action asks for the widest cell seen in the last second. Following three wide cells with system information at 20 MS/s takes about twice the CPU of one. Select a row for native RRC fields; capture metadata shows PCI, PRBs, antenna ports and SFN, and the cell's reference-signal **SNR**, **RSRP** and **RSRQ** measured in the subframe that decoded: over the central 6 PRB for MIB rows and over the whole cell for system information and paging. SNR and RSRQ are in dB. RSRP is one reference resource element's power relative to a full-scale input (**dBFS**); it is not calibrated to dBm and changes with LNA/VGA gain, so it compares cells only at the same gain. On the public FDD/TDD recordings the ranges of the MIB measurements agree within 0.5 dB across all four input rates, and RSRP over the 72 central subcarriers matches the recordings' measured power within about 1 dB (FDD). Supported scheduling cases have generated and recorded-IQ tests; this does not cover every network configuration. Ordinary P-RNTI paging also produces **PCCH · Paging** rows and native RRC fields. In TDD cells, paging in the special subframes uses the DwPTS length that SIB1 gives, including Release 11 special subframe pattern 9; extended-CP patterns with a 5- or 8-symbol DwPTS are skipped, and system information is decoded only in ordinary downlink subframes. LTE-M/NB-IoT paging, every TDD layout, UE user traffic, uplink SC-FDMA and cellular decryption remain unsupported.
+Every cell in view is followed at once, up to three, each with its own MIB and system information rows labelled by PCI. Cell search reports one cell per PSS identity (PCI mod 3), so cells that share an identity show only the stronger one. In generated tests a cell 6 dB below its neighbour is still found (data load reduces that); the public FDD recording yields both of its cells, PCI 142 and 86, at all four rates. System information is decoded for each cell whose bandwidth the sample rate covers; the **Use … MS/s** action asks for the widest cell seen in the last second. Following three wide cells with system information at 20 MS/s takes about twice the CPU of one. Select a row for native RRC fields; capture metadata shows PCI, PRBs, antenna ports and SFN, and the cell's reference-signal **SNR**, **RSRP** and **RSRQ** measured in the subframe that decoded: over the central 6 PRB for MIB rows and over the whole cell for system information and paging. SNR and RSRQ are in dB. RSRP is one reference resource element's power relative to a full-scale input (**dBFS**); it is not calibrated to dBm and changes with LNA/VGA gain, so it compares cells only at the same gain. On the public FDD/TDD recordings the ranges of the MIB measurements agree within 0.5 dB across all four input rates, and RSRP over the 72 central subcarriers matches the recordings' measured power within about 1 dB (FDD). Supported scheduling cases have generated and recorded-IQ tests; this does not cover every network configuration. Ordinary P-RNTI paging also produces **PCCH · Paging** rows and native RRC fields. Paging records identify phones; see [Legal use](#legal-use). In TDD cells, paging in the special subframes uses the DwPTS length that SIB1 gives, including Release 11 special subframe pattern 9; extended-CP patterns with a 5- or 8-symbol DwPTS are skipped, and system information is decoded only in ordinary downlink subframes. LTE-M/NB-IoT paging, every TDD layout, UE user traffic, uplink SC-FDMA and cellular decryption remain unsupported.
 
 LTE frame IQ covers the acquisition/combining interval, not a single byte-aligned burst. Saved SI and paging selections carry bounded cell/CFO context so replay can reacquire timing and recheck the control-channel and transport-block CRC from the selected samples. Packet annotations never supply replayed payload bytes. PHY CRC bits are checked before publication but are not appended to RRC bytes. Classic PCAP export uses standard Upper PDU encapsulation; reimported payloads have unchecked CRC because that format does not preserve the physical reception check. Generated LTE fixtures share the upstream TX/RX library; separate public HackRF recordings test FDD/TDD MIBs, and saved local HackRF IQ has produced CRC-valid SIB1, SIB2/3/4/7 and paging with exact selected-IQ replay. These checks do not establish calibrated sensitivity or complete network interoperability. Monitor dropped samples and CPU usage, especially at higher rates.
 
@@ -636,7 +653,8 @@ traffic it used about 0.6–0.7 of one Apple M5 core; expect two to three times
 that on an ordinary laptop core. Choosing a single channel tunes 5 MHz above it
 and works at 10, 16 or 20 MS/s; 8 MS/s is not available for DSRC. Each frame
 shows the channel it was received on. The receiver is receive-only and listens
-to both directions:
+to both directions (the frames come from other people's vehicles; see
+[Legal use](#legal-use)):
 
 - **Downlink**: the roadside unit to the on-board unit (tag), ASK with FM0
   coding at 500 kb/s.
