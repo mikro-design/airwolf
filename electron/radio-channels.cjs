@@ -9,6 +9,7 @@ const DECODERS = [
   'wifi',
   'lte',
   'nr',
+  'nbiot',
   'lora',
   'gps',
   'esb',

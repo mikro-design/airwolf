@@ -35,9 +35,11 @@ test('each decoder starts its own receiver and honours its override', () => {
   expect(base(radio.executable('gps'))).toBe('airwolf-gps-radio');
   expect(base(radio.executable('lte'))).toBe('airwolf-lte-radio');
   expect(base(radio.executable('nr'))).toBe('airwolf-lte-radio');
+  expect(base(radio.executable('nbiot'))).toBe('airwolf-lte-radio');
   expect(base(radio.executable('lora'))).toBe('airwolf-lora-radio');
   expect(base(iq.executable(''))).toBe('airwolf-iq');
   expect(base(iq.executable('nr'))).toBe('airwolf-lte-radio');
+  expect(base(iq.executable('nbiot'))).toBe('airwolf-lte-radio');
   process.env.AIRFRAME_RADIO_PATH = '/old/radio';
   expect(radio.executable('zigbee')).toBe('/old/radio');
   process.env.AIRWOLF_RADIO_PATH = '/new/radio';

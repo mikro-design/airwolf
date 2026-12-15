@@ -1,5 +1,6 @@
 import { gpsMetadata } from './gps';
 import { nrPacketMetadata } from './nr';
+import { nbiotPacketMetadata } from './nbiot';
 import type { Frame, NativePacket } from './types';
 import { decode } from './decoder';
 import { esbPacketMetadata, packetBlePhy } from './esb';
@@ -27,6 +28,7 @@ export function iqFrame(packet: NativePacket, id: number, customFormat?: CustomS
     periodicEvent: packet.periodicEvent,
     bleAuxType: packet.bleAuxType,
     lteChannel: packet.lteChannel,
+    nbiotChannel: packet.nbiotChannel,
     lora: packet.lora,
     uwb: packet.uwb,
     ...esbPacketMetadata(packet),
@@ -78,6 +80,7 @@ export function iqFrame(packet: NativePacket, id: number, customFormat?: CustomS
     lteTransportFirstSample: packet.lteTransportFirstSample,
     lteTransportEndSample: packet.lteTransportEndSample,
     ...nrPacketMetadata(packet),
+    ...nbiotPacketMetadata(packet),
     timeUncertaintyUs: packet.timeUncertaintyUs,
     fecErrors: packet.fecErrors,
     deviceSerial: packet.deviceSerial,
@@ -88,7 +91,7 @@ export function iqFrame(packet: NativePacket, id: number, customFormat?: CustomS
     frequency: packet.frequencyHz / 1e6,
     // LTE transport CRC bits are removed by the PHY worker. Other protocols
     // retain enough bytes/metadata to calculate integrity independently here.
-    integrity: ['lte', 'nr', 'gps'].includes(packet.protocol)
+    integrity: ['lte', 'nr', 'nbiot', 'gps'].includes(packet.protocol)
       ? (packet.integrity ?? frame.integrity)
       : frame.integrity,
     ...(packet.protocol === 'lte'
@@ -98,7 +101,9 @@ export function iqFrame(packet: NativePacket, id: number, customFormat?: CustomS
         }
       : packet.protocol === 'nr'
         ? { summary: `${frame.type} · PCI ${packet.nrPci} · SFN ${packet.nrSfn}` }
-        : {}),
+        : packet.protocol === 'nbiot'
+          ? { summary: `${frame.summary} · NCellID ${packet.nbiotCell} · SFN ${packet.nbiotSfn}` }
+          : {}),
   };
 }
 export function iqLane(frame: Frame): string {

@@ -8,6 +8,12 @@ const { validateEsbPacket } = require('./esb-context.cjs');
 const { validateCustomPacket } = require('./custom-context.cjs');
 const { validateDsrcPacket } = require('./dsrc-context.cjs');
 const { validTuning: nrTuning, validateNrPacket, rejectNrMetadata } = require('./nr-context.cjs');
+const {
+  SIB1_BYTES: NBIOT_SIB1_BYTES,
+  validTuning: nbiotTuning,
+  validateNbiotPacket,
+  rejectNbiotMetadata,
+} = require('./nbiot-context.cjs');
 const { wifiChannel, bleChannelHz } = require('./radio-channels.cjs');
 const { validateLteContext } = require('./radio-config.cjs');
 function validatePacket(event) {
@@ -33,6 +39,7 @@ function validatePacket(event) {
       'wifi',
       'lte',
       'nr',
+      'nbiot',
       'lora',
       'gps',
       'esb',
@@ -57,13 +64,15 @@ function validatePacket(event) {
                 : 3
               : event.protocol === 'nr'
                 ? 3
-                : event.protocol === 'enocean2'
-                  ? 2
-                  : ['zigbee', '15p4'].includes(event.protocol) && event.malformed !== undefined
+                : event.protocol === 'nbiot'
+                  ? 5
+                  : event.protocol === 'enocean2'
                     ? 2
-                    : ['wifi', 'zigbee', '15p4'].includes(event.protocol)
-                      ? 4
-                      : 5) ||
+                    : ['zigbee', '15p4'].includes(event.protocol) && event.malformed !== undefined
+                      ? 2
+                      : ['wifi', 'zigbee', '15p4'].includes(event.protocol)
+                        ? 4
+                        : 5) ||
     event.bytes.length >
       (event.protocol === 'lora'
         ? 255
@@ -77,13 +86,15 @@ function validatePacket(event) {
                 ? 4096
                 : event.protocol === 'nr'
                   ? 3
-                  : event.protocol === 'wifi'
-                    ? 8191
-                    : event.protocol === 'enocean2'
-                      ? 256
-                      : event.protocol === 'ble'
-                        ? 265
-                        : 127) ||
+                  : event.protocol === 'nbiot'
+                    ? Math.max(...NBIOT_SIB1_BYTES)
+                    : event.protocol === 'wifi'
+                      ? 8191
+                      : event.protocol === 'enocean2'
+                        ? 256
+                        : event.protocol === 'ble'
+                          ? 265
+                          : 127) ||
     event.bytes.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
   )
     throw new Error('Invalid native packet bytes');
@@ -124,23 +135,28 @@ function validatePacket(event) {
                     ? nrTuning(event.frequencyHz, event.sampleRateHz) && event.channel === 0
                       ? event.frequencyHz
                       : 0
-                    : event.protocol === 'wifi'
-                      ? wifiChannel(event.frequencyHz) === event.channel
+                    : event.protocol === 'nbiot'
+                      ? nbiotTuning(event.frequencyHz, event.sampleRateHz) && event.channel === 0
                         ? event.frequencyHz
                         : 0
-                      : event.protocol === 'enocean2'
-                        ? event.channel === 0 && [902875000, 928350000].includes(event.frequencyHz)
+                      : event.protocol === 'wifi'
+                        ? wifiChannel(event.frequencyHz) === event.channel
                           ? event.frequencyHz
                           : 0
-                        : event.protocol === 'enocean'
-                          ? event.channel === 0
-                            ? 868300000
+                        : event.protocol === 'enocean2'
+                          ? event.channel === 0 &&
+                            [902875000, 928350000].includes(event.frequencyHz)
+                            ? event.frequencyHz
                             : 0
-                          : event.protocol === 'ble'
-                            ? bleChannelHz(event.channel)
-                            : event.channel >= 11 && event.channel <= 26
-                              ? 2405000000 + (event.channel - 11) * 5000000
-                              : 0;
+                          : event.protocol === 'enocean'
+                            ? event.channel === 0
+                              ? 868300000
+                              : 0
+                            : event.protocol === 'ble'
+                              ? bleChannelHz(event.channel)
+                              : event.channel >= 11 && event.channel <= 26
+                                ? 2405000000 + (event.channel - 11) * 5000000
+                                : 0;
   if (event.bleCteUs !== undefined || event.bleCteComplete !== undefined) {
     if (
       event.protocol !== 'ble' ||
@@ -195,6 +211,8 @@ function validatePacket(event) {
     throw new Error('LoRa metadata requires LoRa decoding');
   if (event.protocol === 'nr') validateNrPacket(event);
   else rejectNrMetadata(event);
+  if (event.protocol === 'nbiot') validateNbiotPacket(event);
+  else rejectNbiotMetadata(event);
   if (event.protocol === 'dsrc') validateDsrcPacket(event);
   else if (event.dsrcSubcarrierHz !== undefined)
     throw new Error('DSRC metadata requires DSRC decoding');

@@ -75,6 +75,8 @@ function decoderDescription(config) {
       return 'LTE MIB / system information / paging · experimental';
     case 'nr':
       return '5G NR SS/PBCH block search · MIB · experimental';
+    case 'nbiot':
+      return 'NB-IoT anchor carrier · MIB-NB / SIB1-NB · experimental';
     case 'wifi':
       return 'Wi-Fi DSSS/CCK, legacy OFDM and HT20 · experimental';
     case 'dsrc':

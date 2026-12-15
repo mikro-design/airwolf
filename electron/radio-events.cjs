@@ -6,6 +6,7 @@ const gps = require('./gps-context.cjs');
 const { periodicAddress } = require('./ble-periodic.cjs');
 const { receiverCenterHz } = require('./dsrc-context.cjs');
 const { validateNrStatus } = require('./nr-context.cjs');
+const { validateNbiotStatus } = require('./nbiot-context.cjs');
 const { DECODERS, bleChannelHz } = require('./radio-channels.cjs');
 const { validatePacket } = require('./radio-packet.cjs');
 function validateMaskTrigger(event, directory) {
@@ -144,6 +145,7 @@ function validateSpectrum(event) {
   )
     throw new Error('Invalid LTE receive bandwidth status');
   validateNrStatus(event);
+  validateNbiotStatus(event);
   for (const key of ['wifiUnsupportedFrames', 'wifiUndecodedFrames'])
     if (
       event[key] !== undefined &&

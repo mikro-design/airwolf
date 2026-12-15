@@ -24,6 +24,7 @@
 #ifdef AIRWOLF_LTE
 #include "receiver.hpp"
 #include "nr_packet.hpp"
+#include "nbiot_packet.hpp"
 #endif
 using namespace airwolf;
 namespace {
@@ -49,6 +50,8 @@ int channel_for(const std::string& protocol, std::uint64_t frequency) {
   } else if (protocol == "lte" && frequency >= 450000000 && frequency <= 6000000000ULL)
     return 0;
   else if (protocol == "nr" && frequency >= 400000000 && frequency <= 6000000000ULL)
+    return 0;
+  else if (protocol == "nbiot" && frequency >= 450000000 && frequency <= 2690000000ULL)
     return 0;
   else if (protocol == "gps" && frequency == 1575420000ULL)
     return 0;
@@ -92,8 +95,8 @@ const char* integrity(const Packet& p, std::uint32_t initial,
     valid = 1;
     for (unsigned k = 0; k < 4; ++k)
       if (b[b.size() - 4 + k] != ((crc >> (8 * k)) & 255)) valid = 0;
-  } else if (p.protocol == "lte" || p.protocol == "nr")
-    valid = 1; // The native PBCH decoder has already checked CRC.
+  } else if (p.protocol == "lte" || p.protocol == "nr" || p.protocol == "nbiot")
+    valid = 1; // The native PBCH/NPBCH/NPDSCH decoders have already checked CRC.
 #ifdef AIRWOLF_GPS
   else if (p.protocol == "gps")
     valid = gps::lnav(b.data(), b.size()).valid;
@@ -226,8 +229,8 @@ int decode_iq(int argc, char** argv) {
     nr_context = NrReceiveContext{static_cast<unsigned>(pci), static_cast<unsigned>(scs), ssb, cfo};
   }
 #else
-  if (argc == 16 || protocol == "nr")
-    throw std::runtime_error("Use the bundled LTE worker for 5G NR IQ decoding");
+  if (argc == 16 || protocol == "nr" || protocol == "nbiot")
+    throw std::runtime_error("Use the bundled LTE worker for 5G NR and NB-IoT IQ decoding");
 #endif
   if (aa > 0xffffffffULL || crc > 0xffffff ||
       (protocol == "esb" ? phy != "250k" && phy != "1m" && phy != "2m"
@@ -240,7 +243,12 @@ int decode_iq(int argc, char** argv) {
     throw std::runtime_error(
         "Explicit periodic role requires BLE secondary-channel IQ and its observed access address");
   const bool offset = lo == frequency + rate / 4;
-  if (protocol == "wifi" || protocol == "lte" || protocol == "nr" || protocol == "uwb") {
+  // NB-IoT: any LO that keeps the carrier inside the front end's passband.
+  const auto nbiot_offset = static_cast<std::int64_t>(frequency) - static_cast<std::int64_t>(lo);
+  if (protocol == "nbiot") {
+    if (nbiot_offset > std::int64_t{500000} || nbiot_offset < -std::int64_t{500000})
+      throw std::runtime_error("The NB-IoT carrier must be within 500 kHz of the recorded LO");
+  } else if (protocol == "wifi" || protocol == "lte" || protocol == "nr" || protocol == "uwb") {
     if (lo != frequency)
       throw std::runtime_error(
           "This receiver needs the recorded LO at the selected channel center");
@@ -280,6 +288,11 @@ int decode_iq(int argc, char** argv) {
   if (protocol == "nr")
     nr = std::make_unique<NrReceiver>(
         rate, frequency, [&](NrMib m) { deliver(nr_packet(m, rate)); }, true, nr_context);
+  std::unique_ptr<NbiotReceiver> nbiot;
+  if (protocol == "nbiot")
+    nbiot = std::make_unique<NbiotReceiver>(
+        rate, static_cast<std::int32_t>(nbiot_offset),
+        [&](NbiotBlock b) { deliver(nbiot_packet(b, rate)); }, true, true);
 #endif
   std::unique_ptr<uwb::HrpReceiver> hrp;
   if (protocol == "uwb")
@@ -318,7 +331,7 @@ int decode_iq(int argc, char** argv) {
 #else
     throw std::runtime_error("Use the bundled GPS worker for GPS IQ decoding");
 #endif
-  } else if (protocol == "nr") {
+  } else if (protocol == "nr" || protocol == "nbiot") {
     // Constructed above (LTE worker builds only).
   } else if (dsrc_all)
     dsrc_bank = std::make_unique<DsrcAllChannels>(rate, deliver);
@@ -345,6 +358,7 @@ int decode_iq(int argc, char** argv) {
 #ifdef AIRWOLF_LTE
     if (lte) lte->consume_float(buffer.data(), n * 2, done);
     if (nr) nr->consume_float(buffer.data(), n * 2, done);
+    if (nbiot) nbiot->consume_float(buffer.data(), n * 2, done);
 #endif
 #ifdef AIRWOLF_LORA
     if (lora) lora->consume_float(buffer.data(), n * 2, done);
@@ -366,6 +380,10 @@ int decode_iq(int argc, char** argv) {
     if (lte->dropped_samples) throw std::runtime_error("Offline LTE decode lost samples");
   }
   if (nr) nr->finish();
+  if (nbiot) {
+    nbiot->finish();
+    if (nbiot->dropped_samples) throw std::runtime_error("Offline NB-IoT decode lost samples");
+  }
 #endif
 #ifdef AIRWOLF_LORA
   if (lora) lora->finish();
@@ -414,6 +432,7 @@ int decode_iq(int argc, char** argv) {
     if (protocol == "lte") write_lte_metadata(std::cout, p, source.first);
 #ifdef AIRWOLF_LTE
     if (protocol == "nr") write_nr_metadata(std::cout, p);
+    if (protocol == "nbiot") write_nbiot_metadata(std::cout, p);
 #endif
 #ifdef AIRWOLF_GPS
     if (protocol == "gps") write_gps_metadata(std::cout, p, source.first);

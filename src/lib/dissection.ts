@@ -77,6 +77,7 @@ export function dissectionRequest(
         deviceSerial,
         gpsPrn,
         lteChannel,
+        nbiotChannel,
         lora,
       }) => ({
         // An HRP UWB PSDU is an 802.15.4 MAC frame.
@@ -98,6 +99,7 @@ export function dissectionRequest(
         deviceSerial,
         gpsPrn,
         lteChannel,
+        nbiotChannel,
         lora,
       }),
     ),

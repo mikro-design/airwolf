@@ -416,8 +416,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         // All-channel DSRC frames carry their own channel; the LO is the band center.
         centerFrequencyHz: dsrcAllChannels(e.config)
           ? ALL_CHANNELS_HZ
-          : p.frequencyHz +
-            (['none', 'wifi', 'lte', 'nr', 'uwb'].includes(p.protocol) ? 0 : p.sampleRateHz / 4),
+          : receiverCenterHz(p.protocol, p.frequencyHz, p.sampleRateHz),
         config: e.config,
         epochMs: p.time - ((p.gpsNavFirstSample ?? p.firstSample) * 1000) / p.sampleRateHz,
         synthetic: p.synthetic,

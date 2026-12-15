@@ -8,6 +8,7 @@ const { validateEsbSettings } = require('./esb-context.cjs');
 const { validateCustomSettings } = require('./custom-context.cjs');
 const { validateDsrcSettings } = require('./dsrc-context.cjs');
 const { validTuning: nrTuning, validateNrContext } = require('./nr-context.cjs');
+const { validTuning: nbiotTuning } = require('./nbiot-context.cjs');
 const { DECODERS, wifiChannel } = require('./radio-channels.cjs');
 function validateLteContext(context) {
   if (
@@ -150,6 +151,11 @@ function validate(config) {
     !nrTuning(Math.round(config.frequency * 1e6), config.sampleRate * 1e6)
   )
     throw new Error('5G NR requires 400–6000 MHz at 16 or 20 MS/s');
+  if (
+    config.decoder === 'nbiot' &&
+    !nbiotTuning(Math.round(config.frequency * 1e6), config.sampleRate * 1e6)
+  )
+    throw new Error('NB-IoT requires a 450–2690 MHz carrier');
   if (config.nrContext !== undefined) {
     if (config.decoder !== 'nr') throw new Error('NR receive context requires NR decoding');
     validateNrContext(config.nrContext, Math.round(config.frequency * 1e6));

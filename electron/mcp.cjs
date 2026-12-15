@@ -157,7 +157,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        protocol: { type: 'string', description: 'e.g. ble, zigbee, 15p4, wifi, lte, uwb' },
+        protocol: { type: 'string', description: 'e.g. ble, zigbee, 15p4, wifi, lte, nbiot, uwb' },
         address: {
           type: 'string',
           description: 'Bytes to find in the frame, either byte order (00:12:4B:…, 0x1234)',

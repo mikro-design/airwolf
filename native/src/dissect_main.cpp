@@ -316,9 +316,10 @@ void prepare_ble(Packet& packet, const uint8_t* header,
   }
 }
 unsigned lte_payload_offset(const uint8_t* data, uint32_t size) {
-  // LTE RRC by logical channel; a 5G NR SS/PBCH block's BCCH-BCH-Message.
-  for (const auto* name :
-       {"lte-rrc.bcch.bch", "lte-rrc.bcch.dl.sch", "lte-rrc.pcch", "nr-rrc.bcch.bch"}) {
+  // LTE RRC by logical channel; a 5G NR SS/PBCH block's BCCH-BCH-Message;
+  // NB-IoT's MIB-NB and SIB1-NB.
+  for (const auto* name : {"lte-rrc.bcch.bch", "lte-rrc.bcch.dl.sch", "lte-rrc.pcch",
+                           "nr-rrc.bcch.bch", "lte-rrc.bcch.bch.nb", "lte-rrc.bcch.dl.sch.nb"}) {
     const auto name_size = std::strlen(name);
     const auto padded = (name_size + 3) & ~size_t(3);
     const auto prefix = static_cast<unsigned>(padded + 8);
@@ -327,10 +328,11 @@ unsigned lte_payload_offset(const uint8_t* data, uint32_t size) {
       continue;
     bool zeros = true;
     for (size_t i = 4 + name_size; i < prefix; ++i) zeros &= data[i] == 0;
-    // A MIB (LTE or NR) is exactly 24 bits.
+    // A MIB (LTE or NR) is exactly 24 bits; a MIB-NB is 34 bits in 5 bytes.
     const bool mib =
         !std::strcmp(name, "lte-rrc.bcch.bch") || !std::strcmp(name, "nr-rrc.bcch.bch");
-    if (!zeros || (mib && size != prefix + 3)) continue;
+    const bool mib_nb = !std::strcmp(name, "lte-rrc.bcch.bch.nb");
+    if (!zeros || (mib && size != prefix + 3) || (mib_nb && size != prefix + 5)) continue;
     return prefix;
   }
   throw std::runtime_error("Unsupported RRC exported PDU");
@@ -886,7 +888,7 @@ std::string dissect(const std::vector<uint8_t>& input, uint32_t selected) {
     // 8192 covers a non-aggregated HT MPDU carrying a maximum A-MSDU.
     if (!size ||
         size > 8192 + (family == 147   ? 20
-                       : family == 252 ? 28
+                       : family == 252 ? 32
                                        : 0) ||
         pos + 16 + size > input.size() || usec >= 1000000 || u32(input.data() + pos + 12) != size)
       throw std::runtime_error("Invalid packet record");

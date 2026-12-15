@@ -489,6 +489,21 @@ On real air (macOS, HackRF with the RF amp on, indoors), an n1 cell at SSB 2158.
 
 The Discovery band search later found an n28 cell there (SSB 763.45 MHz, PCI 98). No NR cell was found in n3, n7, n8, n20 or n78. 30 kHz reception is tested with generated signals only.
 
+## NB-IoT cells
+
+Choose **NB-IoT** and the carrier frequency (450–2690 MHz) at 8, 10, 16 or 20 MS/s. The receiver tunes 250 kHz above the carrier, so the HackRF's DC spike stays outside the 180 kHz NB-IoT channel, and filters the carrier down to 1.92 MS/s. It searches for the narrowband synchronization signals (NPSS, then NSSS for the cell ID, 0–503), decodes the MIB-NB from the NPBCH and then the SIB1-NB the MIB-NB schedules. Every row passed its CRC. Tuning errors up to ±24 kHz are found and removed.
+
+Each row is labelled by NCellID:
+
+- **BCCH-BCH · MIB-NB**: SFN MSBs, hyper-frame LSBs, SIB1-NB scheduling (repetitions and size), value tag, access barring and the operation mode (standalone, guard band or in-band).
+- **BCCH-DL-SCH · SIB1-NB**: the cell's network (PLMN), tracking area, cell identity, band, cell selection and the scheduling of the other SIBs. One row per 256-frame SIB1-NB period; the decoder combines repetitions until the CRC passes.
+
+Selecting a row shows the native RRC fields. Capture metadata gives the full SFN and subframe of the first subframe used, the number of subframes combined, antenna ports, the frequency offset removed, and the NRS **SNR**, **RSRP** (dBFS, which depends on gain like LTE's) and **RSRQ**. PCAP export uses the `lte-rrc.bcch.bch.nb` and `lte-rrc.bcch.dl.sch.nb` exported PDUs (link type 252); reimported rows are **unchecked**. Saved IQ of a row replays with the carrier offset, and the CRC is checked again from the selected samples.
+
+Tested with generated signals only (standalone carriers from 0 dB SNR, 8/10/16 MS/s, offsets to ±24 kHz, with sample gaps and noise-only input). It has not been tested on real cells, in guard-band or in-band operation, or with Pluto. NB-IoT broadcasts are cell broadcasts and identify the operator's cell, not phones or devices.
+
+Not implemented: paging, SIBs other than SIB1-NB, non-anchor carriers, Discovery, LTE-M, uplink and user traffic.
+
 ## LoRa reception and IQ replay
 
 Choose **LoRa**, set the transmitter frequency (868.100 MHz initially), and choose

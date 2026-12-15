@@ -39,7 +39,7 @@ Each packet has:
 - seq: increasing number, unique for this session. Pass the last seq you saw as since_seq to get only newer ones.
 - time: seconds since 1970 (host clock) when the tee sent it.
 - source: "live" (from the radio now) or "replay" (decoded from a stored IQ take; take = its id).
-- protocol: ble | zigbee | 15p4 | wifi | lte | nr | lora | gps | enocean | enocean2 | esb | dsrc | custom | uwb.
+- protocol: ble | zigbee | 15p4 | wifi | lte | nr | nbiot | lora | gps | enocean | enocean2 | esb | dsrc | custom | uwb.
 - integrity: "valid" (checksum passed: the bytes are right), "invalid" (checksum failed: corrupted or misdecoded), "unchecked" (the protocol has no checksum).
 - hex: the frame bytes as received. BLE: from the access address through the CRC. 802.15.4/Zigbee: the MAC frame including the FCS. Wi-Fi: the 802.11 MAC frame. Addresses inside are mostly little-endian.
 - length: byte count. channel, frequencyHz: where it was received. sampleRateHz, firstSample, endSample: its position in the receiver's sample stream.

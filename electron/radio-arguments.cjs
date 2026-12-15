@@ -4,9 +4,9 @@ const fsw = require('./fsw.cjs');
 const { loraArguments } = require('./lora-context.cjs');
 const { esbArguments } = require('./esb-context.cjs');
 const { customArguments } = require('./custom-context.cjs');
-// The receiver program for a decoder; GPS, LTE/NR and LoRa have their own.
+// The receiver program for a decoder; GPS, LTE/NR/NB-IoT and LoRa have their own.
 function executable(decoder) {
-  const own = { gps: 'gps', lte: 'lte', nr: 'lte', lora: 'lora' }[decoder];
+  const own = { gps: 'gps', lte: 'lte', nr: 'lte', nbiot: 'lte', lora: 'lora' }[decoder];
   if (own)
     return nativeBinary(
       `airwolf-${own}-radio`,

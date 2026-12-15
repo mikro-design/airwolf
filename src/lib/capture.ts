@@ -8,8 +8,9 @@ import {
 } from './lora-capture';
 import { ltePduPrefix } from './lte';
 import { nrPduPrefix } from './nr';
+import { NBIOT_CHANNELS, NBIOT_SIB1_BYTES, nbiotPduPrefix } from './nbiot';
 import { decode, MAX_FRAME_BYTES } from './decoder';
-import type { Frame, LoraMetadata, LteChannel, Protocol } from './types';
+import type { Frame, LoraMetadata, LteChannel, NbiotChannel, Protocol } from './types';
 import { connectionFromFrame } from './ble-connection';
 import { EnOceanProfileContext } from './enocean-profile';
 import { ZigbeeCounterContext } from './zigbee-counters';
@@ -141,6 +142,7 @@ class RecordReader {
       radioProtocol: Protocol = 'enocean',
       frequency: number | null = null,
       lteChannel: LteChannel | undefined,
+      nbiotChannel: NbiotChannel | undefined,
       nr = false,
       lora: LoraMetadata | undefined;
     if (link === 252) {
@@ -165,7 +167,21 @@ class RecordReader {
         nr = true;
         skip = nrPrefix.length;
       }
-      if (!lteChannel && !nr) throw new Error('Unsupported RRC exported PDU');
+      for (const channel of NBIOT_CHANNELS) {
+        const prefix = nbiotPduPrefix(channel),
+          length = size - prefix.length;
+        if (
+          !lteChannel &&
+          !nr &&
+          (channel === 'bcch-bch' ? length === 5 : NBIOT_SIB1_BYTES.includes(length)) &&
+          prefix.every((b, n) => view.getUint8(offset + n) === b)
+        ) {
+          nbiotChannel = channel;
+          skip = prefix.length;
+          break;
+        }
+      }
+      if (!lteChannel && !nr && !nbiotChannel) throw new Error('Unsupported RRC exported PDU');
     }
     if (
       link === 147 &&
@@ -226,7 +242,9 @@ class RecordReader {
       link === 252
         ? nr
           ? 'nr'
-          : 'lte'
+          : nbiotChannel
+            ? 'nbiot'
+            : 'lte'
         : link === 105 || link === RADIOTAP_LINK
           ? 'wifi'
           : link === 147 || link === LORATAP_LINK
@@ -252,6 +270,7 @@ class RecordReader {
         channel: bleRadio?.channel ?? tap?.channel ?? undefined,
         rssi: bleRadio?.rssi ?? tap?.rssi,
         lteChannel,
+        nbiotChannel,
         lora,
       },
     );
@@ -449,7 +468,7 @@ export function pcapLinkFor(frame: Frame, bleRadio = hasBleRadioMetadata(frame))
   // LoRaTap: Wireshark dissects it on its own; see lora-capture.ts.
   if (p === 'lora') return { linkType: LORATAP_LINK, snaplen: LORATAP_SNAPLEN };
   if (isEnOcean(p)) return { linkType: 147, snaplen: MAX_FRAME_BYTES };
-  if (p === 'lte' || p === 'nr') return { linkType: 252, snaplen: 4128 };
+  if (p === 'lte' || p === 'nr' || p === 'nbiot') return { linkType: 252, snaplen: 4128 };
   // Radiotap keeps rate, PHY, HT parameters, channel and signal; its flags
   // say per frame whether an FCS is present.
   if (p === 'wifi')
@@ -490,6 +509,13 @@ function checkRecord(f: Frame, linkType: number) {
     throw new Error('Invalid LTE radio payload');
   if (f.protocol === 'nr' && f.bytes.length !== 3) throw new Error('Invalid NR MIB payload');
   if (
+    f.protocol === 'nbiot' &&
+    (f.nbiotChannel === 'bcch-dl-sch'
+      ? !NBIOT_SIB1_BYTES.includes(f.bytes.length)
+      : f.bytes.length !== 5)
+  )
+    throw new Error('Invalid NB-IoT broadcast payload');
+  if (
     isEnOcean(f.protocol) &&
     (f.protocol === 'enocean'
       ? f.bytes.length < 6 || f.bytes.length > 21
@@ -507,7 +533,13 @@ function checkRecord(f: Frame, linkType: number) {
 export function pcapRecord(f: Frame, linkType: number): Uint8Array<ArrayBuffer> {
   checkRecord(f, linkType);
   const prefix =
-    f.protocol === 'lte' ? ltePduPrefix(f.lteChannel) : f.protocol === 'nr' ? nrPduPrefix() : null;
+    f.protocol === 'lte'
+      ? ltePduPrefix(f.lteChannel)
+      : f.protocol === 'nr'
+        ? nrPduPrefix()
+        : f.protocol === 'nbiot'
+          ? nbiotPduPrefix(f.nbiotChannel ?? 'bcch-bch')
+          : null;
   // Link types whose record is a radio header followed by the frame.
   const wrapped =
     linkType === LORATAP_LINK

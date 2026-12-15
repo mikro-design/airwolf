@@ -138,6 +138,7 @@ export function deriveReceiver(c: ReceiverChoices) {
     c.profileId === 'lora' ||
     c.profileId === 'lte' ||
     c.profileId === 'nr' ||
+    c.profileId === 'nbiot' ||
     c.profileId === 'custom' ||
     presets.some((p) => p.decoder !== 'none');
   const bleDataChannel = c.profileId === 'ble' && channel !== undefined && channel < 37;
@@ -172,13 +173,17 @@ export function deriveReceiver(c: ReceiverChoices) {
               ? (sampleRate === 16 || sampleRate === 20) && frequency >= 400 && frequency <= 6000
                 ? 'nr'
                 : 'none'
-              : (preset?.decoder === 'uwb' && sampleRate !== UWB_SAMPLE_RATE) ||
-                  (preset?.decoder === 'wifi' && sampleRate !== 20) ||
-                  (preset?.decoder === 'esb' && !esbSettings) ||
-                  (preset?.decoder === 'dsrc' &&
-                    (sampleRate === 8 || (preset.channel === 0 && sampleRate !== 20)))
-                ? 'none'
-                : (preset?.decoder ?? 'none');
+              : c.profileId === 'nbiot'
+                ? frequency >= 450 && frequency <= 2690
+                  ? 'nbiot'
+                  : 'none'
+                : (preset?.decoder === 'uwb' && sampleRate !== UWB_SAMPLE_RATE) ||
+                    (preset?.decoder === 'wifi' && sampleRate !== 20) ||
+                    (preset?.decoder === 'esb' && !esbSettings) ||
+                    (preset?.decoder === 'dsrc' &&
+                      (sampleRate === 8 || (preset.channel === 0 && sampleRate !== 20)))
+                  ? 'none'
+                  : (preset?.decoder ?? 'none');
   const blePhy = decoder === 'ble' ? (bleDataChannel ? c.blePhy : c.blePrimaryPhy) : undefined;
   const bleFollow =
     c.backend === 'hackrf' &&

@@ -136,6 +136,13 @@ These references support channel tuning only. No Wi-Fi/LTE PHY reception or conf
 
 No NR conformance is claimed; see the user guide for what was tested.
 
+## NB-IoT anchor carriers
+
+- **Synchronization and broadcast channel:** 3GPP TS 36.211 §10.2.7 (NPSS/NSSS), §10.2.4 (NPBCH) and §10.2.3 (NPDSCH), TS 36.212 (NPBCH and NPDSCH coding) and TS 36.213 §16.4.1.3 (SIB1-NB scheduling, repetitions and start frames), via the bundled srsRAN library and `native/lte/nbiot_bridge.c` and `nbiot_schedule.h`.
+- **MIB-NB and SIB1-NB:** TS 36.331 `BCCH-BCH-Message-NB` and `BCCH-DL-SCH-Message-NB`, decoded independently in `src/lib/nbiot.ts` (MIB-NB) and by the bundled LTE RRC dissector.
+
+No NB-IoT conformance is claimed; see the user guide for what was tested.
+
 ## Proprietary RF
 
 There is no single normative reference for generic proprietary RF. Each preset needs its own product/protocol definition and version. A transceiver datasheet defines configurable radio capabilities, not necessarily the packet format selected by a product's firmware. Retain raw bytes and mark unresolved fields until a defensible mapping exists.

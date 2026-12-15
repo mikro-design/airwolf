@@ -3,9 +3,9 @@
 const { nativeBinary } = require('./native-binary.cjs');
 const { validatePacket } = require('./radio-packet.cjs');
 const MAX_SAMPLES = 134217728;
-// The IQ analysis program; GPS, LTE/NR and LoRa decode with their receivers.
+// The IQ analysis program; GPS, LTE/NR/NB-IoT and LoRa decode with their receivers.
 function executable(decoder = '') {
-  const own = { gps: 'gps', lte: 'lte', nr: 'lte', lora: 'lora' }[decoder];
+  const own = { gps: 'gps', lte: 'lte', nr: 'lte', nbiot: 'lte', lora: 'lora' }[decoder];
   return own
     ? nativeBinary(`airwolf-${own}-radio`, process.env[`AIRWOLF_${own.toUpperCase()}_RADIO_PATH`])
     : nativeBinary('airwolf-iq', process.env.AIRWOLF_IQ_PATH);
@@ -110,6 +110,14 @@ function observationDistance(packet, reference) {
       reference.nrHalfFrame !== packet.nrHalfFrame ||
       reference.nrSsbIndex !== packet.nrSsbIndex ||
       reference.nrSsbFrequencyHz !== packet.nrSsbFrequencyHz)
+  )
+    return Infinity;
+  // NB-IoT broadcasts repeat their bytes: tell occurrences apart by cell and frame.
+  if (
+    packet.protocol === 'nbiot' &&
+    (reference.nbiotCell !== packet.nbiotCell ||
+      reference.nbiotSfn !== packet.nbiotSfn ||
+      reference.nbiotChannel !== packet.nbiotChannel)
   )
     return Infinity;
   // Downlink and uplink frames can carry identical bytes; keep the link apart.

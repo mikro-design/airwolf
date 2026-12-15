@@ -86,6 +86,8 @@ export function addressExample(protocol: Protocol | string): string {
       return 'E7E7E7E7E7';
     case 'gps':
       return 'PRN, e.g. 12';
+    case 'nbiot':
+      return 'Cell ID, e.g. 17';
     case 'enocean':
     case 'enocean2':
       return '0x0123ABCD';

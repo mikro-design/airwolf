@@ -25,10 +25,13 @@ function validateDsrcSettings(config) {
     );
   if (![10, 16, 20].includes(config.sampleRate)) throw new Error('DSRC requires 10, 16 or 20 MS/s');
 }
+// NB-IoT keeps its 180 kHz carrier this far below the LO (native channel.hpp).
+const NBIOT_LO_OFFSET_HZ = 250000;
 // The LO for a receive configuration (frequency in MHz, rate in Hz):
 // narrowband decoders tune a quarter sample rate above the channel.
 function receiverCenterHz(decoder, frequencyHz, rateHz) {
   if (decoder === 'dsrc' && frequencyHz === ALL_CHANNELS_HZ) return frequencyHz;
+  if (decoder === 'nbiot') return frequencyHz + NBIOT_LO_OFFSET_HZ;
   return (
     frequencyHz +
     (['none', 'wifi', 'lte', 'nr', 'uwb'].includes(decoder || 'none') ? 0 : rateHz / 4)
@@ -68,6 +71,7 @@ module.exports = {
   dsrcChannel,
   validateDsrcSettings,
   receiverCenterHz,
+  NBIOT_LO_OFFSET_HZ,
   dsrcFcs,
   validateDsrcPacket,
 };
