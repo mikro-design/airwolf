@@ -3,6 +3,7 @@ import {
   Car,
   Check,
   Crosshair,
+  Gauge,
   Hexagon,
   Leaf,
   Mouse,
@@ -26,6 +27,7 @@ const PROTOCOL_ICONS: Record<string, LucideIcon> = {
   wifi: Wifi,
   lte: RadioTower,
   nr: Signal,
+  nbiot: Gauge,
   zigbee: Hexagon,
   ble: Bluetooth,
   dsrc: Car,
@@ -49,6 +51,7 @@ const SIDEBAR_PROTOCOLS = [
   'wifi',
   'lte',
   'nr',
+  'nbiot',
   'lora',
   'gps',
 ];

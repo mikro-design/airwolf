@@ -6,6 +6,7 @@ import { dsrcPacketMetadata } from './dsrc';
 import { esbPacketMetadata, packetBlePhy } from './esb';
 import { gpsMetadata } from './gps';
 import { nrPacketMetadata } from './nr';
+import { nbiotPacketMetadata } from './nbiot';
 import type { Frame, NativePacket } from './types';
 
 export function liveFrame(
@@ -26,6 +27,7 @@ export function liveFrame(
         periodicEvent: packet.periodicEvent,
         bleAuxType: packet.bleAuxType,
         lteChannel: packet.lteChannel,
+        nbiotChannel: packet.nbiotChannel,
         lteRnti: packet.lteRnti,
         lora: packet.lora,
         uwb: packet.uwb,
@@ -84,6 +86,7 @@ export function liveFrame(
         }
       : {}),
     ...nrPacketMetadata(packet),
+    ...nbiotPacketMetadata(packet),
     fecErrors: packet.fecErrors,
     deviceSerial: packet.deviceSerial,
     captureEpoch: packet.captureEpoch,

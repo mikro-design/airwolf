@@ -51,7 +51,7 @@ export const profiles: Profile[] = [
     target: 'Partial',
     readiness: 'Experimental RX',
     frequency: 1842.5,
-    note: 'Native cell search following up to three cells at once, with CRC-verified PBCH/MIB at all four input rates. Full-band SI-RNTI and P-RNTI reception adds scheduled system information and paging; selected payloads use native RRC inspection. Saved live IQ reproduces MIB, SIB1/2/3/4/7 and paging exactly. Ordinary FDD/TDD paging has generated tests. LTE-M/NB-IoT, all scheduling configurations, UE user traffic, uplink and cellular decryption remain unsupported.',
+    note: 'Native cell search following up to three cells at once, with CRC-verified PBCH/MIB at all four input rates. Full-band SI-RNTI and P-RNTI reception adds scheduled system information and paging; selected payloads use native RRC inspection. Saved live IQ reproduces MIB, SIB1/2/3/4/7 and paging exactly. Ordinary FDD/TDD paging has generated tests. LTE-M, all scheduling configurations, UE user traffic, uplink and cellular decryption remain unsupported.',
   },
   {
     id: 'nr',
@@ -64,6 +64,18 @@ export const profiles: Profile[] = [
     readiness: 'Experimental RX',
     frequency: 2156,
     note: 'Native SS/PBCH block search over the sync raster in the sampled band at 16 or 20 MS/s: PSS/SSS give the physical cell ID, and the PBCH CRC verifies the MIB. Without a replay context, a second block of the same cell must confirm the frame timing. 15 kHz SSBs below 3 GHz and 30 kHz SSBs from 3 GHz; 30 kHz SSBs below 3 GHz (as on some n41 cells) are not searched. Only the strongest cell at each raster position decodes, and weak DSS cells decode a fraction of their blocks. SIB1, paging, FR2 and user traffic are not implemented.',
+  },
+  {
+    id: 'nbiot',
+    name: 'NB-IoT · anchor carrier',
+    short: 'NB-IoT',
+    family: 'Cellular',
+    modes: 'NPSS/NSSS cell search · MIB-NB · SIB1-NB',
+    bands: 'FDD NB-IoT bands, 450–2690 MHz',
+    target: 'Partial',
+    readiness: 'Experimental RX',
+    frequency: 806,
+    note: 'Native search of one 180 kHz anchor carrier at any input rate: NPSS timing and NSSS cell ID, then the CRC-verified MIB-NB (NPBCH, combining up to eight 80 ms blocks) and SIB1-NB (NPDSCH, every scheduled repetition combined), with Rel-13 and Rel-14 scrambling. Selected payloads use native RRC inspection. Generated standalone carriers decode at 8–20 MS/s with ±300 kHz tuning offsets, ±24 kHz carrier offsets and −12 dB SNR in 1.92 MHz, next to LTE-like interference. In-band and guard-band carriers, TDD, real cells, paging, other SIBs and user traffic are not yet verified or implemented.',
   },
   {
     id: 'zigbee',

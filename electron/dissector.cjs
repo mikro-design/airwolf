@@ -14,11 +14,23 @@ const LTE_CHANNELS = {
   'bcch-dl-sch': 'lte-rrc.bcch.dl.sch',
   pcch: 'lte-rrc.pcch',
 };
+const NBIOT_CHANNELS = {
+  'bcch-bch': 'lte-rrc.bcch.bch.nb',
+  'bcch-dl-sch': 'lte-rrc.bcch.dl.sch.nb',
+};
 // Exported PDU naming the RRC dissector: LTE by logical channel; a 5G NR
-// SS/PBCH block carries the BCCH-BCH-Message (MIB).
+// SS/PBCH block carries the BCCH-BCH-Message (MIB); NB-IoT its MIB-NB and SIB1-NB.
 function ltePrefix(frame) {
   const name =
-    frame.protocol === 'nr' ? 'nr-rrc.bcch.bch' : LTE_CHANNELS[frame.lteChannel ?? 'bcch-bch'];
+    frame.protocol === 'nr'
+      ? 'nr-rrc.bcch.bch'
+      : frame.protocol === 'nbiot'
+        ? Object.hasOwn(NBIOT_CHANNELS, frame.nbiotChannel)
+          ? NBIOT_CHANNELS[frame.nbiotChannel]
+          : undefined
+        : Object.hasOwn(LTE_CHANNELS, frame.lteChannel ?? 'bcch-bch')
+          ? LTE_CHANNELS[frame.lteChannel ?? 'bcch-bch']
+          : undefined;
   if (typeof name !== 'string') throw new Error('Invalid LTE logical channel');
   const length = (name.length + 3) & ~3;
   const prefix = Buffer.alloc(4 + length + 4);
@@ -38,7 +50,7 @@ const BLE_AUX_TYPES = ['aux-adv', 'aux-chain', 'aux-sync', 'aux-scan-response'];
 const isEnOcean = (frame) => frame?.protocol === 'enocean' || frame?.protocol === 'enocean2';
 const executable = () => nativeBinary('airwolf-decode', process.env.AIRWOLF_DECODER_PATH);
 function familyOf(frame) {
-  return frame.protocol === 'lte' || frame.protocol === 'nr'
+  return frame.protocol === 'lte' || frame.protocol === 'nr' || frame.protocol === 'nbiot'
     ? 252
     : frame.protocol === 'wifi'
       ? frame.hasFcs === false
@@ -81,6 +93,7 @@ function validateRequest(request) {
         'wifi',
         'lte',
         'nr',
+        'nbiot',
         'enocean',
         'enocean2',
         'lora',
@@ -115,6 +128,11 @@ function validateRequest(request) {
         throw new Error('Invalid LTE MIB');
     }
     if (f.protocol === 'nr' && f.bytes.length !== 3) throw new Error('Invalid NR MIB');
+    if (f.protocol === 'nbiot') {
+      ltePrefix(f);
+      if (f.nbiotChannel === 'bcch-bch' && f.bytes.length !== 5)
+        throw new Error('Invalid NB-IoT MIB');
+    }
     if (f.protocol === 'ble') {
       if (
         (f.channel != null && (!Number.isInteger(f.channel) || f.channel < 0 || f.channel > 39)) ||
@@ -187,7 +205,7 @@ function pcap(request) {
   buffer.writeUInt16LE(2, 4);
   buffer.writeUInt16LE(4, 6);
   buffer.writeUInt32LE(
-    MAX_FRAME_BYTES + (family === 252 ? 28 : family === BLE_CONTEXT_LINK ? BLE_CONTEXT_SIZE : 0),
+    MAX_FRAME_BYTES + (family === 252 ? 32 : family === BLE_CONTEXT_LINK ? BLE_CONTEXT_SIZE : 0),
     16,
   );
   buffer.writeUInt32LE(family, 20);

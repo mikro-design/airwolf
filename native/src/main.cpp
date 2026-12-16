@@ -7,6 +7,7 @@
 #ifdef AIRWOLF_LTE
 #include "receiver.hpp"
 #include "nr_packet.hpp"
+#include "nbiot_packet.hpp"
 #endif
 #include "dsp.hpp"
 #include "ring.hpp"
@@ -239,7 +240,7 @@ Config parse(int argc, char** argv) {
           value != "15p4" && value != "enocean" && value != "enocean2" && value != "wifi" &&
           value != "esb" && value != "dsrc"
 #ifdef AIRWOLF_LTE
-          && value != "lte" && value != "nr"
+          && value != "lte" && value != "nr" && value != "nbiot"
 #endif
 #ifdef AIRWOLF_LORA
           && value != "lora"
@@ -414,6 +415,10 @@ Config parse(int argc, char** argv) {
   } else if (c.decoder == "lte") {
     if (c.frequency < 450000000ULL || c.frequency > 6000000000ULL)
       throw std::runtime_error("LTE requires a supported downlink center");
+  } else if (c.decoder == "nbiot") {
+    // Anchor carriers in the FDD NB-IoT bands (TS 36.101 5.5F), 450-2690 MHz.
+    if (c.frequency < 450000000ULL || c.frequency > 2690000000ULL)
+      throw std::runtime_error("NB-IoT requires a 450-2690 MHz carrier");
   } else if (c.decoder == "nr") {
     if (c.frequency < 400000000ULL || c.frequency > 6000000000ULL)
       throw std::runtime_error("5G NR requires a 400-6000 MHz tuning");
@@ -480,7 +485,13 @@ Config parse(int argc, char** argv) {
 // wideband ones, power-only reception and all-channel DSRC tune it there.
 bool offset_tuned(const Config& c) {
   return c.decoder != "none" && c.decoder != "wifi" && c.decoder != "lte" && c.decoder != "nr" &&
-         !(c.decoder == "dsrc" && dsrc_all_channels(c.frequency));
+         c.decoder != "nbiot" && !(c.decoder == "dsrc" && dsrc_all_channels(c.frequency));
+}
+// LO frequency for a channel. NB-IoT keeps its narrow carrier a fixed offset
+// below the LO, inside the LTE front end's passband.
+std::uint64_t tuned_center(const Config& c, std::uint64_t channel) {
+  if (c.decoder == "nbiot") return channel + nbiot_lo_offset_hz;
+  return receiver_center(channel, c.rate, offset_tuned(c));
 }
 struct Acquisition {
   Ring<> ring;
@@ -542,6 +553,8 @@ struct Snapshot {
                 lte_si_queue_drops = 0;
   std::uint32_t lte_required_sample_rate = 0;
   std::uint64_t nr_searches = 0, nr_unconfirmed = 0, nr_skipped = 0;
+  std::uint64_t nbiot_syncs = 0, nbiot_cells = 0, nbiot_unconfirmed = 0, nbiot_sib1_failures = 0,
+                nbiot_lost = 0;
   bool lte_bandwidth_limited = false;
   std::string ble_phy{};
 #ifdef AIRWOLF_GPS
@@ -633,15 +646,16 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
   PowerTrack power{config.rate};
   auto deliver = [&](Packet packet) {
     if (!packet.capture_epoch && !packet.sample_rate && packet.protocol != "lte" &&
-        packet.protocol != "nr" && packet.protocol != "gps")
+        packet.protocol != "nr" && packet.protocol != "nbiot" && packet.protocol != "gps")
       packet.level_db = static_cast<float>(power.level(packet.first_sample, packet.end_sample));
     if (history)
       packet.iq_token = history->retain(packet.first_sample,
                                         packet.protocol == "lora" ? packet.lora_replay_end_sample
                                                                   : packet.end_sample,
-                                        packet.protocol == "lte"  ? config.rate / 4
-                                        : packet.protocol == "nr" ? config.rate / 50
-                                                                  : config.rate / 10000);
+                                        packet.protocol == "lte"     ? config.rate / 4
+                                        : packet.protocol == "nbiot" ? config.rate / 2
+                                        : packet.protocol == "nr"    ? config.rate / 50
+                                                                     : config.rate / 10000);
     output.packet(std::move(packet));
   };
   SpectrumStream spectrum{double(config.rate)};
@@ -651,16 +665,16 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
         parse_mask(config.mask), config.mask_pre, config.mask_post, config.mask_dir,
         [&output](std::string line) { output.notice(std::move(line)); },
         [&state] { return state.epoch_ms.load(); });
-    spectrum.set_trigger(mask->thresholds(
-        fft_size, double(receiver_center(config.frequency, config.rate, offset_tuned(config))),
-        config.rate));
+    spectrum.set_trigger(
+        mask->thresholds(fft_size, double(tuned_center(config, config.frequency)), config.rate));
   }
   std::unique_ptr<ChannelReceiver> decoder;
   std::unique_ptr<DsrcAllChannels> dsrc_bank;
   if (config.decoder == "dsrc" && dsrc_all_channels(config.frequency))
     dsrc_bank = std::make_unique<DsrcAllChannels>(config.rate, deliver);
   else if (config.decoder != "none" && config.decoder != "wifi" && config.decoder != "lte" &&
-           config.decoder != "nr" && config.decoder != "lora" && config.decoder != "gps")
+           config.decoder != "nr" && config.decoder != "nbiot" && config.decoder != "lora" &&
+           config.decoder != "gps")
     decoder = std::make_unique<ChannelReceiver>(
         config.decoder, config.channel, config.rate, deliver, config.ble_address,
         config.ble_crc_init,
@@ -700,6 +714,11 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
   if (config.decoder == "nr")
     nr = std::make_unique<NrReceiver>(config.rate, config.frequency,
                                       [&](NrMib mib) { deliver(nr_packet(mib, config.rate)); });
+  std::unique_ptr<NbiotReceiver> nbiot;
+  if (config.decoder == "nbiot")
+    nbiot = std::make_unique<NbiotReceiver>(
+        config.rate, -static_cast<std::int32_t>(nbiot_lo_offset_hz),
+        [&](NbiotBlock block) { deliver(nbiot_packet(block, config.rate)); });
 #endif
 #ifdef AIRWOLF_LORA
   LoraOptions lora_options;
@@ -765,6 +784,7 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
 #ifdef AIRWOLF_LTE
     if (lte) lte->consume(block->iq.data(), block->size, block->first_sample);
     if (nr) nr->consume(block->iq.data(), block->size, block->first_sample);
+    if (nbiot) nbiot->consume(block->iq.data(), block->size, block->first_sample);
 #endif
 #ifdef AIRWOLF_LORA
     if (lora) lora->consume(block->iq.data(), block->size, block->first_sample);
@@ -842,6 +862,17 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
         snap.nr_unconfirmed = nr->unconfirmed.load();
         snap.nr_skipped = nr->skipped_samples.load();
       }
+      if (nbiot) {
+        snap.decoded = nbiot->frames.load();
+        snap.candidates = nbiot->candidates.load();
+        snap.dropped += nbiot->dropped_samples.load();
+        snap.crc_failures = nbiot->sib1_failures.load();
+        snap.nbiot_syncs = nbiot->syncs.load();
+        snap.nbiot_cells = nbiot->cells.load();
+        snap.nbiot_unconfirmed = nbiot->unconfirmed.load();
+        snap.nbiot_sib1_failures = nbiot->sib1_failures.load();
+        snap.nbiot_lost = nbiot->lost.load();
+      }
 #endif
 #ifdef AIRWOLF_LORA
       if (lora) {
@@ -866,6 +897,7 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
 #ifdef AIRWOLF_LTE
   if (lte) lte->finish();
   if (nr) nr->finish();
+  if (nbiot) nbiot->finish();
 #endif
 #ifdef AIRWOLF_LORA
   if (lora) lora->finish();
@@ -979,6 +1011,10 @@ void publish(Acquisition& state, Mailbox& mailbox, const Config& config) {
         write_nr_metadata(line, packet);
         line << ",\"integrity\":\"valid\"";
       }
+      if (packet.protocol == "nbiot") {
+        write_nbiot_metadata(line, packet);
+        line << ",\"integrity\":\"valid\"";
+      }
 #endif
 #ifdef AIRWOLF_GPS
       if (packet.protocol == "gps") {
@@ -1007,8 +1043,7 @@ void publish(Acquisition& state, Mailbox& mailbox, const Config& config) {
            << (config.simulate ? "true" : "false") << ",\"time\":" << ms
            << ",\"frequencyHz\":" << (snap.frequency ? snap.frequency : config.frequency)
            << ",\"centerFrequencyHz\":"
-           << receiver_center(snap.frequency ? snap.frequency : config.frequency, config.rate,
-                              offset_tuned(config))
+           << tuned_center(config, snap.frequency ? snap.frequency : config.frequency)
            << ",\"sampleRateHz\":" << config.rate << ",\"deviceSerial\":" << quote(config.serial)
            << ",\"samples\":" << snap.delivered << ",\"firstSample\":" << snap.first
            << ",\"endSample\":" << snap.end << ",\"spectrumWindows\":" << snap.windows
@@ -1032,6 +1067,11 @@ void publish(Acquisition& state, Mailbox& mailbox, const Config& config) {
         line << ",\"nrSearches\":" << snap.nr_searches
              << ",\"nrUnconfirmed\":" << snap.nr_unconfirmed
              << ",\"nrSkippedSamples\":" << snap.nr_skipped;
+      if (config.decoder == "nbiot")
+        line << ",\"nbiotSyncs\":" << snap.nbiot_syncs << ",\"nbiotCells\":" << snap.nbiot_cells
+             << ",\"nbiotUnconfirmed\":" << snap.nbiot_unconfirmed
+             << ",\"nbiotSib1CrcFailures\":" << snap.nbiot_sib1_failures
+             << ",\"nbiotLost\":" << snap.nbiot_lost;
       if (config.decoder == "wifi")
         line << ",\"wifiUnsupportedFrames\":" << snap.wifi_unsupported
              << ",\"wifiUndecodedFrames\":" << snap.wifi_undecoded;
@@ -1352,9 +1392,7 @@ int run(Config config) {
       check(hackrf_set_baseband_filter_bandwidth(device.value,
                                                  config.rate == 8000000 ? 7000000 : 8000000),
             "hackrf_set_baseband_filter_bandwidth");
-    check(hackrf_set_freq(device.value,
-                          receiver_center(config.frequency, config.rate, offset_tuned(config))),
-          "hackrf_set_freq");
+    check(hackrf_set_freq(device.value, tuned_center(config, config.frequency)), "hackrf_set_freq");
     check(hackrf_set_lna_gain(device.value, config.lna), "hackrf_set_lna_gain");
     check(hackrf_set_vga_gain(device.value, config.vga), "hackrf_set_vga_gain");
     check(hackrf_set_amp_enable(device.value, config.amp ? 1 : 0), "hackrf_set_amp_enable");

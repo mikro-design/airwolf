@@ -101,3 +101,22 @@ set(AIRWOLF_NR_PHY_SOURCES
   "${SRSRAN_PHY}/sync/sss_nr.c"
 )
 list(APPEND AIRWOLF_LTE_PHY_SOURCES ${AIRWOLF_NR_PHY_SOURCES})
+# NB-IoT downlink: NPSS/NSSS synchronization, NPBCH (MIB-NB), NPDCCH and
+# NPDSCH with repetitions (TS 36.211 10.2, 36.212 6.4).
+set(AIRWOLF_NBIOT_PHY_SOURCES
+  "${SRSRAN_PHY}/ch_estimation/chest_dl_nbiot.c"
+  "${SRSRAN_PHY}/ch_estimation/refsignal_dl_nbiot.c"
+  "${SRSRAN_PHY}/phch/dci_nbiot.c"
+  "${SRSRAN_PHY}/phch/npbch.c"
+  "${SRSRAN_PHY}/phch/npdcch.c"
+  "${SRSRAN_PHY}/phch/npdsch.c"
+  "${SRSRAN_PHY}/phch/ra_nbiot.c"
+  "${SRSRAN_PHY}/sync/npss.c"
+  "${SRSRAN_PHY}/sync/nsss.c"
+  "${SRSRAN_PHY}/sync/sync_nbiot.c"
+  "${SRSRAN_PHY}/ue/ue_cell_search_nbiot.c"
+  "${SRSRAN_PHY}/ue/ue_dl_nbiot.c"
+  "${SRSRAN_PHY}/ue/ue_mib_nbiot.c"
+  "${SRSRAN_PHY}/ue/ue_sync_nbiot.c"
+)
+list(APPEND AIRWOLF_LTE_PHY_SOURCES ${AIRWOLF_NBIOT_PHY_SOURCES})

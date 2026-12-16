@@ -19,6 +19,7 @@ export type Protocol =
   | 'wifi'
   | 'lte'
   | 'nr'
+  | 'nbiot'
   | 'lora'
   | 'gps'
   | 'esb'
@@ -59,6 +60,27 @@ export interface EsbSettings {
   crc: 1 | 2;
 }
 export type LteChannel = 'bcch-bch' | 'bcch-dl-sch' | 'pcch';
+/** NB-IoT anchor-carrier broadcast: MIB-NB on the NPBCH, SIB1-NB on the NPDSCH. */
+export type NbiotChannel = 'bcch-bch' | 'bcch-dl-sch';
+export type NbiotMode = 'inband-same-pci' | 'inband-different-pci' | 'guardband' | 'standalone';
+/** NB-IoT broadcast from the native receiver; NPBCH or NPDSCH CRC verified. */
+export interface NbiotFields {
+  nbiotChannel?: NbiotChannel;
+  /** Narrowband physical cell ID (NCellID), 0–503. */
+  nbiotCell?: number;
+  nbiotSfn?: number;
+  nbiotSubframe?: number;
+  nbiotPorts?: 1 | 2;
+  nbiotMode?: NbiotMode;
+  /** Subframes combined to decode: NPBCH repetitions, or SIB1-NB repetitions × 8. */
+  nbiotCombinedSubframes?: number;
+  /** Carrier offset from the tuned frequency, Hz. */
+  nbiotCfoHz?: number;
+  /** NRS SNR and RSRQ (dB) and RSRP (dB re full-scale input, gain dependent). */
+  nbiotSnrDb?: number;
+  nbiotRsrpDb?: number;
+  nbiotRsrqDb?: number;
+}
 export interface LteReceiveContext {
   pci: number;
   prb: number;
@@ -132,7 +154,7 @@ export interface GpsSatellite {
   frames: number;
   parityFailures: number;
 }
-export interface Frame extends GpsMetadata {
+export interface Frame extends GpsMetadata, NbiotFields {
   id: number;
   time: number;
   protocol: Protocol;
@@ -314,6 +336,7 @@ export type DissectorFrame = { bytes: Uint8Array | number[] } & Pick<
   | 'deviceSerial'
   | 'gpsPrn'
   | 'lteChannel'
+  | 'nbiotChannel'
   | 'lora'
 >;
 export interface RadioDeviceInfo {
@@ -458,6 +481,13 @@ export interface SpectrumData {
   nrSearches?: number;
   nrUnconfirmed?: number;
   nrSkippedSamples?: number;
+  /** NB-IoT: NPSS detections, cells whose NSSS confirmed them, MIB-NB blocks
+   * a second block did not confirm, SIB1-NB CRC failures, and lost cells. */
+  nbiotSyncs?: number;
+  nbiotCells?: number;
+  nbiotUnconfirmed?: number;
+  nbiotSib1CrcFailures?: number;
+  nbiotLost?: number;
   /** Valid OFDM headers of modes not demodulated: VHT, HE, HT40, multi-stream HT, NDP. */
   wifiUnsupportedFrames?: number;
   /** OFDM receptions whose payload never decoded (SERVICE/tail or FEC failure). */
@@ -526,7 +556,7 @@ export interface BleAuxFollowStatus {
   rejectedPointers: number;
   retunes: number;
 }
-export interface NativePacket extends GpsMetadata {
+export interface NativePacket extends GpsMetadata, NbiotFields {
   captureContext?: 'matched-observation';
   bleAuxType?: Frame['bleAuxType'];
   iqRef?: string;

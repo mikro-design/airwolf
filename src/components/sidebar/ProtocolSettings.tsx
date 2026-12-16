@@ -101,7 +101,7 @@ export default function ProtocolSettings({
         <p className="tuning-note">
           {profile.id === 'lte'
             ? decoder === 'lte'
-              ? 'Native LTE MIB, system information and paging. Wide cells need enough sampled bandwidth; user traffic and LTE-M/NB-IoT are not implemented.'
+              ? 'Native LTE MIB, system information and paging. Wide cells need enough sampled bandwidth; user traffic and LTE-M are not implemented; NB-IoT has its own profile.'
               : 'Uplink spectrum only; SC-FDMA reception is not implemented.'
             : decoder === 'wifi'
               ? 'Native DSSS/CCK, legacy OFDM and single-stream HT20. Wider channels, VHT/HE/EHT and Wi-Fi decryption are not implemented.'
@@ -121,6 +121,13 @@ export default function ProtocolSettings({
           {decoder === 'nr'
             ? `Native SS/PBCH block search: physical cell ID and CRC-verified MIB of the strongest cell at each sync-raster position within ±${frequency >= 3000 ? '3.1' : '4.9'} MHz. SIB1, paging and user traffic are not implemented.`
             : 'Select 16 or 20 MS/s between 400 MHz and 6 GHz for SS/PBCH block search.'}
+        </p>
+      )}
+      {profile.id === 'nbiot' && (
+        <p className="tuning-note">
+          {decoder === 'nbiot'
+            ? 'Native NB-IoT anchor-carrier search: cell ID from NPSS/NSSS, then the CRC-verified MIB-NB and SIB1-NB. Tuning errors up to ±24 kHz are corrected. Paging, other SIBs and user traffic are not implemented.'
+            : 'Select a carrier between 450 and 2690 MHz for NB-IoT reception.'}
         </p>
       )}
       {profile.id === 'ble' && !bleDataChannel && decoder === 'ble' && (

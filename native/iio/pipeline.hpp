@@ -9,6 +9,7 @@
 #include "../src/lte_packet.hpp"
 #ifdef AIRWOLF_LTE
 #include "../src/nr_packet.hpp"
+#include "../src/nbiot_packet.hpp"
 #endif
 #include "../src/lora_receiver.hpp"
 #include "../src/uwb_packet.hpp"
@@ -40,6 +41,7 @@ class Pipeline {
 #ifdef AIRWOLF_LTE
   std::unique_ptr<LteReceiver> lte_;
   std::unique_ptr<NrReceiver> nr_;
+  std::unique_ptr<NbiotReceiver> nbiot_;
 #endif
 #ifdef AIRWOLF_LORA
   std::unique_ptr<LoraReceiver> lora_;
@@ -57,7 +59,7 @@ public:
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): std::function owns it
     auto emit = [this, deliver = std::move(deliver)](Packet packet) {
       if (!packet.capture_epoch && !packet.sample_rate && packet.protocol != "lte" &&
-          packet.protocol != "nr" && packet.protocol != "gps")
+          packet.protocol != "nr" && packet.protocol != "nbiot" && packet.protocol != "gps")
         packet.level_db = static_cast<float>(power_.level(packet.first_sample, packet.end_sample));
       deliver(std::move(packet));
     };
@@ -159,6 +161,16 @@ public:
 #else
       throw std::runtime_error("This Pluto worker was built without 5G NR");
 #endif
+    } else if (protocol == "nbiot") {
+#ifdef AIRWOLF_LTE
+      // The LO sits nbiot_lo_offset_hz above the carrier (see live.cpp).
+      nbiot_ = std::make_unique<NbiotReceiver>(
+          rate, -static_cast<std::int32_t>(nbiot_lo_offset_hz),
+          [emit, rate](NbiotBlock block) { emit(nbiot_packet(block, rate)); }, false, true);
+      return;
+#else
+      throw std::runtime_error("This Pluto worker was built without NB-IoT");
+#endif
     } else if (protocol == "lora") {
 #ifdef AIRWOLF_LORA
       auto options = config.lora;
@@ -201,6 +213,7 @@ public:
 #ifdef AIRWOLF_LTE
     if (lte_) lte_->consume_float(normalized_.data(), count, first);
     if (nr_) nr_->consume_float(normalized_.data(), count, first);
+    if (nbiot_) nbiot_->consume_float(normalized_.data(), count, first);
 #endif
 #ifdef AIRWOLF_LORA
     if (lora_) lora_->consume_float(normalized_.data(), count, first);
@@ -217,6 +230,7 @@ public:
 #ifdef AIRWOLF_LTE
     if (lte_) lte_->finish();
     if (nr_) nr_->finish();
+    if (nbiot_) nbiot_->finish();
 #endif
 #ifdef AIRWOLF_LORA
     if (lora_) lora_->finish();
@@ -233,6 +247,7 @@ public:
 #ifdef AIRWOLF_LTE
     if (lte_) return lte_->frames.load();
     if (nr_) return nr_->frames.load();
+    if (nbiot_) return nbiot_->frames.load();
 #endif
 #ifdef AIRWOLF_LORA
     if (lora_) return lora_->stats().frames;

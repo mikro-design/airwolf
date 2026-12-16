@@ -31,7 +31,10 @@ export function useIqSelection(
     // (NR: the SS/PBCH block, aligned to the resampling cycle).
     // Extra lead-in changes synchronization/combining and can lose the selected
     // occurrence. Start with its exact retained context; trimming remains free.
-    const context = take?.config?.decoder === 'lte' || take?.config?.decoder === 'nr' ? 0 : 100;
+    // NB-IoT must find the cell (NPSS/NSSS) and confirm its MIB-NB before the
+    // selected block: 400 ms each side covers that.
+    const decoder = take?.config?.decoder;
+    const context = decoder === 'lte' || decoder === 'nr' ? 0 : decoder === 'nbiot' ? 400000 : 100;
     const margin = contextSamples(context, take?.sampleRateHz ?? 0);
     setPadding(context);
     setView([0, take?.samples ?? 1]);

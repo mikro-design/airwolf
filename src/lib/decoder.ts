@@ -2,6 +2,7 @@ import { gpsSummary } from './gps';
 import { loraSummary } from './lora-capture';
 import { lteSummary } from './lte';
 import { nrSummary } from './nr';
+import { nbiotSummary } from './nbiot';
 import { dissectWpan, fcs32 } from './wpan';
 import { wifiCrc32, wifiSummary } from './wifi';
 import { uwbFrequency } from './uwb';
@@ -24,7 +25,7 @@ export const integrityLabel = (
 ) =>
   frame.protocol === 'dsrc' && frame.integrity === 'valid' && frame.fecErrors
     ? `FCS correct after repair · ${frame.fecErrors === 1 ? '1 weak bit' : `${frame.fecErrors} weak bits`} flipped`
-    : `${frame.protocol === 'gps' ? 'Parity' : frame.protocol === 'enocean' ? (frame.checksum?.algorithm.startsWith('CRC') ? 'CRC' : 'Checksum') : frame.protocol === 'ble' || frame.protocol === 'lte' || frame.protocol === 'nr' || frame.protocol === 'lora' || frame.protocol === 'enocean2' || frame.protocol === 'esb' || frame.protocol === 'custom' ? 'CRC' : 'FCS'} ${frame.integrity === 'valid' ? 'correct' : frame.integrity === 'invalid' ? 'incorrect' : 'not checked'}`;
+    : `${frame.protocol === 'gps' ? 'Parity' : frame.protocol === 'enocean' ? (frame.checksum?.algorithm.startsWith('CRC') ? 'CRC' : 'Checksum') : frame.protocol === 'ble' || frame.protocol === 'lte' || frame.protocol === 'nr' || frame.protocol === 'nbiot' || frame.protocol === 'lora' || frame.protocol === 'enocean2' || frame.protocol === 'esb' || frame.protocol === 'custom' ? 'CRC' : 'FCS'} ${frame.integrity === 'valid' ? 'correct' : frame.integrity === 'invalid' ? 'incorrect' : 'not checked'}`;
 // Field-tree heading for a frame without a native dissection.
 export const protocolHeading: Record<Protocol, string> = {
   zigbee: 'IEEE 802.15.4 · MAC frame',
@@ -36,6 +37,7 @@ export const protocolHeading: Record<Protocol, string> = {
   wifi: 'IEEE 802.11 · MAC frame',
   lte: 'LTE · transport block',
   nr: '5G NR · BCCH-BCH (MIB)',
+  nbiot: 'NB-IoT · broadcast (MIB-NB / SIB1-NB)',
   lora: 'LoRa · PHY payload',
   gps: 'GPS L1 C/A · navigation subframe',
   esb: 'Nordic Enhanced ShockBurst · frame',
@@ -82,6 +84,7 @@ interface Meta {
   bleAuxType?: Frame['bleAuxType'];
   periodicEvent?: number;
   lteChannel?: Frame['lteChannel'];
+  nbiotChannel?: Frame['nbiotChannel'];
   lteRnti?: Frame['lteRnti'];
   lora?: Frame['lora'];
   esbRate?: Frame['esbRate'];
@@ -128,6 +131,7 @@ export function decode(bytes: number[], protocol: Protocol, meta: Meta): Frame {
       ? { bleRole: meta.bleRole, bleAuxType: meta.bleAuxType, periodicEvent: meta.periodicEvent }
       : {}),
     ...(protocol === 'lte' ? { lteChannel: meta.lteChannel } : {}),
+    ...(protocol === 'nbiot' ? { nbiotChannel: meta.nbiotChannel ?? 'bcch-bch' } : {}),
     ...(protocol === 'uwb' && meta.uwb ? { uwb: meta.uwb } : {}),
     ...(meta.fcs32 && (protocol === 'uwb' || protocol === '15p4' || protocol === 'zigbee')
       ? { fcs32: true }
@@ -141,6 +145,7 @@ export function decode(bytes: number[], protocol: Protocol, meta: Meta): Frame {
   if (protocol === 'dsrc') return dsrcSummary(frame, meta);
   if (protocol === 'lte') return lteSummary(frame);
   if (protocol === 'nr') return nrSummary(frame);
+  if (protocol === 'nbiot') return nbiotSummary(frame);
   if (protocol === 'wifi') return wifiSummary(frame);
   if (protocol === 'enocean') return dissectEnOcean(frame);
   if (protocol === 'enocean2') return dissectEnOcean2(frame);

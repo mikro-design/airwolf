@@ -14,6 +14,7 @@ import { flattenFields } from '../lib/dissection';
 import { blePhyLabel } from '../lib/receiver';
 import { esbRateLabel } from '../lib/esb';
 import { nrBand, nrGscn } from '../lib/nr';
+import { nbiotModeName } from '../lib/nbiot';
 import { uwbSummary } from '../lib/uwb';
 interface Props {
   expanded: boolean;
@@ -251,6 +252,7 @@ export default function Inspector({
                 ? `PCI ${frame.ltePci} · ${frame.ltePrb} PRB · ${frame.ltePorts} antenna ports · SFN ${frame.lteSfn} · ${frame.lteTdd ? 'TDD' : 'FDD'} · ${lteQuality(frame)}`
                 : ''}
               {frame.nrPci !== undefined ? nrMetadata(frame) : ''}
+              {frame.nbiotCell !== undefined ? nbiotMetadata(frame) : ''}
               {frame.lora
                 ? `LoRa SF${frame.lora.spreadingFactor} · ${frame.lora.bandwidth / 1000} kHz · CR 4/${4 + frame.lora.codingRate} · ${frame.lora.inverted ? 'inverted' : 'normal'}${frame.lora.implicitHeader ? ' · implicit header' : ''} · `
                 : ''}
@@ -275,7 +277,9 @@ export default function Inspector({
                   ? `${frame.lteChannel === 'pcch' ? 'LTE paging acquisition interval' : frame.lteChannel === 'bcch-dl-sch' ? 'LTE acquisition/combining interval' : 'PBCH observation interval'} ${frame.timeUncertaintyUs} µs · `
                   : frame.protocol === 'nr'
                     ? `SS/PBCH block interval ${frame.timeUncertaintyUs} µs · `
-                    : `Time ±${frame.timeUncertaintyUs} µs · `
+                    : frame.protocol === 'nbiot'
+                      ? `Combined subframes span ${frame.timeUncertaintyUs} µs · `
+                      : `Time ±${frame.timeUncertaintyUs} µs · `
                 : ''}
               {frame.frequency?.toFixed(3)} MHz · Samples {frame.firstSample?.toLocaleString()}–
               {frame.endSample?.toLocaleString()} · Approximate host timestamp
@@ -501,6 +505,26 @@ function DecodedField({
 
 // The SS/PBCH block a 5G NR MIB came from. SNR and RSRP are measured on its
 // PSS/SSS; RSRP is relative to full-scale input (dBFS).
+function nbiotMetadata(frame: Frame) {
+  return [
+    `NCellID ${frame.nbiotCell}`,
+    frame.nbiotMode ? nbiotModeName(frame.nbiotMode) : '',
+    `${frame.nbiotPorts} NRS port${frame.nbiotPorts === 1 ? '' : 's'}`,
+    `SFN ${frame.nbiotSfn} · subframe ${frame.nbiotSubframe}`,
+    frame.nbiotCombinedSubframes !== undefined
+      ? `${frame.nbiotCombinedSubframes} subframe${frame.nbiotCombinedSubframes === 1 ? '' : 's'} combined`
+      : '',
+    frame.nbiotCfoHz !== undefined
+      ? `carrier offset ${(frame.nbiotCfoHz / 1e3).toFixed(1)} kHz`
+      : '',
+    frame.nbiotSnrDb !== undefined ? `SNR ${frame.nbiotSnrDb.toFixed(1)} dB` : '',
+    frame.nbiotRsrpDb !== undefined ? `RSRP ${frame.nbiotRsrpDb.toFixed(1)} dBFS` : '',
+    frame.nbiotRsrqDb !== undefined ? `RSRQ ${frame.nbiotRsrqDb.toFixed(1)} dB (NRS)` : '',
+  ]
+    .filter(Boolean)
+    .map((part) => `${part} · `)
+    .join('');
+}
 function nrMetadata(frame: Frame) {
   const ssb = frame.nrSsbFrequencyHz ?? 0;
   const band = nrBand(ssb);

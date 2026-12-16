@@ -95,6 +95,9 @@ inline ChannelPlan channel_plan(const std::string& protocol, const std::string& 
 inline std::uint64_t receiver_center(std::uint64_t channel, std::uint32_t rate, bool decoding) {
   return channel + (decoding ? rate / 4 : 0);
 }
+// NB-IoT tunes the LO this far above the carrier: the 180 kHz carrier stays
+// clear of the receiver's DC offset and inside the LTE front end's passband.
+constexpr std::uint64_t nbiot_lo_offset_hz = 250000;
 
 // Quarter-rate downconversion and a windowed-sinc FIR (Kaiser by default), evaluated only
 // at decimated output instants. IQ stays floating point after the USB conversion.
