@@ -9,6 +9,7 @@ const { validateCustomSettings } = require('./custom-context.cjs');
 const { validateDsrcSettings } = require('./dsrc-context.cjs');
 const { validTuning: nrTuning, validateNrContext } = require('./nr-context.cjs');
 const { validTuning: nbiotTuning } = require('./nbiot-context.cjs');
+const { validTuning: rfidTuning } = require('./rfid-context.cjs');
 const { DECODERS, wifiChannel } = require('./radio-channels.cjs');
 function validateLteContext(context) {
   if (
@@ -156,6 +157,11 @@ function validate(config) {
     !nbiotTuning(Math.round(config.frequency * 1e6), config.sampleRate * 1e6)
   )
     throw new Error('NB-IoT requires a 450–2690 MHz carrier');
+  if (
+    config.decoder === 'rfid' &&
+    !rfidTuning(Math.round(config.frequency * 1e6), config.sampleRate * 1e6)
+  )
+    throw new Error('UHF RFID requires a reader carrier between 840 and 960 MHz');
   if (config.nrContext !== undefined) {
     if (config.decoder !== 'nr') throw new Error('NR receive context requires NR decoding');
     validateNrContext(config.nrContext, Math.round(config.frequency * 1e6));

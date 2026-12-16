@@ -126,6 +126,12 @@ function observationDistance(packet, reference) {
     (reference.phy !== packet.phy || reference.dsrcSubcarrierHz !== packet.dsrcSubcarrierHz)
   )
     return Infinity;
+  // A reader command and a tag reply can share bits; keep the link and kind apart.
+  if (
+    packet.protocol === 'rfid' &&
+    (reference.phy !== packet.phy || reference.rfidKind !== packet.rfidKind)
+  )
+    return Infinity;
   if (
     packet.protocol === 'esb' &&
     (reference.phy !== packet.phy || reference.esbCrcBytes !== packet.esbCrcBytes)

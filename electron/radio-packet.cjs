@@ -14,6 +14,11 @@ const {
   validateNbiotPacket,
   rejectNbiotMetadata,
 } = require('./nbiot-context.cjs');
+const {
+  validTuning: rfidTuning,
+  validateRfidPacket,
+  rejectRfidMetadata,
+} = require('./rfid-context.cjs');
 const { wifiChannel, bleChannelHz } = require('./radio-channels.cjs');
 const { validateLteContext } = require('./radio-config.cjs');
 function validatePacket(event) {
@@ -44,6 +49,7 @@ function validatePacket(event) {
       'gps',
       'esb',
       'dsrc',
+      'rfid',
       'custom',
       'uwb',
     ].includes(event.protocol)
@@ -54,7 +60,7 @@ function validatePacket(event) {
     event.bytes.length <
       (event.protocol === 'lora'
         ? 0
-        : event.protocol === 'custom'
+        : event.protocol === 'custom' || event.protocol === 'rfid'
           ? 1
           : event.protocol === 'esb' || event.protocol === 'dsrc'
             ? 6
@@ -80,21 +86,23 @@ function validatePacket(event) {
           ? 259
           : event.protocol === 'esb'
             ? 41
-            : event.protocol === 'dsrc'
-              ? 256
-              : event.protocol === 'lte'
-                ? 4096
-                : event.protocol === 'nr'
-                  ? 3
-                  : event.protocol === 'nbiot'
-                    ? Math.max(...NBIOT_SIB1_BYTES)
-                    : event.protocol === 'wifi'
-                      ? 8191
-                      : event.protocol === 'enocean2'
-                        ? 256
-                        : event.protocol === 'ble'
-                          ? 265
-                          : 127) ||
+            : event.protocol === 'rfid'
+              ? 522
+              : event.protocol === 'dsrc'
+                ? 256
+                : event.protocol === 'lte'
+                  ? 4096
+                  : event.protocol === 'nr'
+                    ? 3
+                    : event.protocol === 'nbiot'
+                      ? Math.max(...NBIOT_SIB1_BYTES)
+                      : event.protocol === 'wifi'
+                        ? 8191
+                        : event.protocol === 'enocean2'
+                          ? 256
+                          : event.protocol === 'ble'
+                            ? 265
+                            : 127) ||
     event.bytes.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
   )
     throw new Error('Invalid native packet bytes');
@@ -139,24 +147,28 @@ function validatePacket(event) {
                       ? nbiotTuning(event.frequencyHz, event.sampleRateHz) && event.channel === 0
                         ? event.frequencyHz
                         : 0
-                      : event.protocol === 'wifi'
-                        ? wifiChannel(event.frequencyHz) === event.channel
+                      : event.protocol === 'rfid'
+                        ? rfidTuning(event.frequencyHz, event.sampleRateHz) && event.channel === 0
                           ? event.frequencyHz
                           : 0
-                        : event.protocol === 'enocean2'
-                          ? event.channel === 0 &&
-                            [902875000, 928350000].includes(event.frequencyHz)
+                        : event.protocol === 'wifi'
+                          ? wifiChannel(event.frequencyHz) === event.channel
                             ? event.frequencyHz
                             : 0
-                          : event.protocol === 'enocean'
-                            ? event.channel === 0
-                              ? 868300000
+                          : event.protocol === 'enocean2'
+                            ? event.channel === 0 &&
+                              [902875000, 928350000].includes(event.frequencyHz)
+                              ? event.frequencyHz
                               : 0
-                            : event.protocol === 'ble'
-                              ? bleChannelHz(event.channel)
-                              : event.channel >= 11 && event.channel <= 26
-                                ? 2405000000 + (event.channel - 11) * 5000000
-                                : 0;
+                            : event.protocol === 'enocean'
+                              ? event.channel === 0
+                                ? 868300000
+                                : 0
+                              : event.protocol === 'ble'
+                                ? bleChannelHz(event.channel)
+                                : event.channel >= 11 && event.channel <= 26
+                                  ? 2405000000 + (event.channel - 11) * 5000000
+                                  : 0;
   if (event.bleCteUs !== undefined || event.bleCteComplete !== undefined) {
     if (
       event.protocol !== 'ble' ||
@@ -213,6 +225,8 @@ function validatePacket(event) {
   else rejectNrMetadata(event);
   if (event.protocol === 'nbiot') validateNbiotPacket(event);
   else rejectNbiotMetadata(event);
+  if (event.protocol === 'rfid') validateRfidPacket(event);
+  else rejectRfidMetadata(event);
   if (event.protocol === 'dsrc') validateDsrcPacket(event);
   else if (event.dsrcSubcarrierHz !== undefined)
     throw new Error('DSRC metadata requires DSRC decoding');

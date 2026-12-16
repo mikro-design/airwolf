@@ -35,6 +35,7 @@ The preview installers are unsigned; macOS builds are not notarized. Windows may
 | CEN DSRC               | Experimental receive-only 5.8 GHz tolling, all four channels at once; downlink verified at live gantries, uplink backscatter (2-PSK) generated-signal tests only                                                               |
 | LTE                    | Native cell search, CRC-verified MIB, scheduled system information and paging; selected payloads use native RRC inspection                                                                                                     |
 | 5G NR                  | Experimental SS/PBCH block search on the FR1 sync raster: PCI and PBCH-CRC-verified MIB at 16/20 MS/s; native NR RRC inspection                                                                                                |
+| UHF RFID               | Experimental receive-only EPC Gen2 (840–960 MHz): reader commands with their CRCs, and the tag replies they ask for (RN16, EPC, handle, Read data) in FM0 or Miller; generated-signal tests only                               |
 | NB-IoT                 | Experimental anchor-carrier search, 450–2690 MHz: NCellID, CRC-verified MIB-NB and SIB1-NB; native RRC inspection; generated-signal tests only                                                                                 |
 | Discovery              | Find signals: sweep (HackRF hardware, Pluto stepped), decoder confirmation, LTE cells with their networks, Wi-Fi networks, BLE advertisers and GPS satellites by protocol, baseline change detection, handoff to Live analysis |
 | IQ Capture             | Select frame → View IQ → Save; native retention after Stop, RF activity regions, waveform/spectrogram editing and exact SigMF export/import                                                                                    |
@@ -52,7 +53,7 @@ The receiver is RX-only. No transmit control is exposed. The HackRF RF amplifier
 
 ## Legal use
 
-Airwolf only receives, but receiving is not automatically allowed. In many countries, decoding, recording or passing on radio traffic that isn't meant for you is restricted, even when it is unencrypted and you only listen. LTE paging and DSRC tolling are the clearest cases: paging records carry identifiers of nearby phones, and DSRC frames come from the tags in other people's vehicles. Check the rules where you use Airwolf, and keep captures of other people's traffic only as long as you need them. This is not legal advice; see [Legal use](docs/user-guide.md#legal-use) in the user guide.
+Airwolf only receives, but receiving is not automatically allowed. In many countries, decoding, recording or passing on radio traffic that isn't meant for you is restricted, even when it is unencrypted and you only listen. LTE paging, DSRC tolling and UHF RFID are the clearest cases: paging records carry identifiers of nearby phones, DSRC frames come from the tags in other people's vehicles, and RFID EPCs identify tagged items and the people carrying them. Check the rules where you use Airwolf, and keep captures of other people's traffic only as long as you need them. This is not legal advice; see [Legal use](docs/user-guide.md#legal-use) in the user guide.
 
 ## Development
 

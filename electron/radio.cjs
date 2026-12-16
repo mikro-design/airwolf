@@ -81,6 +81,8 @@ function decoderDescription(config) {
       return 'Wi-Fi DSSS/CCK, legacy OFDM and HT20 · experimental';
     case 'dsrc':
       return 'CEN DSRC downlink and uplink decoder · receive-only · experimental';
+    case 'rfid':
+      return 'UHF RFID EPC Gen2 reader commands and tag replies · receive-only · experimental';
     case 'custom':
       return `custom GFSK format ${config.custom.bitrate / 1000} kb/s · sync 0x${config.custom.sync.toUpperCase()} · user-defined, experimental`;
     case 'esb':

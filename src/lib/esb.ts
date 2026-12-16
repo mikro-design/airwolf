@@ -43,9 +43,9 @@ export function esbPacketMetadata(packet: NativePacket) {
       }
     : {};
 }
-/** The BLE PHY of a native packet; ESB and DSRC use phy for their rate or link. */
+/** The BLE PHY of a native packet; ESB, DSRC and RFID use phy for their rate or link. */
 export const packetBlePhy = (packet: NativePacket) =>
-  packet.protocol === 'esb' || packet.protocol === 'dsrc'
+  packet.protocol === 'esb' || packet.protocol === 'dsrc' || packet.protocol === 'rfid'
     ? undefined
     : (packet.phy as ReceivedBlePhy | undefined);
 

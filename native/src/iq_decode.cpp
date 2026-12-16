@@ -13,6 +13,7 @@
 #include "lte_packet.hpp"
 #include "wifi_packet.hpp"
 #include "esb_packet.hpp"
+#include "rfid_packet.hpp"
 #include "dsrc_packet.hpp"
 #include "dsrc_all.hpp"
 #include "uwb_packet.hpp"
@@ -65,6 +66,8 @@ int channel_for(const std::string& protocol, std::uint64_t frequency) {
     return 0;
   else if (protocol == "dsrc")
     return dsrc_channel(frequency);
+  else if (protocol == "rfid" && rfid_frequency_valid(frequency))
+    return 0;
   else if (protocol == "enocean2" && (frequency == 902875000 || frequency == 928350000))
     return 0;
   else if (protocol == "uwb" && uwb::channel_number(frequency) >= 0)
@@ -109,6 +112,8 @@ const char* integrity(const Packet& p, std::uint32_t initial,
     valid = esb_frame_valid(b, p.esb_address_width, p.esb_crc_bytes);
   else if (p.protocol == "dsrc")
     valid = dsrc_frame_valid(b);
+  else if (p.protocol == "rfid")
+    return rfid_integrity(p);
   else if (p.protocol == "uwb")
     valid = p.uwb.fcs_bits != 0; // reported only after its FCS checked
 #ifdef AIRWOLF_LORA
@@ -416,6 +421,7 @@ int decode_iq(int argc, char** argv) {
       if (p.dsrc_subcarrier) std::cout << ",\"dsrcSubcarrierHz\":" << p.dsrc_subcarrier;
       if (p.fec_errors) std::cout << ",\"fecErrors\":" << p.fec_errors;
     }
+    if (protocol == "rfid") write_rfid_fields(std::cout, p);
     if (protocol == "esb")
       std::cout << ",\"phy\":\"" << p.phy << "\",\"fecErrors\":" << p.fec_errors
                 << ",\"esbAddressWidth\":" << p.esb_address_width

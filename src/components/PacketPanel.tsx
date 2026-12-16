@@ -300,28 +300,32 @@ function emptyHint({
                 ? preset.channel === 0
                   ? 'All DSRC channels need 20 MS/s; choose 20 MS/s or a single channel.'
                   : 'CEN DSRC needs 10, 16 or 20 MS/s; choose a higher sample rate.'
-                : profile.id === 'custom'
-                  ? (customProblem(customFormat, sampleRate) ?? 'Custom formats need 1–6000 MHz.')
-                  : profile.id === 'esb' && preset
-                    ? 'Enter a 3–5 byte hex ESB address, or clear it for promiscuous reception.'
-                    : 'Choose a supported decode channel or EnOcean PHY / band to enable decoding.'
+                : profile.id === 'rfid'
+                  ? 'UHF RFID needs a reader carrier between 840 and 960 MHz.'
+                  : profile.id === 'custom'
+                    ? (customProblem(customFormat, sampleRate) ?? 'Custom formats need 1–6000 MHz.')
+                    : profile.id === 'esb' && preset
+                      ? 'Enter a 3–5 byte hex ESB address, or clear it for promiscuous reception.'
+                      : 'Choose a supported decode channel or EnOcean PHY / band to enable decoding.'
           : decoder === 'gps'
             ? 'Acquiring GPS satellites. A complete LNAV subframe needs six seconds after synchronization; allow time for acquisition.'
             : decoder === 'lte'
               ? 'Searching for an LTE downlink cell and CRC-verified broadcast MIB.'
-              : decoder === 'dsrc'
-                ? `Listening for CEN DSRC downlink and uplink frames on ${channel === 0 ? 'all four channels (5797.5–5812.5 MHz)' : `channel ${channel} (${displayFrequency.toFixed(1)} MHz)`}. Receive-only; tolling traffic appears only near an active roadside unit.`
-                : decoder === 'custom'
-                  ? `Listening for the custom format (${customFormatLabel(customFormat)}) at ${displayFrequency.toFixed(3)} MHz. Frames need at least 8 alternating preamble bits before the sync word; match bit rate, deviation and sync word to the transmitter.`
-                  : decoder === 'esb'
-                    ? `Listening for Nordic ESB at ${esbRateLabel(esbSettings!.rate)} on channel ${channel} (${displayFrequency.toFixed(0)} MHz)${esbSettings!.address ? ` for address ${esbSettings!.address.toUpperCase()}.` : '. Promiscuous: an address appears after two CRC-valid frames from it.'} Match the data rate and channel.`
-                    : decoder === 'lora'
-                      ? `Listening for LoRa at ${displayFrequency.toFixed(3)} MHz. Match bandwidth, sync word and chirp polarity; Auto listens for SF7–12.`
-                      : decoder === 'enocean2'
-                        ? `Listening for EnOcean ERP2 FSK telegrams at ${displayFrequency.toFixed(3)} MHz.`
-                        : decoder === 'enocean'
-                          ? 'Listening for EnOcean ERP1 ASK telegrams at 868.3 MHz. Adjust receiver gain to match the signal.'
-                          : `Listening on channel ${channel}. ${decoder === 'ble' ? (connection ? `${blePhyLabel(blePhy)} data; fixed channel.` : `${blePhyLabel(ble.phy ?? '1m')} advertising.`) : decoder === 'wifi' ? 'Legacy DSSS/CCK and non-HT OFDM frames.' : '250 kbps O-QPSK frames.'} Match the transmitter channel and adjust receiver gain.`
+              : decoder === 'rfid'
+                ? `Listening for an EPC Gen2 reader at ${displayFrequency.toFixed(3)} MHz and the tag replies it asks for. Receive-only; tags answer only while a reader is powering them, so place the antenna near the reader or the tags.`
+                : decoder === 'dsrc'
+                  ? `Listening for CEN DSRC downlink and uplink frames on ${channel === 0 ? 'all four channels (5797.5–5812.5 MHz)' : `channel ${channel} (${displayFrequency.toFixed(1)} MHz)`}. Receive-only; tolling traffic appears only near an active roadside unit.`
+                  : decoder === 'custom'
+                    ? `Listening for the custom format (${customFormatLabel(customFormat)}) at ${displayFrequency.toFixed(3)} MHz. Frames need at least 8 alternating preamble bits before the sync word; match bit rate, deviation and sync word to the transmitter.`
+                    : decoder === 'esb'
+                      ? `Listening for Nordic ESB at ${esbRateLabel(esbSettings!.rate)} on channel ${channel} (${displayFrequency.toFixed(0)} MHz)${esbSettings!.address ? ` for address ${esbSettings!.address.toUpperCase()}.` : '. Promiscuous: an address appears after two CRC-valid frames from it.'} Match the data rate and channel.`
+                      : decoder === 'lora'
+                        ? `Listening for LoRa at ${displayFrequency.toFixed(3)} MHz. Match bandwidth, sync word and chirp polarity; Auto listens for SF7–12.`
+                        : decoder === 'enocean2'
+                          ? `Listening for EnOcean ERP2 FSK telegrams at ${displayFrequency.toFixed(3)} MHz.`
+                          : decoder === 'enocean'
+                            ? 'Listening for EnOcean ERP1 ASK telegrams at 868.3 MHz. Adjust receiver gain to match the signal.'
+                            : `Listening on channel ${channel}. ${decoder === 'ble' ? (connection ? `${blePhyLabel(blePhy)} data; fixed channel.` : `${blePhyLabel(ble.phy ?? '1m')} advertising.`) : decoder === 'wifi' ? 'Legacy DSSS/CCK and non-HT OFDM frames.' : '250 kbps O-QPSK frames.'} Match the transmitter channel and adjust receiver gain.`
     : framesCount
       ? 'Try another address or integrity filter.'
       : hasParser

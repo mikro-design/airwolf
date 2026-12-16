@@ -81,6 +81,11 @@ inline ChannelPlan channel_plan(const std::string& protocol, const std::string& 
     if (rate == 8000000) throw std::runtime_error("DSRC requires 10, 16 or 20 MS/s");
     return {rate, rate == 10000000 ? 1U : 2U, 2500000, 3400000};
   }
+  // UHF RFID: the reader's carrier at 0 Hz, its PIE sidebands (Tari down to
+  // 6.25 us) and tag backscatter at up to 640 kHz BLF, with the tag's 22%
+  // tolerance, inside +/-1.4 MHz; decoded at 4 or 5 MS/s.
+  if (protocol == "rfid")
+    return {rate, rate == 8000000 || rate == 10000000 ? 2U : 4U, 1400000, 1900000};
   // Keep >=4 samples per on-air symbol/chip, including LE 2M and O-QPSK.
   // Only integer divisors are used: 20 MS/s wide PHYs run at 10 MS/s.
   const bool wide =

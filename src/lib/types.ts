@@ -24,6 +24,7 @@ export type Protocol =
   | 'gps'
   | 'esb'
   | 'dsrc'
+  | 'rfid'
   | 'custom'
   | 'uwb';
 export type BlePhy = '1m' | '2m' | 'coded';
@@ -80,6 +81,27 @@ export interface NbiotFields {
   nbiotSnrDb?: number;
   nbiotRsrpDb?: number;
   nbiotRsrqDb?: number;
+}
+/** UHF RFID (EPC Gen2) link: a reader command or a tag's backscatter reply. */
+export type RfidLink = 'reader' | 'tag';
+export type RfidEncoding = 'FM0' | 'Miller-2' | 'Miller-4' | 'Miller-8';
+export interface RfidFields {
+  rfidLink?: RfidLink;
+  /** Command name (Query, ACK, Read, "0xD5" for an unnamed code) or reply kind
+   * (RN16, EPC, Handle, Data, Error). */
+  rfidKind?: string;
+  /** Bits in the frame; bytes hold them MSB first, zero-padded. */
+  rfidBits?: number;
+  /** Reader PIE timing, microseconds. TRcal only before a Query. */
+  rfidTariUs?: number;
+  rfidRtcalUs?: number;
+  rfidTrcalUs?: number;
+  /** Tag: measured backscatter link frequency, encoding and pilot tone. */
+  rfidBlfHz?: number;
+  rfidEncoding?: RfidEncoding;
+  rfidPilot?: boolean;
+  /** RN16: the reader's next ACK repeated it. */
+  rfidEchoed?: boolean;
 }
 export interface LteReceiveContext {
   pci: number;
@@ -154,7 +176,7 @@ export interface GpsSatellite {
   frames: number;
   parityFailures: number;
 }
-export interface Frame extends GpsMetadata, NbiotFields {
+export interface Frame extends GpsMetadata, NbiotFields, RfidFields {
   id: number;
   time: number;
   protocol: Protocol;
@@ -556,7 +578,7 @@ export interface BleAuxFollowStatus {
   rejectedPointers: number;
   retunes: number;
 }
-export interface NativePacket extends GpsMetadata, NbiotFields {
+export interface NativePacket extends GpsMetadata, NbiotFields, RfidFields {
   captureContext?: 'matched-observation';
   bleAuxType?: Frame['bleAuxType'];
   iqRef?: string;
@@ -570,8 +592,8 @@ export interface NativePacket extends GpsMetadata, NbiotFields {
   firstSample: number;
   endSample: number;
   crcInit?: number;
-  /** BLE PHY, the ESB data rate, or the DSRC link. */
-  phy?: ReceivedBlePhy | EsbRate | DsrcLink;
+  /** BLE PHY, the ESB data rate, the DSRC link or the RFID link. */
+  phy?: ReceivedBlePhy | EsbRate | DsrcLink | RfidLink;
   dsrcSubcarrierHz?: number;
   /** CRC init recovered from the connection's own traffic (connection discovery). */
   bleDiscovered?: boolean;

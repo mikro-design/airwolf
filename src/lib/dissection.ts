@@ -11,10 +11,10 @@ function wire(bytes: readonly number[]): Uint8Array {
   if (!out) wireBytes.set(bytes, (out = Uint8Array.from(bytes)));
   return out;
 }
-// ESB and CEN DSRC have no Wireshark dissector: their inspection is the
-// TypeScript decode alone.
+// ESB, CEN DSRC and UHF RFID have no Wireshark dissector: their inspection
+// is the TypeScript decode alone.
 export const nativeDissection = (protocol: Protocol) =>
-  protocol !== 'esb' && protocol !== 'dsrc' && protocol !== 'custom';
+  protocol !== 'esb' && protocol !== 'dsrc' && protocol !== 'rfid' && protocol !== 'custom';
 export function dissectionRequest(
   frames: readonly Frame[],
   target: Frame,

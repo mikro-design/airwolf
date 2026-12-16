@@ -3,7 +3,7 @@ import type { Frame, LivePcapBatch } from './types';
 
 // Turn new live frames into PCAP records, as consecutive runs of one link
 // type so that a single PCAPNG file keeps arrival order. Frames with no PCAP
-// representation (GPS, DSRC, ESB) or that a link type cannot hold are
+// representation (GPS, DSRC, ESB, RFID) or that a link type cannot hold are
 // counted, never written partially.
 // `skipped` counts both; `noLinkType` only those with no PCAP representation.
 export function livePcapBatches(frames: Frame[]): {
@@ -56,7 +56,7 @@ export function livePcapStopNotice(
     : `Saved ${state.frames.toLocaleString()} frame${state.frames === 1 ? '' : 's'} to ${new Set(state.files.map((f) => f.path)).size === 1 ? state.files[0].path : `${state.files.length} files (one per link type)`}.`;
   const reasons = [
     noLinkType &&
-      `${noLinkType.toLocaleString()} had no PCAP link type (GPS, DSRC, ESB: use IQ capture)`,
+      `${noLinkType.toLocaleString()} had no PCAP link type (GPS, DSRC, ESB, RFID: use IQ capture)`,
     skipped - noLinkType &&
       `${(skipped - noLinkType).toLocaleString()} could not be represented in their link type`,
     dropped &&

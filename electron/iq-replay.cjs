@@ -162,7 +162,7 @@ function replayArguments(item, first, end, config, frequency) {
       ? esbReplayArguments(config.esb)
       : config.decoder === 'custom'
         ? customReplayArguments(config.custom)
-        : config.decoder === 'dsrc'
+        : config.decoder === 'dsrc' || config.decoder === 'rfid'
           ? ['1m', 0, 0]
           : [
               config.blePhy ?? '1m',

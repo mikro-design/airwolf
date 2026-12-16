@@ -3,6 +3,7 @@
 import type { CustomSettings } from './custom-format';
 import { decode, markMalformed } from './decoder';
 import { dsrcPacketMetadata } from './dsrc';
+import { rfidPacketMetadata } from './rfid';
 import { esbPacketMetadata, packetBlePhy } from './esb';
 import { gpsMetadata } from './gps';
 import { nrPacketMetadata } from './nr';
@@ -19,7 +20,10 @@ export function liveFrame(
       decode(packet.bytes, packet.protocol, {
         id,
         time: packet.time / 1000,
-        channel: packet.protocol.startsWith('enocean') ? null : packet.channel,
+        channel:
+          packet.protocol.startsWith('enocean') || packet.protocol === 'rfid'
+            ? null
+            : packet.channel,
         origin: 'live',
         crcInit: packet.crcInit,
         bleDiscovered: packet.bleDiscovered,
@@ -33,6 +37,7 @@ export function liveFrame(
         uwb: packet.uwb,
         ...esbPacketMetadata(packet),
         ...dsrcPacketMetadata(packet),
+        ...rfidPacketMetadata(packet),
         ...(packet.protocol === 'custom'
           ? {
               customFormat,

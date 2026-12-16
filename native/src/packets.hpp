@@ -9,6 +9,7 @@
 #include "custom_gfsk.hpp"
 #include "esb.hpp"
 #include "dsrc.hpp"
+#include "rfid.hpp"
 #include "uwb_hrp.hpp"
 #include <memory>
 #include <array>
@@ -70,6 +71,14 @@ struct Packet {
   std::string custom_integrity{}; // custom formats: valid, invalid or unchecked
   unsigned custom_sync_errors = 0;
   std::uint32_t dsrc_subcarrier = 0; // uplink frames: 1.5 or 2.0 MHz
+  // UHF RFID: bit count (bytes hold the bits MSB first, zero-padded), the
+  // command or reply name, its CRC, reader PIE timing and the tag's link.
+  std::uint32_t rfid_bits = 0;
+  std::string rfid_kind{};
+  RfidCheck rfid_check = RfidCheck::none;
+  float rfid_tari_us = 0, rfid_rtcal_us = 0, rfid_trcal_us = 0, rfid_blf_hz = 0;
+  unsigned rfid_miller = 0;
+  bool rfid_trext = false, rfid_echoed = false;
   unsigned gps_prn = 0, gps_subframe = 0, gps_tow = 0;
   double gps_cn0 = 0, gps_doppler = 0;
   std::uint64_t gps_nav_first_sample = 0, gps_nav_end_sample = 0;
@@ -426,6 +435,7 @@ class PacketDecoder {
     return protocol_ == "ble" || protocol_ == "15p4" || protocol_ == "zigbee" || oqpsk_custom_;
   }
   std::unique_ptr<DsrcDecoder> dsrc_;
+  std::unique_ptr<RfidDecoder> rfid_;
   std::unique_ptr<BleCodedPackets> coded_;
   void flush_packet() {
     if (!pending_until_) return;
@@ -1182,6 +1192,27 @@ public:
       });
       return;
     }
+    if (protocol_ == "rfid") {
+      rfid_ = std::make_unique<RfidDecoder>(rate, [this](RfidFrame f) {
+        std::vector<std::uint8_t> bytes((f.bits.size() + 7) / 8);
+        for (std::size_t i = 0; i < f.bits.size(); ++i)
+          bytes[i / 8] |= static_cast<std::uint8_t>(f.bits[i] << (7 - i % 8));
+        Packet p{protocol_, std::move(bytes),         f.first, f.end,
+                 channel_,  f.tag ? "tag" : "reader", 0};
+        p.rfid_bits = static_cast<std::uint32_t>(f.bits.size());
+        p.rfid_kind = std::move(f.kind);
+        p.rfid_check = f.check;
+        p.rfid_tari_us = f.tari_us;
+        p.rfid_rtcal_us = f.rtcal_us;
+        p.rfid_trcal_us = f.trcal_us;
+        p.rfid_blf_hz = f.blf_hz;
+        p.rfid_miller = f.miller;
+        p.rfid_trext = f.trext;
+        p.rfid_echoed = f.echoed;
+        emit_(std::move(p));
+      });
+      return;
+    }
     if (protocol_ == "custom" && custom.oqpsk) {
       // The 802.15.4 O-QPSK lanes below, with this format's SFD and framing.
       oqpsk_custom_ = std::make_unique<OqpskCustom>(
@@ -1246,12 +1277,14 @@ public:
     if (custom_) custom_->finish();
     if (esb_) esb_->finish();
     if (dsrc_) dsrc_->finish();
+    if (rfid_) rfid_->finish();
   }
   void reset() {
     if (custom_) custom_->reset();
     if (esb_) esb_->reset();
     if (discovery_) discovery_->reset();
     if (dsrc_) dsrc_->reset();
+    if (rfid_) rfid_->reset();
     release_nested(true);
     flush_packet();
     pending_until_ = 0;
@@ -1358,6 +1391,13 @@ public:
       frames = dsrc_->frames;
       candidates = dsrc_->candidates;
       crc_failures = dsrc_->crc_failures;
+      return;
+    }
+    if (rfid_) {
+      rfid_->consume_samples(sample_at, count, first);
+      frames = rfid_->frames;
+      candidates = rfid_->candidates;
+      crc_failures = rfid_->crc_failures;
       return;
     }
     if (custom_) {
