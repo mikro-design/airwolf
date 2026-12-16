@@ -26,6 +26,7 @@ Some decoders show identifiers of other people's devices:
 
 - **LTE paging**: paging records identify phones the network is calling, by a temporary identity (S-TMSI) and sometimes by the subscriber identity (IMSI).
 - **CEN DSRC**: downlink and uplink frames are exchanges between toll gantries and the tags in passing vehicles.
+- **UHF RFID**: EPCs identify tagged items, and through them sometimes the people carrying them (clothing, badges, passes).
 - **BLE, Wi-Fi, Zigbee, LoRaWAN and the other packet decoders** show device addresses, and Discovery's device inventory lists the devices around you with their identifiers.
 
 Your own devices, generated signals, the demo and public recordings are the safest material to work with. Zigbee and LoRaWAN decryption uses only keys you add. One of them, the public Zigbee default link key (**Add ZigBeeAlliance09 key**), can reveal the network key of any network a device joins without an install code, including networks that aren't yours. Decrypt only networks you are entitled to.
@@ -410,7 +411,7 @@ EnOcean files use the existing `AFER` v1 private header, retained from the Airfr
 
 ## Protocol coverage
 
-The protocol catalog separates planned coverage from implemented reception. Amazon Sidewalk, KNX-RF, Z-Wave, Wi-SUN, Wireless M-Bus/OMS, mioty and proprietary sub-GHz BLE profiles are planned. Their names/presets do not mean packets can currently be demodulated. Native receivers cover the specified BLE, 2.4 GHz 802.15.4, EnOcean, DSSS/CCK and non-HT OFDM Wi-Fi, LoRa CSS, Nordic Enhanced ShockBurst (dynamic payload), CEN DSRC (receive-only), LTE broadcast and 5G NR SS/PBCH (MIB) subsets; no complete standard-conformance claim is made.
+The protocol catalog separates planned coverage from implemented reception. Amazon Sidewalk, KNX-RF, Z-Wave, Wi-SUN, Wireless M-Bus/OMS, mioty and proprietary sub-GHz BLE profiles are planned. Their names/presets do not mean packets can currently be demodulated. Native receivers cover the specified BLE, 2.4 GHz 802.15.4, EnOcean, DSSS/CCK and non-HT OFDM Wi-Fi, LoRa CSS, Nordic Enhanced ShockBurst (dynamic payload), CEN DSRC and UHF RFID (receive-only), LTE broadcast and 5G NR SS/PBCH (MIB) subsets; no complete standard-conformance claim is made.
 
 BLE legacy advertising has been received on real HackRF hardware on macOS. Wi-Fi also has externally recorded-IQ regression tests. Other implemented PHYs and following have generated-IQ tests; those do not establish OTA interoperability, receiver sensitivity or complete standards conformance. The CI matrix checks native/software builds and packaged launches without a board. See [architecture and roadmap](https://github.com/mikro-design/airwolf/blob/main/docs/architecture.md) for details.
 
@@ -711,6 +712,23 @@ the receiver is tuned.
 Uplink frames can carry on-board-unit identifiers, which are personal data:
 capture and keep them only where you are entitled to, and do not use Airwolf to
 track vehicles.
+
+## UHF RFID (EPC Gen2)
+
+Choose **RFID** and set the reader's carrier frequency (840–960 MHz; 866.300 MHz initially, an EU reader channel) at 8, 10, 16 or 20 MS/s. The receiver tunes a quarter of the sample rate above the carrier and filters ±1.4 MHz around it, which holds the reader's commands and the tag replies on either side of the carrier. Place the antenna near the reader or the tags: a tag answers only while the reader powers it, and its reply is far weaker than the reader.
+
+Rows come in two kinds:
+
+- **Reader commands** (source **Reader**): Select, Query, QueryRep, QueryAdjust, ACK, NAK, Req_RN, Read, Write, Kill, Lock, Access, BlockWrite and BlockErase are decoded field by field; other commands appear by their code (for example `0xE00A`) when their CRC-16 passes. Only complete commands are shown: a Query passes its CRC-5, and commands with a CRC-16 pass it. QueryRep, QueryAdjust, ACK and NAK have no CRC and are recognised by their exact length. The context line gives the reader's measured Tari, RTcal and, before a Query, TRcal.
+- **Tag replies** (destination **Reader**): the RN16 after a Query or QueryRep; the PC, optional XPC and EPC after an ACK; the handle after Req_RN; and the data or error code after a Read. They are decoded in FM0 or Miller 2, 4 or 8 at the link frequency the Query set (BLF = DR / TRcal), with or without the pilot tone. Replies with a CRC-16 are shown only when it passes. An RN16 has no CRC, so it is shown only when the reader's next ACK repeats it (**echoed by ACK**) or every chip of it looked clean; its integrity is **not checked**.
+
+The inspector names each field with its bit positions, since Gen2 frames are not whole bytes. An SGTIN-96 EPC is also shown as its GTIN-14 (with check digit), serial and filter value. Use the device filter with an EPC or RN16 in hex. There is no PCAP link type for RFID; save the IQ as SigMF instead.
+
+A reader that hops (US 902–928 MHz readers change channel every few hundred milliseconds) is heard only while it is on the tuned channel. EU readers usually stay on one of the four channels 865.7, 866.3, 866.9 and 867.5 MHz.
+
+Tested with generated inventories only: Tari 6.25, 12.5 and 25 µs, link frequencies of 40–640 kHz, FM0 and Miller 2/4/8, with and without the pilot tone, tags down to 38 dB below the carrier, through the HackRF and Pluto workers (with test sources in place of the radios) and IQ replay. It has not been tested with real readers or tags, or on a real HackRF or Pluto. EPCs identify items and, through what they are attached to, sometimes the people carrying them; see [Legal use](#legal-use).
+
+Not implemented: replies to Write, Kill, Lock and BlockWrite, cryptographic commands and replies (Authenticate and other Gen2v2 security), several readers at once, and following a hopping reader.
 
 ## GPS navigation
 

@@ -5,6 +5,7 @@ import type { Frame, NativePacket } from './types';
 import { decode } from './decoder';
 import { esbPacketMetadata, packetBlePhy } from './esb';
 import { dsrcPacketMetadata } from './dsrc';
+import { rfidPacketMetadata } from './rfid';
 import { EnOceanProfileContext } from './enocean-profile';
 import { ZigbeeCounterContext } from './zigbee-counters';
 import type { CustomSettings } from './custom-format';
@@ -21,7 +22,7 @@ export function iqFrame(packet: NativePacket, id: number, customFormat?: CustomS
   const frame = decode(packet.bytes, packet.protocol, {
     id,
     time: packet.time / 1000,
-    channel: packet.channel,
+    channel: packet.protocol === 'rfid' ? null : packet.channel,
     origin: 'live',
     crcInit: packet.crcInit,
     bleRole: packet.bleRole,
@@ -33,6 +34,7 @@ export function iqFrame(packet: NativePacket, id: number, customFormat?: CustomS
     uwb: packet.uwb,
     ...esbPacketMetadata(packet),
     ...dsrcPacketMetadata(packet),
+    ...rfidPacketMetadata(packet),
     ...(packet.protocol === 'custom'
       ? { customFormat, customSyncErrors: packet.customSyncErrors }
       : {}),

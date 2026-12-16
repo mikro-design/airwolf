@@ -119,6 +119,20 @@ export const profiles: Profile[] = [
       'EN 12834 / ISO 14906 application decoding (BST, VST, GET, SET APDUs; ASN.1 PER) and DSRC security (authenticators) are not decoded.',
   },
   {
+    id: 'rfid',
+    name: 'UHF RFID · EPC Gen2',
+    short: 'RFID',
+    family: 'Sub-GHz',
+    modes: 'Reader PIE/ASK commands · tag FM0/Miller backscatter',
+    bands: '840–960 MHz (EU 865–868, US 902–928)',
+    target: 'Partial',
+    readiness: 'Experimental RX',
+    frequency: 866.3,
+    note: 'Receive-only. Native reception of one EPC Gen2 (ISO/IEC 18000-63) reader carrier: every complete reader command (Select, Query, QueryRep, QueryAdjust, ACK, NAK, Req_RN, Read, Write, Kill, Lock, Access, BlockWrite, BlockErase; others by code) with its CRC-5 or CRC-16, and the tag replies they ask for (RN16, PC/XPC/EPC, handle, Read data or error) in FM0 or Miller 2/4/8 at the link frequency the Query sets. Replies with a CRC are shown only when it passes; an RN16 has none, so it is shown only when the next ACK repeats it or every chip looked clean. Readers that hop (US 902–928 MHz) are heard only while on the tuned channel. Tested with generated inventories only (Tari 6.25–25 µs, BLF 40–640 kHz, tag replies down to 38 dB below the carrier); real readers and tags are not yet verified.',
+    exclusions:
+      'Tag memory beyond Read replies, Write/Kill/Lock replies, cryptographic suites (Authenticate, Challenge), Gen2v2 security and reader-to-reader channel plans are not decoded.',
+  },
+  {
     id: 'esb',
     name: 'Nordic Enhanced ShockBurst',
     short: 'ESB',

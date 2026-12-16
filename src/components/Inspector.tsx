@@ -15,6 +15,7 @@ import { blePhyLabel } from '../lib/receiver';
 import { esbRateLabel } from '../lib/esb';
 import { nrBand, nrGscn } from '../lib/nr';
 import { nbiotModeName } from '../lib/nbiot';
+import { rfidMetadata } from '../lib/rfid';
 import { uwbSummary } from '../lib/uwb';
 interface Props {
   expanded: boolean;
@@ -261,6 +262,7 @@ export default function Inspector({
               {frame.dsrcLink
                 ? `DSRC ${frame.dsrcLink}${frame.dsrcSubcarrierHz ? ` · ${(frame.dsrcSubcarrierHz / 1e6).toFixed(1)} MHz subcarrier` : ''}${frame.fecErrors ? ` · FCS repair: ${frame.fecErrors === 1 ? '1 weak bit' : `${frame.fecErrors} weak bits`} flipped` : ''} · `
                 : ''}
+              {frame.rfidLink ? `${rfidMetadata(frame)} · ` : ''}
               {frame.esbRate
                 ? `ESB ${esbRateLabel(frame.esbRate)}${frame.fecErrors ? ' · 1 bit corrected' : ''} · `
                 : ''}

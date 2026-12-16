@@ -14,6 +14,7 @@ import { bleFrequency } from './receiver';
 import { esbSummary } from './esb';
 import { customSummary, type CustomSettings } from './custom-format';
 import { dsrcSummary } from './dsrc';
+import { rfidSummary } from './rfid';
 
 // Largest frame of any family: a non-aggregated HT MPDU with a 7935-octet A-MSDU.
 export const MAX_FRAME_BYTES = 8192;
@@ -25,7 +26,7 @@ export const integrityLabel = (
 ) =>
   frame.protocol === 'dsrc' && frame.integrity === 'valid' && frame.fecErrors
     ? `FCS correct after repair · ${frame.fecErrors === 1 ? '1 weak bit' : `${frame.fecErrors} weak bits`} flipped`
-    : `${frame.protocol === 'gps' ? 'Parity' : frame.protocol === 'enocean' ? (frame.checksum?.algorithm.startsWith('CRC') ? 'CRC' : 'Checksum') : frame.protocol === 'ble' || frame.protocol === 'lte' || frame.protocol === 'nr' || frame.protocol === 'nbiot' || frame.protocol === 'lora' || frame.protocol === 'enocean2' || frame.protocol === 'esb' || frame.protocol === 'custom' ? 'CRC' : 'FCS'} ${frame.integrity === 'valid' ? 'correct' : frame.integrity === 'invalid' ? 'incorrect' : 'not checked'}`;
+    : `${frame.protocol === 'gps' ? 'Parity' : frame.protocol === 'enocean' ? (frame.checksum?.algorithm.startsWith('CRC') ? 'CRC' : 'Checksum') : frame.protocol === 'ble' || frame.protocol === 'lte' || frame.protocol === 'nr' || frame.protocol === 'nbiot' || frame.protocol === 'lora' || frame.protocol === 'enocean2' || frame.protocol === 'esb' || frame.protocol === 'custom' || frame.protocol === 'rfid' ? 'CRC' : 'FCS'} ${frame.integrity === 'valid' ? 'correct' : frame.integrity === 'invalid' ? 'incorrect' : 'not checked'}`;
 // Field-tree heading for a frame without a native dissection.
 export const protocolHeading: Record<Protocol, string> = {
   zigbee: 'IEEE 802.15.4 · MAC frame',
@@ -42,6 +43,7 @@ export const protocolHeading: Record<Protocol, string> = {
   gps: 'GPS L1 C/A · navigation subframe',
   esb: 'Nordic Enhanced ShockBurst · frame',
   dsrc: 'CEN DSRC · MAC frame',
+  rfid: 'UHF RFID · EPC Gen2',
   custom: 'Custom GFSK · user-defined frame',
 };
 export const hex = (n: number, width = 2) => n.toString(16).padStart(width, '0').toUpperCase();
@@ -93,6 +95,16 @@ interface Meta {
   fecErrors?: number;
   dsrcLink?: Frame['dsrcLink'];
   dsrcSubcarrierHz?: number;
+  rfidLink?: Frame['rfidLink'];
+  rfidKind?: string;
+  rfidBits?: number;
+  rfidTariUs?: number;
+  rfidRtcalUs?: number;
+  rfidTrcalUs?: number;
+  rfidBlfHz?: number;
+  rfidEncoding?: Frame['rfidEncoding'];
+  rfidPilot?: boolean;
+  rfidEchoed?: boolean;
   customFormat?: CustomSettings;
   customSyncErrors?: number;
   uwb?: UwbInfo;
@@ -143,6 +155,7 @@ export function decode(bytes: number[], protocol: Protocol, meta: Meta): Frame {
   if (protocol === 'custom')
     return customSummary({ ...frame, customSyncErrors: meta.customSyncErrors }, meta.customFormat);
   if (protocol === 'dsrc') return dsrcSummary(frame, meta);
+  if (protocol === 'rfid') return rfidSummary(frame, meta);
   if (protocol === 'lte') return lteSummary(frame);
   if (protocol === 'nr') return nrSummary(frame);
   if (protocol === 'nbiot') return nbiotSummary(frame);

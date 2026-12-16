@@ -47,6 +47,11 @@ int main(int argc, char** argv) {
           if (p.protocol == "esb")
             std::printf(" %u %u %u", p.esb_address_width, p.esb_crc_bytes, p.fec_errors);
           if (p.protocol == "dsrc") std::printf(" %u %u", p.dsrc_subcarrier, p.fec_errors);
+          if (p.protocol == "rfid")
+            std::printf(" %u %s %d %.2f %.2f %.2f %.0f %u %d %d", p.rfid_bits, p.rfid_kind.c_str(),
+                        static_cast<int>(p.rfid_check), p.rfid_tari_us, p.rfid_rtcal_us,
+                        p.rfid_trcal_us, p.rfid_blf_hz, p.rfid_miller, p.rfid_trext ? 1 : 0,
+                        p.rfid_echoed ? 1 : 0);
           if (p.ble_discovered) std::printf(" discovered %06x", p.crc_init);
           std::printf("\n");
         },

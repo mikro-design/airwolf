@@ -246,6 +246,10 @@ td.packet-number {
   color: var(--amber-85);
   background: color-mix(in srgb, var(--amber-38) 43.9%, transparent);
 }
+.protocol-chip.rfid {
+  color: var(--teal-77);
+  background: color-mix(in srgb, var(--teal-34) 43.9%, transparent);
+}
 .protocol-chip.esb {
   color: var(--violet-79);
   background: color-mix(in srgb, var(--violet-34) 43.9%, transparent);

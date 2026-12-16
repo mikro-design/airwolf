@@ -292,9 +292,11 @@ export default memo(function PacketTable({
                                       ? 'ESB'
                                       : f.protocol === 'dsrc'
                                         ? 'DSRC'
-                                        : f.protocol === 'custom'
-                                          ? 'Custom'
-                                          : '802.15.4'}
+                                        : f.protocol === 'rfid'
+                                          ? 'RFID'
+                                          : f.protocol === 'custom'
+                                            ? 'Custom'
+                                            : '802.15.4'}
                 </span>
               </td>
               {view === 'table' ? (

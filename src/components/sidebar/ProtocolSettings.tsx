@@ -130,6 +130,13 @@ export default function ProtocolSettings({
             : 'Select a carrier between 450 and 2690 MHz for NB-IoT reception.'}
         </p>
       )}
+      {profile.id === 'rfid' && (
+        <p className="tuning-note">
+          {decoder === 'rfid'
+            ? 'Tune to the reader’s carrier. Reader commands and the tag replies they ask for are decoded at the link rate each Query sets. A hopping reader is heard only while it is on this channel. Receive-only.'
+            : 'Select a reader carrier between 840 and 960 MHz for UHF RFID reception.'}
+        </p>
+      )}
       {profile.id === 'ble' && !bleDataChannel && decoder === 'ble' && (
         <BleAdvertisingControls rx={rx} />
       )}

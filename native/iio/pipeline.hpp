@@ -5,6 +5,7 @@
 #include "../src/wifi_packet.hpp"
 #include "../src/esb_packet.hpp"
 #include "../src/dsrc_packet.hpp"
+#include "../src/rfid_packet.hpp"
 #include "../src/dsrc_all.hpp"
 #include "../src/lte_packet.hpp"
 #ifdef AIRWOLF_LTE
@@ -111,6 +112,9 @@ public:
           protocol, channel, rate, std::move(emit), config.address, config.crc, config.phy, true,
           false, esb_config(config.esb_address, config.esb_crc));
       return;
+    } else if (protocol == "rfid") {
+      if (!rfid_frequency_valid(frequency))
+        throw std::runtime_error("UHF RFID requires a reader carrier between 840 and 960 MHz");
     } else if (protocol == "enocean") {
       if (frequency != 868300000) throw std::runtime_error("ERP1 requires 868.3 MHz");
     } else if (protocol == "enocean2") {

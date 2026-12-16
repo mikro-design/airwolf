@@ -82,6 +82,8 @@ export function addressExample(protocol: Protocol | string): string {
       return 'AA:BB:CC:DD:EE:FF';
     case 'dsrc':
       return 'LID (hex)';
+    case 'rfid':
+      return 'EPC or RN16 (hex)';
     case 'esb':
       return 'E7E7E7E7E7';
     case 'gps':

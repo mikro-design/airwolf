@@ -143,6 +143,14 @@ No NR conformance is claimed; see the user guide for what was tested.
 
 No NB-IoT conformance is claimed; see the user guide for what was tested.
 
+## UHF RFID (EPC Gen2)
+
+- **Air interface:** GS1 EPC UHF Gen2 Air Interface Protocol (version 2.x) and ISO/IEC 18000-63: PIE reader symbols, Tari, RTcal and TRcal, the commands' bit layouts and EBV fields, CRC-5 (x^5 + x^3 + 1, preset 01001) and CRC-16 (CCITT, preset 0xFFFF, inverted), FM0 and Miller backscatter, preambles and pilot tone, and the T1 reply timing. Implemented in `native/src/rfid.hpp` and independently in `src/lib/rfid.ts` and `tests/independent/rfid.py`.
+- **EPC encodings:** GS1 EPC Tag Data Standard (SGTIN-96 partition table and GTIN check digit) in `src/lib/rfid.ts`.
+- **Regional channels:** ETSI EN 302 208 (865.6–867.6 MHz, four high-power channels) and FCC 47 CFR §15.247 (902–928 MHz with hopping); the receiver follows one carrier only.
+
+No Gen2 conformance is claimed; see the user guide for what was tested.
+
 ## Proprietary RF
 
 There is no single normative reference for generic proprietary RF. Each preset needs its own product/protocol definition and version. A transceiver datasheet defines configurable radio capabilities, not necessarily the packet format selected by a product's firmware. Retain raw bytes and mark unresolved fields until a defensible mapping exists.

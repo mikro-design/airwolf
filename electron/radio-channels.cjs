@@ -14,6 +14,7 @@ const DECODERS = [
   'gps',
   'esb',
   'dsrc',
+  'rfid',
   'custom',
   'uwb',
 ];

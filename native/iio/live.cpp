@@ -179,6 +179,7 @@ void packet_json(std::ostream& line, const Packet& p, const LiveOptions& o, doub
   if (p.protocol == "wifi") write_wifi_metadata(line, p);
   if (p.protocol == "esb") write_esb_metadata(line, p);
   if (p.protocol == "dsrc") write_dsrc_metadata(line, p);
+  if (p.protocol == "rfid") write_rfid_metadata(line, p);
   if (p.protocol == "uwb") {
     write_uwb_metadata(line, p);
     line << ",\"integrity\":\"valid\"";
