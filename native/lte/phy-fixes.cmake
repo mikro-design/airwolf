@@ -281,3 +281,23 @@ endforeach()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/ssb_fixed.c" "${airwolf_ssb_source}")
 list(REMOVE_ITEM AIRWOLF_LTE_PHY_SOURCES "${SRSRAN_PHY}/sync/ssb.c")
 list(APPEND AIRWOLF_LTE_PHY_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/ssb_fixed.c")
+
+# SIB1-NB repetitions. TS 36.211 10.2.3.1 initialises the NPDSCH scrambling of
+# SystemInformationBlockType1-NB at the first frame of each repetition; with
+# the Rel-14 sequence, n_f mod 61 then differs between repetitions. Upstream
+# descrambled every repetition with the grant's first frame, so soft-combining
+# added wrongly descrambled repetitions. A repetition is subframe 4 of every
+# other frame, so its first frame is 2 * (nof_sf - 1) frames before its last.
+file(READ "${SRSRAN_PHY}/ue/ue_dl_nbiot.c" airwolf_nbdl_source)
+set(airwolf_nbdl_old [=[      INFO("%d.%d: Trying to decode NPDSCH with %d subframe(s).", tti / 10, tti % 10, q->npdsch_cfg.grant.nof_sf);]=])
+set(airwolf_nbdl_new [=[      q->npdsch_cfg.grant.start_sfn =
+          (tti / 10 + 1024U - 2U * (q->npdsch_cfg.grant.nof_sf - 1U)) % 1024U;
+      INFO("%d.%d: Trying to decode NPDSCH with %d subframe(s).", tti / 10, tti % 10, q->npdsch_cfg.grant.nof_sf);]=])
+string(FIND "${airwolf_nbdl_source}" "${airwolf_nbdl_old}" airwolf_nbdl_at)
+if(airwolf_nbdl_at LESS 0)
+  message(FATAL_ERROR "Pinned NB-IoT SIB1-NB repetition scrambling fix no longer matches")
+endif()
+string(REPLACE "${airwolf_nbdl_old}" "${airwolf_nbdl_new}" airwolf_nbdl_source "${airwolf_nbdl_source}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/ue_dl_nbiot_fixed.c" "${airwolf_nbdl_source}")
+list(REMOVE_ITEM AIRWOLF_LTE_PHY_SOURCES "${SRSRAN_PHY}/ue/ue_dl_nbiot.c")
+list(APPEND AIRWOLF_LTE_PHY_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/ue_dl_nbiot_fixed.c")
