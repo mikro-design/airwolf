@@ -393,6 +393,30 @@ test('LTE cells and GPS satellites are found and open their receivers', async ({
       ),
     [64, 201, 8, 3, 64, 10, 36, 104, 21, 121, 189, 248, 2, 96, 0, 37],
   );
+  // Band 20 carries NB-IoT: one carrier search across the LTE carrier, which
+  // finds a guard-band cell 4.6 MHz below the tuning and its network.
+  await expect.poll(last).toMatchObject({ decoder: 'nbiot', sampleRate: 16, nbiotSearch: true });
+  const tuning = (await last()).frequency;
+  await page.evaluate(
+    (bytes) =>
+      (window as any).surveyTest.emit(
+        12,
+        'valid',
+        {},
+        {
+          bytes,
+          nbiotChannel: 'bcch-dl-sch',
+          nbiotCell: 92,
+          nbiotSnrDb: -1.4,
+          nbiotCarrierOffsetHz: -4600000,
+        },
+      ),
+    // SIB1-NB naming 244-81 (the native fixture's).
+    [
+      0x43, 0x40, 0x00, 0x92, 0x22, 0x06, 0x04, 0x30, 0x28, 0x6e, 0x87, 0xd0, 0x4b, 0x13, 0x90,
+      0xb4, 0x12, 0xa1, 0x02, 0x1e, 0, 0, 0, 0, 0, 0,
+    ],
+  );
   // The carrier is also in n20: one 5G NR SS/PBCH search, which hears no cell.
   await expect.poll(last).toMatchObject({ decoder: 'nr', sampleRate: 20 });
   await page.evaluate(() => (window as any).surveyTest.emit(8));
@@ -425,6 +449,10 @@ test('LTE cells and GPS satellites are found and open their receivers', async ({
   await expect(found).toContainText('LTE · 1 carrier · 1 cell · Telenor');
   await expect(found).toContainText(`Band 20 · ${carrier.toFixed(1)} MHz`);
   await expect(found).toContainText('PCI 123 (Telenor (242-01) + Norway 242-002, SNR 14 dB)');
+  await expect(found).toContainText('NB-IoT · 1 cell · Finland');
+  await expect(found).toContainText(`Band 20 · ${(tuning - 4.6).toFixed(3)} MHz`);
+  await expect(found).toContainText('NCellID 92 (');
+  await expect(found).toContainText('244-81, SNR -1 dB)');
   await expect(found).toContainText('GPS · 2 satellites');
   await expect(found).toContainText('2 satellites in bit sync');
   await expect(found).toContainText(

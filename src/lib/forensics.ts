@@ -1,6 +1,6 @@
 import { bleCrc, crc16 } from './decoder';
 import { wifiCrc32 } from './wifi';
-import { sib1Network, type CellNetwork } from './plmn';
+import { nbiotSib1Network, sib1Network, type CellNetwork } from './plmn';
 import type { GpsSatellite, NativePacket, RadioBridge, RadioConfig, SpectrumData } from './types';
 
 export interface SurveyTarget {
@@ -42,9 +42,12 @@ export interface SurveyResult extends SurveyTarget {
    * dBFS: compares cells at the same gain only). */
   cellQuality?: Record<number, LteCellQuality>;
   satellites?: GpsSatellite[];
-  /** 5G NR: each cell's SS/PBCH block frequency (Hz), by PCI. */
+  /** 5G NR: each cell's SS/PBCH block frequency (Hz), by PCI. NB-IoT carrier
+   * search: each cell's anchor carrier (Hz, on the search's 5 kHz grid), by
+   * NCellID. */
   ssbFrequencies?: Record<number, number>;
-  /** LTE: the networks each cell (by PCI) broadcasts in its SIB1. */
+  /** LTE and NB-IoT: the networks each cell (by PCI or NCellID) broadcasts in
+   * its SIB1 or SIB1-NB. */
   cellNetworks?: Record<number, CellNetwork>;
   /** Wi-Fi networks heard in valid beacons/probe responses, by BSSID. */
   networks?: Record<string, { name?: string; frames: number }>;
@@ -257,6 +260,28 @@ export class Survey {
             });
             if (packet.nrSsbFrequencyHz !== undefined)
               (row.ssbFrequencies ??= {})[packet.nrPci] = packet.nrSsbFrequencyHz;
+          }
+          // An NB-IoT cell: its NCellID from a CRC-checked MIB-NB or SIB1-NB,
+          // NRS quality, and with the carrier search, its anchor carrier.
+          if (
+            packet.protocol === 'nbiot' &&
+            integrity === 'valid' &&
+            packet.nbiotCell !== undefined
+          ) {
+            const cell = packet.nbiotCell;
+            if (!row.cells.includes(cell)) row.cells.push(cell);
+            noteCellQuality((row.cellQuality ??= {}), {
+              ltePci: cell,
+              lteSnrDb: packet.nbiotSnrDb,
+              lteRsrpDb: packet.nbiotRsrpDb,
+              lteRsrqDb: packet.nbiotRsrqDb,
+            });
+            if (packet.nbiotCarrierOffsetHz !== undefined)
+              (row.ssbFrequencies ??= {})[cell] = packet.frequencyHz + packet.nbiotCarrierOffsetHz;
+            if (packet.nbiotChannel === 'bcch-dl-sch' && !row.cellNetworks?.[cell]) {
+              const network = nbiotSib1Network(packet.bytes);
+              if (network) (row.cellNetworks ??= {})[cell] = network;
+            }
           }
           if (
             packet.ltePci !== undefined &&

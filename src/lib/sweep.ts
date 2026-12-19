@@ -704,6 +704,14 @@ const loraRegionBands: Record<Region, Span[]> = {
 const loraBands = (region: Region | undefined): Span[] =>
   region ? loraRegionBands[region] : [...loraRegionBands.EU, ...loraRegionBands.US];
 const lteWidths = [1.4, 3, 5, 10, 15, 20];
+// FDD E-UTRA bands that carry NB-IoT (TS 36.101 Table 5.5F-1).
+const nbiotBands = new Set([
+  1, 2, 3, 4, 5, 8, 11, 12, 13, 14, 17, 18, 19, 20, 21, 25, 26, 28, 31, 65, 66, 70, 71, 72, 73, 74,
+  85, 87, 88,
+]);
+/** The NB-IoT carrier search's reach either side of its tuning, MHz. */
+export const nbiotSearchSpanMHz = (sampleRate: number) =>
+  Math.round((0.4 * sampleRate - 0.1) * 10) / 10;
 // Gaussian noise and fully loaded OFDM reach about 8.5 dB of max-hold over
 // mean in a sweep; bursty traffic stands well above that.
 const burstyCrestDb = 10;
@@ -827,6 +835,34 @@ export function classify(e: Emission, region: Region | undefined = lteRegion): C
       if (out.some((x) => x.protocol === 'lte')) break; // overlapping bands share the carrier
     }
   }
+  // NB-IoT: anchor carriers sit inside an LTE carrier (in-band), in its guard
+  // band, or standalone beside it, each 180 kHz wide: too narrow and too weak
+  // beside the LTE carrier for the sweep to tell apart. So every carrier in an
+  // NB-IoT band gets one carrier search over its whole width, guard bands
+  // included (the search covers +-(0.4 x rate - 0.1) MHz of the tuning).
+  if (w >= 0.9 && w <= 21 && c >= 450 && c <= 2690) {
+    const band = lteBands.find((b) => {
+      if (b.duplex !== 'FDD' || !nbiotBands.has(b.band)) return false;
+      if (region && !lteRegionBands[region].has(b.band)) return false;
+      const low = b.downlink[0],
+        high = low + (b.downlink[2] - b.downlink[1] + 1) / 10;
+      return c >= low && c <= high;
+    });
+    if (band) {
+      const sampleRate = w <= 12.4 ? 16 : 20,
+        span = nbiotSearchSpanMHz(sampleRate),
+        mhz = Math.round(c * 10) / 10;
+      out.push({
+        protocol: 'nbiot',
+        lteBand: band.band,
+        label: `NB-IoT band ${band.band} · carrier search ±${span} MHz`,
+        frequency: mhz,
+        verifiable: true,
+        group: `${e.id}:nbiot`,
+        config: { decoder: 'nbiot', sampleRate, nbiotSearch: true },
+      });
+    }
+  }
   // 5G NR: the SS/PBCH block sits on the sync raster somewhere in the
   // carrier, not at its centre, and the search covers ±4.9 MHz (±3.1 MHz for
   // 30 kHz SSBs from 3 GHz) of each tuning. Tune across the whole emission,
@@ -889,6 +925,9 @@ const dwells: Partial<Record<Protocol, number>> = {
   zigbee: 3,
   lte: 4,
   nr: 8,
+  // Collect 0.4 s, scan (seconds at 16-20 MS/s), then MIB-NB every 640 ms and
+  // SIB1-NB every 2.56 s on each carrier found.
+  nbiot: 12,
   lora: 5,
 };
 

@@ -445,6 +445,10 @@ int main(int argc, char** argv) {
         live_options.decode.advertising = true;
         continue;
       }
+      if (arg == "--nbiot-search") {
+        live_options.decode.nbiot_search = true;
+        continue;
+      }
       if (n + 1 == argc) throw std::runtime_error("Missing value for " + arg);
       const char* value = argv[++n];
       if (arg == "--uri")
@@ -576,6 +580,8 @@ int main(int argc, char** argv) {
         throw std::runtime_error("Mask trigger margins are at most 250 ms");
     } else if (!live_options.mask_dir.empty() || live_options.mask_pre || live_options.mask_post)
       throw std::runtime_error("Mask trigger options need --mask");
+    if (live_options.decode.nbiot_search && live_options.decode.protocol != "nbiot")
+      throw std::runtime_error("--nbiot-search requires the NB-IoT decoder");
     if (streaming) return iio::live(live_options);
     iio::Source source(config.uri);
     if (probe) {

@@ -130,6 +130,21 @@ with tempfile.TemporaryDirectory() as tmp:
         if replay is None:
             replay = (iq.read_bytes(), c, lead, packets)
 
+    # Rel-14 SIB1-NB with its subframes buried so deep that no repetition
+    # decodes alone: each repetition is scrambled from its own first frame, so
+    # a row needs every repetition descrambled with that frame before combining.
+    x = generate(cf32, 92, 600, 0, 0, 2, True)
+    buried = np.sqrt(np.mean(np.abs(x[:FRAME * 50]) ** 2) * 10 ** 2.4 / 2)
+    for f in range(len(x) // FRAME):
+        at = f * FRAME + 4 * 1920
+        x[at:at + 1920] += buried * (rng.normal(size=1920) + 1j * rng.normal(size=1920))
+    lead = write_iq(iq, x, 8000000, 3000, 10)
+    packets = decode(iq, 8000000)
+    check(packets, 8000000, lead, 92, 0, 0, 2, mibs=2, sib1s=1)
+    combined = [p['nbiotCombinedSubframes'] for p in packets if p['nbiotChannel'] == 'bcch-dl-sch']
+    assert min(combined) > 8, combined
+    print('Rel-14 SIB1-NB combined across repetitions:', combined, flush=True)
+
     # A row reproduces from its padded selection: 400 ms context each side.
     data, c, lead, packets = replay
     iq.write_bytes(data)

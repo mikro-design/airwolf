@@ -31,13 +31,14 @@ export interface Findings {
 const labels: Record<string, string> = {
   lte: 'LTE',
   nr: '5G NR',
+  nbiot: 'NB-IoT',
   wifi: 'Wi-Fi',
   ble: 'Bluetooth LE',
   gps: 'GPS',
   zigbee: 'Zigbee / 802.15.4',
   lora: 'LoRa',
 };
-const order = ['lte', 'nr', 'wifi', 'ble', 'gps', 'zigbee', 'lora'];
+const order = ['lte', 'nr', 'nbiot', 'wifi', 'ble', 'gps', 'zigbee', 'lora'];
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -72,7 +73,7 @@ function names(list: Record<string, { name?: string; frames: number }> | undefin
     : shown.join(', ');
 }
 
-function cells(row: SurveyResult) {
+function cells(row: SurveyResult, name = 'PCI') {
   return row.cells
     .map((pci) => {
       const q = row.cellQuality?.[pci],
@@ -81,9 +82,16 @@ function cells(row: SurveyResult) {
         ...(network ? [network.plmns.map(networkName).join(' + ')] : []),
         ...(q ? [`SNR ${q.snrDb.toFixed(0)} dB`] : []),
       ];
-      return parts.length ? `PCI ${pci} (${parts.join(', ')})` : `PCI ${pci}`;
+      return parts.length ? `${name} ${pci} (${parts.join(', ')})` : `${name} ${pci}`;
     })
     .join(' · ');
+}
+/** NB-IoT anchor carriers, MHz: the search's per cell, else the tuning. */
+function nbiotCarriers(row: SurveyResult) {
+  const found = [...new Set(Object.values(row.ssbFrequencies ?? {}))].sort((a, b) => a - b);
+  return found.length
+    ? found.map((hz) => `${(hz / 1e6).toFixed(3)} MHz`).join(', ')
+    : `${row.config.frequency.toFixed(3)} MHz`;
 }
 /** The primary network of every cell found, by name, most cells first. */
 export function lteOperators(rows: SurveyResult[]) {
@@ -148,6 +156,13 @@ export function findings(state: DiscoveryState): Findings {
             target: row,
           };
         }
+        case 'nbiot':
+          return {
+            key: row.id,
+            title: `${row.lteBand ? `Band ${row.lteBand} · ` : ''}${nbiotCarriers(row)}`,
+            detail: row.cells.length ? cells(row, 'NCellID') : frames,
+            target: row,
+          };
         case 'wifi': {
           const networks = Object.keys(row.networks ?? {}).length;
           return {
@@ -196,6 +211,10 @@ export function findings(state: DiscoveryState): Findings {
       summary = `${plural(found.length, 'carrier')} · ${plural(pcis.size, 'cell')}${
         networks.length ? ` · ${networks.join(', ')}` : ''
       }`;
+    } else if (protocol === 'nbiot') {
+      const ids = new Set(found.flatMap((r) => r.cells));
+      const networks = lteOperators(found);
+      summary = `${plural(ids.size, 'cell')}${networks.length ? ` · ${networks.join(', ')}` : ''}`;
     } else if (protocol === 'nr') {
       const pcis = new Set(found.flatMap((r) => r.cells));
       summary = plural(pcis.size, 'cell');

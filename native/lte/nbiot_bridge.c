@@ -180,6 +180,11 @@ struct receiver {
   airwolf_nbiot_event event;
   cf_t* buffer[SRSRAN_MAX_PORTS];
   cf_t* nsss_table;
+  // One NPSS OFDM symbol body (TS 36.211 10.2.7.1.1, before the cover code)
+  // and the frame-averaged phase step between consecutive NPSS symbols.
+  cf_t npss_symbol[FFT_SIZE];
+  cf_t npss_step;
+  unsigned npss_frames;
   srsran_nbiot_ue_sync_t sync;
   srsran_ue_mib_nbiot_t mib;
   srsran_nbiot_ue_dl_t dl;
@@ -242,6 +247,8 @@ static void restart(struct receiver* r, int lost) {
     next_step(r);
   }
   sync_search(r);
+  r->npss_step = 0;
+  r->npss_frames = 0;
   r->stage = FIND;
   r->frames_in_stage = 0;
   r->cell = -1;
@@ -512,6 +519,35 @@ static void on_downlink(struct receiver* r, unsigned subframe) {
   }
 }
 
+// Fine carrier offset from the NPSS (subframe 5, not yet corrected by
+// srsRAN). srsRAN tracks it from cyclic-prefix correlations, which at a weak
+// cell's SNR wander by hundreds of Hz: the MIB-NB still decodes, SIB1-NB
+// (code rate near 0.4) fails. The phase step between consecutive NPSS symbols
+// of one slot (137 samples apart) measures the offset within +-7 kHz; summed
+// over the NPSS's 121 resource elements and averaged over frames it settles
+// within tens of Hz, and replaces srsRAN's own estimate.
+#define NPSS_STEP_FRAMES 4U
+static void track_npss(struct receiver* r) {
+  static const int cover[11] = {1, 1, 1, 1, -1, -1, 1, 1, 1, -1, 1};
+  const cf_t* x = r->buffer[0];
+  cf_t z[11];
+  for (unsigned l = 3; l < 14; ++l) {
+    const unsigned slot = l / 7, s = l % 7;
+    const unsigned start = slot * 960U + (s == 0 ? 10U : 138U + (s - 1U) * 137U + 9U);
+    cf_t sum = 0;
+    for (unsigned t = 0; t < FFT_SIZE; ++t) sum += x[start + t] * conjf(r->npss_symbol[t]);
+    z[l - 3] = (float)cover[l - 3] * sum;
+  }
+  cf_t step = 0;
+  for (unsigned l = 3; l < 13; ++l)
+    if (l != 6) step += z[l - 2] * conjf(z[l - 3]); // not across the slot boundary
+  r->npss_step = 0.8f * r->npss_step + step;
+  if (++r->npss_frames < NPSS_STEP_FRAMES) return;
+  const float hz = cargf(r->npss_step) / (2.0f * (float)M_PI) * (float)RATE / 137.0f;
+  srsran_ue_sync_nbiot_set_cfo_enable(&r->sync, false);
+  srsran_ue_sync_nbiot_set_cfo(&r->sync, hz);
+}
+
 static void on_subframe(struct receiver* r, unsigned subframe) {
   if (subframe == 0 && r->stage != FIND) {
     r->frame = (r->frame + 1) % 1024U;
@@ -533,6 +569,7 @@ static void on_subframe(struct receiver* r, unsigned subframe) {
     return;
   case MIB:
   case BROADCAST:
+    if (subframe == 5) track_npss(r);
     if (subframe == 0) on_npbch(r);
     if (r->stage == MIB && r->frames_in_stage > MIB_FRAMES) {
       restart(r, 1);
@@ -555,6 +592,15 @@ void airwolf_nbiot_run(void* user, airwolf_nbiot_read read, airwolf_nbiot_emit e
   for (unsigned k = 0; k < FFT_SIZE; ++k) {
     const double angle = -2.0 * M_PI * (double)k / FFT_SIZE;
     r->bin_rotation[k] = (float)cos(angle) + I * (float)sin(angle);
+  }
+  for (unsigned t = 0; t < FFT_SIZE; ++t) {
+    double re = 0, im = 0;
+    for (unsigned n = 0; n < 11; ++n) {
+      const double angle = -M_PI * 5.0 * n * (n + 1) / 11.0 + 2.0 * M_PI * (n - 5.5) * t / FFT_SIZE;
+      re += cos(angle);
+      im += sin(angle);
+    }
+    r->npss_symbol[t] = (float)re + I * (float)im;
   }
   r->buffer[0] = srsran_vec_cf_malloc(10 * SF_SAMPLES);
   r->nsss_table = srsran_vec_cf_malloc(SRSRAN_NUM_PCI * SRSRAN_NSSS_LEN);

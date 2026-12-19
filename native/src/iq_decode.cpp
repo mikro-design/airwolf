@@ -17,6 +17,8 @@
 #include "dsrc_packet.hpp"
 #include "dsrc_all.hpp"
 #include "uwb_packet.hpp"
+#include <complex>
+#include <cmath>
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -248,11 +250,15 @@ int decode_iq(int argc, char** argv) {
     throw std::runtime_error(
         "Explicit periodic role requires BLE secondary-channel IQ and its observed access address");
   const bool offset = lo == frequency + rate / 4;
-  // NB-IoT: any LO that keeps the carrier inside the front end's passband.
+  // NB-IoT: a carrier within 500 kHz of the LO goes to the receiver as it
+  // is; one further out (a carrier search's) is first mixed to 0 Hz. Either
+  // way it must lie inside the recording's band.
   const auto nbiot_offset = static_cast<std::int64_t>(frequency) - static_cast<std::int64_t>(lo);
+  [[maybe_unused]] const bool nbiot_mix = nbiot_offset > 500000 || nbiot_offset < -500000;
   if (protocol == "nbiot") {
-    if (nbiot_offset > std::int64_t{500000} || nbiot_offset < -std::int64_t{500000})
-      throw std::runtime_error("The NB-IoT carrier must be within 500 kHz of the recorded LO");
+    const auto reach = static_cast<std::int64_t>(rate) * 2 / 5 - 100000;
+    if (nbiot_offset > reach || nbiot_offset < -reach)
+      throw std::runtime_error("The NB-IoT carrier must lie within the recorded band");
   } else if (protocol == "wifi" || protocol == "lte" || protocol == "nr" || protocol == "uwb") {
     if (lo != frequency)
       throw std::runtime_error(
@@ -296,7 +302,7 @@ int decode_iq(int argc, char** argv) {
   std::unique_ptr<NbiotReceiver> nbiot;
   if (protocol == "nbiot")
     nbiot = std::make_unique<NbiotReceiver>(
-        rate, static_cast<std::int32_t>(nbiot_offset),
+        rate, nbiot_mix ? 0 : static_cast<std::int32_t>(nbiot_offset),
         [&](NbiotBlock b) { deliver(nbiot_packet(b, rate)); }, true, true);
 #endif
   std::unique_ptr<uwb::HrpReceiver> hrp;
@@ -363,6 +369,22 @@ int decode_iq(int argc, char** argv) {
 #ifdef AIRWOLF_LTE
     if (lte) lte->consume_float(buffer.data(), n * 2, done);
     if (nr) nr->consume_float(buffer.data(), n * 2, done);
+    if (nbiot && nbiot_mix) {
+      // Phase of sample k (from the selection's start): -2 pi offset k / rate.
+      for (std::uint64_t k = 0; k < n; ++k) {
+        const auto cycles =
+            static_cast<double>(static_cast<std::int64_t>(
+                (done + k) *
+                static_cast<std::uint64_t>(nbiot_offset < 0 ? -nbiot_offset : nbiot_offset) %
+                rate)) /
+            rate;
+        const double angle = (nbiot_offset < 0 ? 2.0 : -2.0) * M_PI * cycles;
+        const std::complex<float> x(buffer[2 * k], buffer[2 * k + 1]);
+        const auto y = x * std::complex<float>(float(std::cos(angle)), float(std::sin(angle)));
+        buffer[2 * k] = y.real();
+        buffer[2 * k + 1] = y.imag();
+      }
+    }
     if (nbiot) nbiot->consume_float(buffer.data(), n * 2, done);
 #endif
 #ifdef AIRWOLF_LORA

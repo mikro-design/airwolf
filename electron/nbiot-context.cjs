@@ -16,6 +16,7 @@ const KEYS = [
   'nbiotSnrDb',
   'nbiotRsrpDb',
   'nbiotRsrqDb',
+  'nbiotCarrierOffsetHz',
 ];
 const STATUS = [
   'nbiotSyncs',
@@ -23,6 +24,8 @@ const STATUS = [
   'nbiotUnconfirmed',
   'nbiotSib1CrcFailures',
   'nbiotLost',
+  'nbiotScans',
+  'nbiotCarriers',
 ];
 const MODES = ['inband-same-pci', 'inband-different-pci', 'guardband', 'standalone'];
 // SIB1-NB transport block sizes in bytes (TS 36.213 Table 16.4.1.5.2-1).
@@ -34,6 +37,18 @@ function validTuning(frequencyHz, sampleRateHz) {
     frequencyHz >= 450000000 &&
     frequencyHz <= 2690000000 &&
     RATES.includes(sampleRateHz)
+  );
+}
+// A carrier-search row: its carrier minus the tuning, on the search's 5 kHz
+// grid within the searched span (0.4 x the sample rate less 100 kHz), and
+// itself an NB-IoT frequency.
+function validCarrierOffset(offsetHz, frequencyHz, sampleRateHz) {
+  return (
+    Number.isSafeInteger(offsetHz) &&
+    offsetHz % 5000 === 0 &&
+    Math.abs(offsetHz) <= 0.4 * sampleRateHz - 100000 &&
+    frequencyHz + offsetHz >= 450000000 &&
+    frequencyHz + offsetHz <= 2690000000
   );
 }
 // MIB-NB: SFN MSBs (bits 0-3) and the operation mode choice (bits 16-17).
@@ -73,7 +88,9 @@ function validateNbiotPacket(event) {
         event[key] !== undefined &&
         (!Number.isFinite(event[key]) || event[key] < low || event[key] > high),
     ) ||
-    event.integrity !== 'valid'
+    event.integrity !== 'valid' ||
+    (event.nbiotCarrierOffsetHz !== undefined &&
+      !validCarrierOffset(event.nbiotCarrierOffsetHz, event.frequencyHz, event.sampleRateHz))
   )
     throw new Error('Invalid NB-IoT radio metadata');
 }

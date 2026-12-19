@@ -76,7 +76,12 @@ function validateSpectrum(event) {
     event.centerFrequencyHz !== undefined &&
     (!Number.isSafeInteger(event.centerFrequencyHz) ||
       event.centerFrequencyHz !==
-        receiverCenterHz(event.decoder, event.frequencyHz, event.sampleRateHz))
+        receiverCenterHz(
+          event.decoder,
+          event.frequencyHz,
+          event.sampleRateHz,
+          event.nbiotScans !== undefined,
+        ))
   )
     throw new Error('Invalid native spectrum center');
   for (const key of [

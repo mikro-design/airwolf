@@ -11,6 +11,7 @@
 #ifdef AIRWOLF_LTE
 #include "../src/nr_packet.hpp"
 #include "../src/nbiot_packet.hpp"
+#include "../lte/nbiot_search.hpp"
 #endif
 #include "../src/lora_receiver.hpp"
 #include "../src/uwb_packet.hpp"
@@ -25,6 +26,8 @@ struct DecodeConfig {
   std::string protocol = "none", phy = "1m";
   std::uint32_t address = 0x8e89bed6, crc = 0x555555;
   bool advertising = false;
+  // NB-IoT: search the whole tuning for anchor carriers (see NbiotSearch).
+  bool nbiot_search = false;
   LoraOptions lora;
   unsigned lora_version = 0;
   std::string esb_address = "-";
@@ -43,6 +46,7 @@ class Pipeline {
   std::unique_ptr<LteReceiver> lte_;
   std::unique_ptr<NrReceiver> nr_;
   std::unique_ptr<NbiotReceiver> nbiot_;
+  std::unique_ptr<NbiotSearch> nbiot_search_;
 #endif
 #ifdef AIRWOLF_LORA
   std::unique_ptr<LoraReceiver> lora_;
@@ -167,6 +171,14 @@ public:
 #endif
     } else if (protocol == "nbiot") {
 #ifdef AIRWOLF_LTE
+      if (config.nbiot_search) {
+        // The LO sits at `frequency`; rows carry their carrier's offset.
+        nbiot_search_ = std::make_unique<NbiotSearch>(
+            rate, [emit, rate](NbiotBlock block, std::int32_t offset) {
+              emit(nbiot_search_packet(block, rate, offset));
+            });
+        return;
+      }
       // The LO sits nbiot_lo_offset_hz above the carrier (see live.cpp).
       nbiot_ = std::make_unique<NbiotReceiver>(
           rate, -static_cast<std::int32_t>(nbiot_lo_offset_hz),
@@ -218,6 +230,7 @@ public:
     if (lte_) lte_->consume_float(normalized_.data(), count, first);
     if (nr_) nr_->consume_float(normalized_.data(), count, first);
     if (nbiot_) nbiot_->consume_float(normalized_.data(), count, first);
+    if (nbiot_search_) nbiot_search_->consume_float(normalized_.data(), count, first);
 #endif
 #ifdef AIRWOLF_LORA
     if (lora_) lora_->consume_float(normalized_.data(), count, first);
@@ -235,6 +248,7 @@ public:
     if (lte_) lte_->finish();
     if (nr_) nr_->finish();
     if (nbiot_) nbiot_->finish();
+    if (nbiot_search_) nbiot_search_->finish();
 #endif
 #ifdef AIRWOLF_LORA
     if (lora_) lora_->finish();
@@ -252,6 +266,7 @@ public:
     if (lte_) return lte_->frames.load();
     if (nr_) return nr_->frames.load();
     if (nbiot_) return nbiot_->frames.load();
+    if (nbiot_search_) return nbiot_search_->frames();
 #endif
 #ifdef AIRWOLF_LORA
     if (lora_) return lora_->stats().frames;
@@ -269,6 +284,8 @@ public:
 #ifdef AIRWOLF_LTE
     if (lte_) return lte_->candidates.load();
     if (nr_) return nr_->cells.load();
+    if (nbiot_) return nbiot_->candidates.load();
+    if (nbiot_search_) return nbiot_search_->candidates();
 #endif
     return 0;
   }
@@ -282,6 +299,8 @@ public:
 #endif
 #ifdef AIRWOLF_LTE
     if (lte_) return lte_->broadcast_crc_failures.load();
+    if (nbiot_) return nbiot_->sib1_failures.load();
+    if (nbiot_search_) return nbiot_search_->sib1_failures();
 #endif
 #ifdef AIRWOLF_LORA
     if (lora_) return lora_->stats().crc_failures;
@@ -291,6 +310,8 @@ public:
   std::uint64_t dropped() const {
 #ifdef AIRWOLF_LTE
     if (lte_) return lte_->dropped_samples.load();
+    if (nbiot_) return nbiot_->dropped_samples.load();
+    if (nbiot_search_) return nbiot_search_->dropped_samples();
 #endif
     return 0;
   }
@@ -314,6 +335,20 @@ public:
       out << ",\"nrSearches\":" << nr_->searches.load()
           << ",\"nrUnconfirmed\":" << nr_->unconfirmed.load()
           << ",\"nrSkippedSamples\":" << nr_->skipped_samples.load();
+    if (nbiot_)
+      out << ",\"nbiotSyncs\":" << nbiot_->syncs.load()
+          << ",\"nbiotCells\":" << nbiot_->cells.load()
+          << ",\"nbiotUnconfirmed\":" << nbiot_->unconfirmed.load()
+          << ",\"nbiotSib1CrcFailures\":" << nbiot_->sib1_failures.load()
+          << ",\"nbiotLost\":" << nbiot_->lost.load();
+    if (nbiot_search_)
+      out << ",\"nbiotSyncs\":" << nbiot_search_->syncs()
+          << ",\"nbiotCells\":" << nbiot_search_->cells()
+          << ",\"nbiotUnconfirmed\":" << nbiot_search_->unconfirmed()
+          << ",\"nbiotSib1CrcFailures\":" << nbiot_search_->sib1_failures()
+          << ",\"nbiotLost\":" << nbiot_search_->lost()
+          << ",\"nbiotScans\":" << nbiot_search_->scans.load()
+          << ",\"nbiotCarriers\":" << nbiot_search_->hits.load();
 #endif
   }
 };

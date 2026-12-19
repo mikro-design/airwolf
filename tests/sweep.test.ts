@@ -334,3 +334,27 @@ test('a burst in one sweep sets max-hold but not the usual level', () => {
   expect(e.typical).toBeGreaterThanOrEqual(-45);
   expect(e.typical).toBeLessThanOrEqual(-42);
 });
+
+test('an LTE carrier in an NB-IoT band gets one NB-IoT carrier search over its width', () => {
+  const occupancy = new Occupancy();
+  occupancy.add(sweep([frame(790, 830, [[801.5, 810.5, -35, -40]])]));
+  const emissions = detect(occupancy, 'EU');
+  const searches = emissions.flatMap((e) => e.candidates.filter((c) => c.protocol === 'nbiot'));
+  expect(searches).toEqual([
+    {
+      protocol: 'nbiot',
+      lteBand: 20,
+      label: 'NB-IoT band 20 · carrier search ±6.3 MHz',
+      frequency: 806,
+      verifiable: true,
+      group: expect.stringMatching(/:nbiot$/),
+      config: { decoder: 'nbiot', sampleRate: 16, nbiotSearch: true },
+    },
+  ]);
+  // Band 7 carries no NB-IoT.
+  const band7 = new Occupancy();
+  band7.add(sweep([frame(2620, 2690, [[2625.5, 2634.5, -35, -40]])]));
+  expect(
+    detect(band7, 'EU').flatMap((e) => e.candidates.filter((c) => c.protocol === 'nbiot')),
+  ).toEqual([]);
+});
