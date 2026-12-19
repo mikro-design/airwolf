@@ -248,6 +248,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
           take.config.decoder,
           Math.round(take.config.frequency * 1e6),
           rate,
+          !!take.config.nbiotSearch,
         ),
         config: take.config,
         epochMs: e.epochMs,
@@ -332,6 +333,7 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
             config.decoder,
             Math.round(config.frequency * 1e6),
             rate,
+            !!config.nbiotSearch,
           ),
           config: { ...config, mask: undefined },
           epochMs: event.epochMs,
@@ -416,7 +418,12 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
         // All-channel DSRC frames carry their own channel; the LO is the band center.
         centerFrequencyHz: dsrcAllChannels(e.config)
           ? ALL_CHANNELS_HZ
-          : receiverCenterHz(p.protocol, p.frequencyHz, p.sampleRateHz),
+          : receiverCenterHz(
+              p.protocol,
+              p.frequencyHz,
+              p.sampleRateHz,
+              p.nbiotCarrierOffsetHz !== undefined,
+            ),
         config: e.config,
         epochMs: p.time - ((p.gpsNavFirstSample ?? p.firstSample) * 1000) / p.sampleRateHz,
         synthetic: p.synthetic,
@@ -474,7 +481,14 @@ function createIqCapture({ directory, radio, emit, chooseOpen, chooseSave }) {
     validate(config);
     if (config.sampleRate * 1e6 !== item.sampleRateHz)
       throw new Error('Decoder sample rate must match the recorded IQ');
-    const frequency = Math.round(config.frequency * 1e6);
+    let frequency = Math.round(config.frequency * 1e6);
+    if (config.nbiotSearch) {
+      // A carrier search's take: replay the selected row's own carrier.
+      const selected = selectedPacket === undefined ? undefined : item.packets[selectedPacket];
+      if (selected?.protocol !== 'nbiot' || selected.nbiotCarrierOffsetHz === undefined)
+        throw new Error('Select an NB-IoT row to decode its carrier from this search');
+      frequency += selected.nbiotCarrierOffsetHz;
+    }
     const result = await native(replayArguments(item, first, end, config, frequency), 'decode');
     if (request !== decodeSequence) throw new Error('IQ decode cancelled');
     if (

@@ -7,7 +7,7 @@ Notable changes per release. `docs/release-notes.md` describes the current state
 ### Added
 
 - **UHF RFID** (experimental, receive-only): EPC Gen2 reader commands (Select, Query, ACK, Read and the rest) with their CRC-5 or CRC-16, and the tag replies they ask for (RN16, PC/EPC, handle, Read data or error) in FM0 or Miller 2/4/8, field by field with bit positions and SGTIN-96 as GTIN. On HackRF, Pluto and saved IQ. Tested with generated signals only [#142].
-- **NB-IoT** (experimental): a native anchor-carrier search gives the cell ID and CRC-verified MIB-NB and SIB1-NB rows, with native RRC inspection, PCAP export and replay from saved IQ, on HackRF, Pluto and saved IQ. Tested with generated signals and one real guard-band cell on a Pluto, where SIB1-NB needed each repetition descrambled from its own first frame before combining [#141, #143].
+- **NB-IoT** (experimental): a native anchor-carrier search gives the cell ID and CRC-verified MIB-NB and SIB1-NB rows, with native RRC inspection, PCAP export and replay from saved IQ, on HackRF, Pluto and saved IQ. Tested with generated signals and one real guard-band cell on a Pluto, where SIB1-NB needed each repetition descrambled from its own first frame before combining, and the frequency measured from the NPSS rather than srsRAN's cyclic-prefix estimate [#141, #143]. Discovery searches each LTE carrier in an NB-IoT band for anchor carriers and lists the cells it finds with their carrier and network [#143].
 - A **Legal use** section in the README and user guide: receiving and decoding other people's traffic is restricted in many countries, LTE paging and DSRC show identifiers of other people's phones and vehicles, and saved captures can hold personal data [#140].
 
 ### Changed

@@ -50,6 +50,48 @@ export function sib1Network(bytes: readonly number[]): CellNetwork | undefined {
   return ok ? { plmns, tac, cellId } : undefined;
 }
 
+// The same from an NB-IoT cell's SIB1-NB (TS 36.331
+// SystemInformationBlockType1-NB, on BCCH-DL-SCH-Message-NB): ten optional-
+// field bits and hyperSFN-MSB-r13 precede cellAccessRelatedInfo-r13, and each
+// PLMN-IdentityInfo-NB-r13 opens with its own optional-field bit.
+export function nbiotSib1Network(bytes: readonly number[]): CellNetwork | undefined {
+  let at = 0,
+    ok = true;
+  const take = (n: number) => {
+    if (!ok || at + n > bytes.length * 8) {
+      ok = false;
+      return 0;
+    }
+    let v = 0;
+    for (let i = 0; i < n; i++, at++) v = v * 2 + ((bytes[at >> 3] >> (7 - (at & 7))) & 1);
+    return v;
+  };
+  const digit = () => {
+    const d = take(4);
+    if (d > 9) ok = false;
+    return d;
+  };
+  if (take(2) !== 1) return; // c1, systemInformationBlockType1-r13
+  take(10);
+  take(8); // hyperSFN-MSB-r13
+  const count = take(3) + 1;
+  const plmns: string[] = [];
+  let mcc = '';
+  for (let p = 0; p < count; p++) {
+    take(1); // attachWithoutPDN-Connectivity-r13 present
+    if (take(1)) mcc = `${digit()}${digit()}${digit()}`;
+    else if (!p) return;
+    const digits = take(1) + 2;
+    let mnc = '';
+    for (let d = 0; d < digits; d++) mnc += digit();
+    take(1); // cellReservedForOperatorUse-r13
+    plmns.push(`${mcc}-${mnc}`);
+  }
+  const tac = take(16),
+    cellId = take(28);
+  return ok ? { plmns, tac, cellId } : undefined;
+}
+
 // Mobile country codes (ITU-T E.212) for the countries most users are in.
 const countries: Record<string, string> = {
   '202': 'Greece',

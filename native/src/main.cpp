@@ -8,6 +8,7 @@
 #include "receiver.hpp"
 #include "nr_packet.hpp"
 #include "nbiot_packet.hpp"
+#include "../lte/nbiot_search.hpp"
 #endif
 #include "dsp.hpp"
 #include "ring.hpp"
@@ -135,6 +136,9 @@ struct Config {
   bool list = false, simulate = false, malformed_frames = false, ble_discover = false,
        ble_follow = false, ble_aux_follow = false, ble_periodic_follow = false,
        stop_on_stdin_eof = false, retain_iq = false;
+  // NB-IoT: search the whole tuning for anchor carriers instead of receiving
+  // the one carrier at `frequency` (which is then the LO).
+  bool nbiot_search = false;
   std::uint32_t duration_ms = 0;
   std::vector<SweepRange> sweep; // wideband power survey instead of reception
   // Front-end RF amplifier (+14 dB, lower noise figure) and 3.3 V antenna-port
@@ -184,6 +188,10 @@ Config parse(int argc, char** argv) {
     }
     if (key == "--malformed-frames") {
       c.malformed_frames = true;
+      continue;
+    }
+    if (key == "--nbiot-search") {
+      c.nbiot_search = true;
       continue;
     }
     if (key == "--retain-iq") {
@@ -374,6 +382,8 @@ Config parse(int argc, char** argv) {
       (c.lora_sync != 0x12 && c.lora_sync != 0x34 && c.lora_sync != 0x2b) || c.lora_inverted > 1 ||
       c.lora_version > 2 || c.lora_beacon > 1 || (c.lora_beacon && c.lora_sf == 7))
     throw std::runtime_error("Invalid LoRa receiver settings");
+  if (c.nbiot_search && c.decoder != "nbiot")
+    throw std::runtime_error("--nbiot-search requires the NB-IoT decoder");
   if (c.decoder == "ble") {
     if (c.frequency == 2402000000ULL)
       c.channel = 37;
@@ -495,7 +505,7 @@ bool offset_tuned(const Config& c) {
 // LO frequency for a channel. NB-IoT keeps its narrow carrier a fixed offset
 // below the LO, inside the LTE front end's passband.
 std::uint64_t tuned_center(const Config& c, std::uint64_t channel) {
-  if (c.decoder == "nbiot") return channel + nbiot_lo_offset_hz;
+  if (c.decoder == "nbiot") return c.nbiot_search ? channel : channel + nbiot_lo_offset_hz;
   return receiver_center(channel, c.rate, offset_tuned(c));
 }
 struct Acquisition {
@@ -559,7 +569,7 @@ struct Snapshot {
   std::uint32_t lte_required_sample_rate = 0;
   std::uint64_t nr_searches = 0, nr_unconfirmed = 0, nr_skipped = 0;
   std::uint64_t nbiot_syncs = 0, nbiot_cells = 0, nbiot_unconfirmed = 0, nbiot_sib1_failures = 0,
-                nbiot_lost = 0;
+                nbiot_lost = 0, nbiot_scans = 0, nbiot_carriers = 0;
   bool lte_bandwidth_limited = false;
   std::string ble_phy{};
 #ifdef AIRWOLF_GPS
@@ -720,7 +730,13 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
     nr = std::make_unique<NrReceiver>(config.rate, config.frequency,
                                       [&](NrMib mib) { deliver(nr_packet(mib, config.rate)); });
   std::unique_ptr<NbiotReceiver> nbiot;
-  if (config.decoder == "nbiot")
+  std::unique_ptr<NbiotSearch> nbiot_search;
+  if (config.decoder == "nbiot" && config.nbiot_search)
+    nbiot_search =
+        std::make_unique<NbiotSearch>(config.rate, [&](NbiotBlock block, std::int32_t offset) {
+          deliver(nbiot_search_packet(block, config.rate, offset));
+        });
+  else if (config.decoder == "nbiot")
     nbiot = std::make_unique<NbiotReceiver>(
         config.rate, -static_cast<std::int32_t>(nbiot_lo_offset_hz),
         [&](NbiotBlock block) { deliver(nbiot_packet(block, config.rate)); });
@@ -790,6 +806,7 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
     if (lte) lte->consume(block->iq.data(), block->size, block->first_sample);
     if (nr) nr->consume(block->iq.data(), block->size, block->first_sample);
     if (nbiot) nbiot->consume(block->iq.data(), block->size, block->first_sample);
+    if (nbiot_search) nbiot_search->consume(block->iq.data(), block->size, block->first_sample);
 #endif
 #ifdef AIRWOLF_LORA
     if (lora) lora->consume(block->iq.data(), block->size, block->first_sample);
@@ -878,6 +895,19 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
         snap.nbiot_sib1_failures = nbiot->sib1_failures.load();
         snap.nbiot_lost = nbiot->lost.load();
       }
+      if (nbiot_search) {
+        snap.decoded = nbiot_search->frames();
+        snap.candidates = nbiot_search->candidates();
+        snap.dropped += nbiot_search->dropped_samples();
+        snap.crc_failures = nbiot_search->sib1_failures();
+        snap.nbiot_syncs = nbiot_search->syncs();
+        snap.nbiot_cells = nbiot_search->cells();
+        snap.nbiot_unconfirmed = nbiot_search->unconfirmed();
+        snap.nbiot_sib1_failures = nbiot_search->sib1_failures();
+        snap.nbiot_lost = nbiot_search->lost();
+        snap.nbiot_scans = nbiot_search->scans.load();
+        snap.nbiot_carriers = nbiot_search->hits.load();
+      }
 #endif
 #ifdef AIRWOLF_LORA
       if (lora) {
@@ -903,6 +933,7 @@ void process(Acquisition& state, Mailbox& output, const Config& config, IqRecord
   if (lte) lte->finish();
   if (nr) nr->finish();
   if (nbiot) nbiot->finish();
+  if (nbiot_search) nbiot_search->finish();
 #endif
 #ifdef AIRWOLF_LORA
   if (lora) lora->finish();
@@ -1078,6 +1109,9 @@ void publish(Acquisition& state, Mailbox& mailbox, const Config& config) {
              << ",\"nbiotUnconfirmed\":" << snap.nbiot_unconfirmed
              << ",\"nbiotSib1CrcFailures\":" << snap.nbiot_sib1_failures
              << ",\"nbiotLost\":" << snap.nbiot_lost;
+      if (config.decoder == "nbiot" && config.nbiot_search)
+        line << ",\"nbiotScans\":" << snap.nbiot_scans
+             << ",\"nbiotCarriers\":" << snap.nbiot_carriers;
       if (config.decoder == "wifi")
         line << ",\"wifiUnsupportedFrames\":" << snap.wifi_unsupported
              << ",\"wifiUndecodedFrames\":" << snap.wifi_undecoded;

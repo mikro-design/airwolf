@@ -55,6 +55,9 @@ struct Packet {
   unsigned nbiot_cell = 0, nbiot_ports = 0, nbiot_mode = 0, nbiot_sfn = 0, nbiot_subframe = 0,
            nbiot_combined = 0;
   float nbiot_cfo_hz = 0, nbiot_snr_db = NAN, nbiot_rsrp_db = NAN, nbiot_rsrq_db = NAN;
+  // NB-IoT carrier search: the row's carrier minus the tuning.
+  bool nbiot_searched = false;
+  std::int32_t nbiot_carrier_offset_hz = 0;
   std::uint64_t iq_token = 0;
   std::string ble_aux_type{};
   unsigned ble_cte_us = 0;

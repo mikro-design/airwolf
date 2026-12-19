@@ -242,13 +242,13 @@ int live(const LiveOptions& o) {
   std::signal(SIGTERM, signal_stop);
   auto source = std::make_unique<Source>(o.radio.uri);
   const auto lo =
-      o.decode.protocol == "nbiot"
+      o.decode.protocol == "nbiot" && !o.decode.nbiot_search
           ? o.radio.frequency + nbiot_lo_offset_hz
           : receiver_center(
                 o.radio.frequency, o.radio.sample_rate,
                 o.decode.protocol != "none" && o.decode.protocol != "wifi" &&
                     o.decode.protocol != "lte" && o.decode.protocol != "nr" &&
-                    o.decode.protocol != "uwb" &&
+                    o.decode.protocol != "nbiot" && o.decode.protocol != "uwb" &&
                     !(o.decode.protocol == "dsrc" && dsrc_all_channels(o.radio.frequency)));
   auto request = o.radio;
   request.frequency = lo;

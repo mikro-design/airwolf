@@ -75,7 +75,7 @@ export const profiles: Profile[] = [
     target: 'Partial',
     readiness: 'Experimental RX',
     frequency: 806,
-    note: 'Native search of one 180 kHz anchor carrier at any input rate: NPSS timing and NSSS cell ID, then the CRC-verified MIB-NB (NPBCH, combining up to eight 80 ms blocks) and SIB1-NB (NPDSCH, every scheduled repetition combined), with Rel-13 and Rel-14 scrambling. Selected payloads use native RRC inspection. Generated standalone carriers decode at 8–20 MS/s with ±300 kHz tuning offsets, ±24 kHz carrier offsets and −12 dB SNR in 1.92 MHz, next to LTE-like interference. One real guard-band cell (two antenna ports, Rel-14 SIB1-NB scrambling) decodes on a Pluto. In-band carriers, TDD, paging, other SIBs and user traffic are not yet verified or implemented.',
+    note: 'Native search of one 180 kHz anchor carrier at any input rate: NPSS timing and NSSS cell ID, then the CRC-verified MIB-NB (NPBCH, combining up to eight 80 ms blocks) and SIB1-NB (NPDSCH, every scheduled repetition combined), with Rel-13 and Rel-14 scrambling. Selected payloads use native RRC inspection. Generated standalone carriers decode at 8–20 MS/s with ±300 kHz tuning offsets, ±24 kHz carrier offsets and −12 dB SNR in 1.92 MHz, next to LTE-like interference. One real guard-band cell (two antenna ports, Rel-14 SIB1-NB scrambling) decodes on a Pluto. Discovery searches each LTE carrier in an NB-IoT band for anchor carriers (±6.3 MHz at 16 MS/s); tested with generated signals and a real recording, not yet live. In-band carriers, TDD, paging, other SIBs and user traffic are not yet verified or implemented.',
   },
   {
     id: 'zigbee',

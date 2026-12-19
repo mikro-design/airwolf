@@ -516,6 +516,10 @@ function nbiotMetadata(frame: Frame) {
     frame.nbiotCombinedSubframes !== undefined
       ? `${frame.nbiotCombinedSubframes} subframe${frame.nbiotCombinedSubframes === 1 ? '' : 's'} combined`
       : '',
+    // A carrier search's row: its carrier, from the tuning and its offset.
+    frame.nbiotCarrierOffsetHz !== undefined && frame.frequency !== null
+      ? `carrier ${(frame.frequency + frame.nbiotCarrierOffsetHz / 1e6).toFixed(3)} MHz (found by search)`
+      : '',
     frame.nbiotCfoHz !== undefined
       ? `carrier offset ${(frame.nbiotCfoHz / 1e3).toFixed(1)} kHz`
       : '',

@@ -29,9 +29,10 @@ function validateDsrcSettings(config) {
 const NBIOT_LO_OFFSET_HZ = 250000;
 // The LO for a receive configuration (frequency in MHz, rate in Hz):
 // narrowband decoders tune a quarter sample rate above the channel.
-function receiverCenterHz(decoder, frequencyHz, rateHz) {
+// nbiotSearch: an NB-IoT carrier search, tuned at its frequency.
+function receiverCenterHz(decoder, frequencyHz, rateHz, nbiotSearch = false) {
   if (decoder === 'dsrc' && frequencyHz === ALL_CHANNELS_HZ) return frequencyHz;
-  if (decoder === 'nbiot') return frequencyHz + NBIOT_LO_OFFSET_HZ;
+  if (decoder === 'nbiot') return nbiotSearch ? frequencyHz : frequencyHz + NBIOT_LO_OFFSET_HZ;
   return (
     frequencyHz +
     (['none', 'wifi', 'lte', 'nr', 'uwb'].includes(decoder || 'none') ? 0 : rateHz / 4)

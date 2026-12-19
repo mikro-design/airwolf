@@ -211,6 +211,11 @@ function validate(config) {
   )
     throw new Error('Invalid HackRF serial');
   if (
+    config.nbiotSearch !== undefined &&
+    (config.nbiotSearch !== true || config.decoder !== 'nbiot' || config.backend === 'fsw')
+  )
+    throw new Error('An NB-IoT carrier search needs the NB-IoT decoder on a HackRF or Pluto');
+  if (
     config.bleAdvertising !== undefined &&
     (typeof config.bleAdvertising !== 'boolean' || config.decoder !== 'ble')
   )

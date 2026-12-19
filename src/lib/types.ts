@@ -81,6 +81,9 @@ export interface NbiotFields {
   nbiotSnrDb?: number;
   nbiotRsrpDb?: number;
   nbiotRsrqDb?: number;
+  /** Carrier search (RadioConfig.nbiotSearch): the cell's carrier minus the
+   * tuned frequency, Hz, on the search's 5 kHz grid. */
+  nbiotCarrierOffsetHz?: number;
 }
 /** UHF RFID (EPC Gen2) link: a reader command or a tag's backscatter reply. */
 export type RfidLink = 'reader' | 'tag';
@@ -429,6 +432,9 @@ export interface RadioConfig {
   bleAdvertising?: boolean;
   /** Data channel: find connections (access address and CRC init) from their traffic. */
   bleDiscover?: boolean;
+  /** NB-IoT: search the whole tuning for anchor carriers; `frequency` is
+   * then the tuning, and each row carries its own carrier's frequency. */
+  nbiotSearch?: boolean;
   lteContext?: LteReceiveContext;
   nrContext?: NrReceiveContext;
   lora?: LoraSettings;
@@ -510,6 +516,9 @@ export interface SpectrumData {
   nbiotUnconfirmed?: number;
   nbiotSib1CrcFailures?: number;
   nbiotLost?: number;
+  /** Carrier search: scans finished and anchor carriers found. */
+  nbiotScans?: number;
+  nbiotCarriers?: number;
   /** Valid OFDM headers of modes not demodulated: VHT, HE, HT40, multi-stream HT, NDP. */
   wifiUnsupportedFrames?: number;
   /** OFDM receptions whose payload never decoded (SERVICE/tail or FEC failure). */

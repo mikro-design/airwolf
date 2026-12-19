@@ -121,6 +121,7 @@ function receiverArguments(config, recording, maskDirectory) {
   if (config.decoder === 'esb') args.push(...esbArguments(config.esb));
   if (config.decoder === 'custom') args.push(...customArguments(config.custom));
   if (config.bleAdvertising) args.push('--ble-advertising');
+  if (config.nbiotSearch) args.push('--nbiot-search');
   if (config.bleDiscover) args.push('--ble-discover');
   if (config.blePhy !== undefined) args.push('--ble-phy', config.blePhy);
   if (config.bleFollow) args.push('--ble-follow');

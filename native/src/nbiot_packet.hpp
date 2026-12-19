@@ -24,6 +24,14 @@ inline Packet nbiot_packet(const NbiotBlock& block, std::uint32_t rate) {
       static_cast<std::int64_t>((block.end_sample - block.first_sample) * 1000000 / rate);
   return packet;
 }
+// A row from the carrier search: frequencyHz stays the tuning.
+inline Packet nbiot_search_packet(const NbiotBlock& block, std::uint32_t rate,
+                                  std::int32_t carrier_offset_hz) {
+  auto packet = nbiot_packet(block, rate);
+  packet.nbiot_searched = true;
+  packet.nbiot_carrier_offset_hz = carrier_offset_hz;
+  return packet;
+}
 inline const char* nbiot_mode_name(unsigned mode) {
   static const char* const names[] = {"inband-same-pci", "inband-different-pci", "guardband",
                                       "standalone"};
@@ -36,6 +44,7 @@ inline void write_nbiot_metadata(std::ostream& out, const Packet& packet) {
       << ",\"nbiotMode\":\"" << nbiot_mode_name(packet.nbiot_mode)
       << "\",\"nbiotCombinedSubframes\":" << packet.nbiot_combined
       << ",\"timeUncertaintyUs\":" << packet.time_uncertainty_us;
+  if (packet.nbiot_searched) out << ",\"nbiotCarrierOffsetHz\":" << packet.nbiot_carrier_offset_hz;
   // NRS measurements, 0.1 dB; RSRP is relative to full-scale input.
   const auto measure = [&](const char* key, float value, float low, float high) {
     if (!std::isfinite(value) || value < low || value > high) return;

@@ -289,3 +289,28 @@ test('nothing is reported absent until every tuning for it has finished', () => 
     ).absent,
   ).toEqual([{ protocol: 'ble', label: 'Bluetooth LE', tunings: 2 }]);
 });
+
+test('NB-IoT cells are listed at the carriers the search found, with their networks', () => {
+  const nbiot = target('nbiot', 'nbiot@806', 806, 'NB-IoT band 20 · carrier search ±6.3 MHz');
+  nbiot.candidate.lteBand = 20;
+  const result = findings(
+    state([
+      [
+        nbiot,
+        {
+          valid: 12,
+          lteBand: 20,
+          cells: [92],
+          cellQuality: { 92: { snrDb: -1.4 } },
+          ssbFrequencies: { 92: 801_400_000 },
+          cellNetworks: { 92: { plmns: ['242-01'], tac: 1, cellId: 2 } },
+        },
+      ],
+    ]),
+  );
+  expect(result.groups.map((g) => [g.label, g.summary])).toEqual([['NB-IoT', '1 cell · Telenor']]);
+  expect(result.groups[0].items[0]).toMatchObject({
+    title: 'Band 20 · 801.400 MHz',
+    detail: 'NCellID 92 (Telenor (242-01), SNR -1 dB)',
+  });
+});

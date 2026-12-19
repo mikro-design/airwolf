@@ -116,5 +116,8 @@ export function nbiotPacketMetadata(
     nbiotSnrDb: packet.nbiotSnrDb,
     nbiotRsrpDb: packet.nbiotRsrpDb,
     nbiotRsrqDb: packet.nbiotRsrqDb,
+    ...(packet.nbiotCarrierOffsetHz !== undefined
+      ? { nbiotCarrierOffsetHz: packet.nbiotCarrierOffsetHz }
+      : {}),
   };
 }

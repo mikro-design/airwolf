@@ -252,3 +252,55 @@ test('NB-IoT live and replay frames keep the cell, frame and CRC result', () => 
     });
   expect(iqFrame(sib1 as unknown as NativePacket, 2).summary).toBe('SIB1-NB · NCellID 17 · SFN 16');
 });
+
+test('NB-IoT carrier search: its own flag, rows with their carrier offset, the LO at the tuning', () => {
+  const config = { decoder: 'nbiot', frequency: 806, sampleRate: 16, lna: 32, vga: 30 };
+  expect(() => validate({ ...config, nbiotSearch: true })).not.toThrow();
+  expect(() => validate({ ...config, nbiotSearch: 'yes' })).toThrow();
+  expect(() => validate({ ...config, decoder: 'lte', nbiotSearch: true })).toThrow();
+  expect(receiverCenterHz('nbiot', 806000000, 16000000, true)).toBe(806000000);
+  const found = { ...mib, frequencyHz: 806000000, sampleRateHz: 16000000 };
+  for (const offset of [-4600000, 0, 6300000])
+    expect(validatePacket({ ...found, nbiotCarrierOffsetHz: offset })).toMatchObject({
+      nbiotCarrierOffsetHz: offset,
+    });
+  // Off the 5 kHz grid, beyond the searched span, or not a whole number.
+  for (const offset of [4602500, 6305000, -6400000, 0.5, '0'])
+    expect(() => validatePacket({ ...found, nbiotCarrierOffsetHz: offset })).toThrow();
+  // The carrier must itself be an NB-IoT frequency.
+  expect(() =>
+    validatePacket({ ...found, frequencyHz: 452000000, nbiotCarrierOffsetHz: -3000000 }),
+  ).toThrow();
+  // Only NB-IoT packets carry it.
+  expect(() =>
+    validatePacket({
+      ...mib,
+      protocol: 'lte',
+      bytes: [8, 12, 0],
+      ltePci: 1,
+      ltePrb: 6,
+      ltePorts: 1,
+      lteSfn: 1,
+      lteTdd: false,
+      nbiotChannel: undefined,
+      nbiotCell: undefined,
+      nbiotSfn: undefined,
+      nbiotSubframe: undefined,
+      nbiotPorts: undefined,
+      nbiotMode: undefined,
+      nbiotCombinedSubframes: undefined,
+      nbiotCfoHz: undefined,
+      nbiotSnrDb: undefined,
+      nbiotRsrpDb: undefined,
+      nbiotRsrqDb: undefined,
+      nbiotCarrierOffsetHz: 0,
+    }),
+  ).toThrow();
+});
+
+test('a carrier search passes --nbiot-search to the worker', () => {
+  const { receiverArguments } = require('../electron/radio-arguments.cjs');
+  const config = { decoder: 'nbiot', frequency: 806, sampleRate: 16, lna: 32, vga: 30 };
+  expect(receiverArguments(config)).not.toContain('--nbiot-search');
+  expect(receiverArguments({ ...config, nbiotSearch: true })).toContain('--nbiot-search');
+});
